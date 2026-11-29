@@ -1,0 +1,243 @@
+# node-red-contrib-fints
+
+Node-RED-Nodes, die über FinTS 3.0 (früher HBCI) mit PIN/TAN Kontoumsätze, Kontostände und die Kontenliste
+einer Bank abrufen. Freigaben per Banking-App (entkoppelte TAN-Verfahren wie VR SecureGo plus) werden
+unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
+
+Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
+
+> **Stand 0.1.0:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
+> (Volks- und Raiffeisenbanken) verhält. Gegen eine echte Bank liefen sie noch nicht. Siehe [Grenzen](#grenzen).
+
+## Voraussetzungen
+
+- Node-RED und Node.js: entwickelt und getestet mit Node-RED 5.0 und Node.js 22. Der Code nutzt nichts, was
+  Node-RED 3.1 und Node.js 18 nicht auch hätten; ausprobiert ist das nicht.
+- eine **FinTS-Produkt-ID**. Die Deutsche Kreditwirtschaft vergibt sie kostenlos:
+  <https://www.fints.org/de/hersteller/produktregistrierung>
+- ein Online-Banking-Zugang, den die Bank für FinTS freigeschaltet hat
+
+## Installation
+
+In Node-RED unter *Palette verwalten → Installieren* die Datei `node-red-contrib-fints-0.1.0.tgz` hochladen
+(Upload-Symbol neben dem Suchfeld). Oder auf der Kommandozeile:
+
+```
+cd ~/.node-red
+npm install /pfad/zu/node-red-contrib-fints-0.1.0.tgz
+```
+
+und Node-RED neu starten. Die Nodes stehen danach in der Palette unter *Banking*.
+
+## Einrichtung
+
+1. Einen Node **FinTS** in den Flow ziehen und unter *Bank* einen neuen Bankzugang anlegen:
+
+   | Feld | Wert |
+   | --- | --- |
+   | Bankleitzahl | achtstellige BLZ der Bank |
+   | FinTS-URL | Adresse des FinTS-Servers der Bank |
+   | Produkt-ID | die Registrierungsnummer von fints.org |
+   | Benutzerkennung | Anmeldename des Online-Bankings (bei VR-Banken VR-NetKey oder Alias) |
+   | PIN | PIN des Online-Bankings |
+
+   Die übrigen Felder bleiben in der Regel leer.
+
+2. Beim ersten Mal den Abruf **Konten und TAN-Verfahren** wählen, einen Inject-Node davor und Debug-Nodes an
+   beide Ausgänge hängen, deployen und auslösen. Die Bank verlangt jetzt eine Freigabe in der App. Danach
+   zeigt der Debug-Node die Konten.
+
+3. Den Abruf auf **Umsätze** umstellen. Ein fertiges Beispiel liegt unter *Import → Beispiele →
+   node-red-contrib-fints*.
+
+### Volks- und Raiffeisenbanken (Atruvia)
+
+| | |
+| --- | --- |
+| FinTS-URL | `https://fints2.atruvia.de/cgi-bin/hbciservlet` für Banken des früheren Rechenzentrums Fiducia (Süddeutschland), `https://fints1.atruvia.de/cgi-bin/hbciservlet` für das frühere Rechenzentrum GAD. Welche gilt, sagt die Bank. |
+| Benutzerkennung | VR-NetKey oder Alias |
+| TAN-Verfahren | 946 „SecureGo plus (Direktfreigabe)“. Der Node wählt es selbst, wenn die Bank nur dieses anbietet. |
+| Umsatzformat | CAMT (camt.052); das ältere MT940 bieten diese Banken nicht mehr für alle Konten an. Der Node nimmt, was die Bank anbietet. |
+
+## Der Node „FinTS“
+
+### Einstellungen
+
+- **Abruf:** Umsätze, Kontostand oder Konten und TAN-Verfahren
+- **Konto:** IBAN. Leer bedeutet: alle Konten des Zugangs.
+- **Zeitraum:** die letzten *n* Tage (Vorgabe 30)
+- **Nur Buchungen ausgeben, die noch nicht ausgegeben wurden:** Der Node merkt sich jede ausgegebene Buchung
+  dauerhaft. Sinnvoll für Benachrichtigungen oder das Fortschreiben einer Datenbank. Mit der Zusatzoption
+  gibt der allererste Abruf nichts aus, sondern merkt sich nur den Bestand.
+- **Ausgabe:** eine Nachricht je Konto mit einer Liste der Buchungen oder eine Nachricht je Buchung
+
+### Eingang
+
+Jede Nachricht löst einen Abruf aus. Optional:
+
+| Eigenschaft | Bedeutung |
+| --- | --- |
+| `msg.account` | IBAN; überschreibt das Konto aus den Einstellungen |
+| `msg.from`, `msg.to` | erster und letzter Tag, z. B. `"2026-01-01"`; überschreibt den Zeitraum |
+| `msg.resync = true` | gespeicherte Bankdaten verwerfen und neu anmelden (nach neuem Konto oder geändertem TAN-Verfahren) |
+| `msg.reset = true` | Anmeldesperre aufheben, siehe [Schutz vor einer Zugangssperre](#schutz-vor-einer-zugangssperre). Löst selbst keinen Abruf aus. |
+| `msg.tan` | TAN als Antwort auf eine TAN-Anforderung; bei App-Freigabe nicht nötig |
+
+### Ausgang 1: Ergebnis
+
+Beim Umsatzabruf je Konto eine Nachricht:
+
+```json
+{
+  "topic": "DE02700934000000123456",
+  "payload": [
+    {
+      "id": "ce131549c27e08a01abea35032688236",
+      "iban": "DE02700934000000123456",
+      "accountNumber": "123456",
+      "bookingDate": "2026-11-03",
+      "valueDate": "2026-11-03",
+      "amount": -12.5,
+      "currency": "EUR",
+      "name": "Bäckerei Müller",
+      "counterpartAccount": "DE12500105170648489890",
+      "purpose": "Brötchen & Kuchen",
+      "bookingText": "Basislastschrift",
+      "mandateReference": "M-77",
+      "bankReference": "R-1002"
+    }
+  ],
+  "count": 1,
+  "account": { "iban": "DE02700934000000123456", "bic": "GENODEF1ISV", "holder": "ERIKA MUSTERMANN", "type": "CheckingAccount", "currency": "EUR" },
+  "balance": { "amount": 1675.01, "currency": "EUR", "date": "2026-11-18" },
+  "range": { "from": "2026-11-01" }
+}
+```
+
+- `amount` ist bei Abbuchungen negativ.
+- Felder ohne Inhalt fehlen. Je nach Bank und Buchung kommen `counterpartBank`, `endToEndReference`,
+  `creditorId`, `customerReference`, `transactionCode` und `primeNotesNumber` hinzu.
+- FinTS kennt keine eindeutige Buchungsnummer. Die `id` wird aus den Feldern der Buchung berechnet und ist bei
+  jedem Abruf dieselbe; zwei völlig gleiche Buchungen am selben Tag erhalten `-2`, `-3` … als Anhang.
+- `balance` ist der Schlusssaldo des jüngsten Auszugs, sofern die Bank ihn mitliefert.
+- Vorgemerkte Umsätze sind nicht enthalten, nur gebuchte.
+
+Beim Abruf *Kontostand* ist `payload` ein Objekt wie `{ "iban": "…", "amount": 1675.01, "currency": "EUR", "date": "2026-11-18" }`,
+beim Abruf *Konten* die Liste der Konten; `msg.tanMethods` nennt dann die TAN-Verfahren mit ihren Nummern.
+
+### Ausgang 2: Status und Freigabe-Anforderungen
+
+`msg.payload.state` ist einer dieser Werte:
+
+| Wert | Bedeutung |
+| --- | --- |
+| `synchronizing` | erste Anmeldung bei der Bank läuft |
+| `approval-required` | bitte in der Banking-App freigeben; `payload.challenge` enthält den Text der Bank |
+| `tan-required` | die Bank erwartet eine TAN in `msg.tan` (nur bei Verfahren ohne App-Freigabe) |
+| `approved` | freigegeben |
+| `done` | Abruf beendet; `payload.accounts` nennt je Konto die Zahl der abgerufenen und ausgegebenen Buchungen |
+
+`approval-required` lässt sich an einen Benachrichtigungs-Node hängen (Telegram, Pushover, E-Mail), damit die
+Freigabe nicht unbemerkt bleibt.
+
+### Fehler
+
+Fehler meldet der Node an Catch-Nodes. `msg.fintsError.code` nennt die Art:
+
+| Code | Bedeutung |
+| --- | --- |
+| `CONFIG` | Angaben im Bankzugang fehlen oder passen nicht zur Bank |
+| `BANK` | die Bank hat abgelehnt; `msg.fintsError.bankAnswers` enthält alle Rückmeldungen mit Code und Text |
+| `AUTH_BLOCKED` | Anmeldesperre des Nodes, siehe unten |
+| `APPROVAL_TIMEOUT` | nicht rechtzeitig in der App freigegeben |
+| `REQUEST` | Bank nicht erreichbar oder Antwort nicht verständlich |
+| `TIMEOUT` | Bank hat nicht geantwortet |
+| `ACCOUNT` | Konto unbekannt oder für den Abruf nicht freigeschaltet |
+
+## Freigaben und Abrufhäufigkeit
+
+- Die erste Anmeldung braucht eine Freigabe in der App. Danach verlangt die Bank sie in größeren Abständen
+  erneut. Der Node wartet darauf so lange, wie im Bankzugang unter *Freigabe* eingestellt ist (Vorgabe 300 s).
+- Umsätze, die länger zurückliegen (meist mehr als 90 Tage), geben Banken oft nur mit Freigabe heraus.
+- Ein Abruf alle paar Stunden genügt in der Regel.
+
+## Schutz vor einer Zugangssperre
+
+Banken sperren das Online-Banking nach mehreren Anmeldungen mit falscher PIN. Damit ein zeitgesteuerter Flow
+das nicht auslöst, gilt:
+
+- Lehnt die Bank eine Anmeldung ab, meldet sich der Bankzugang nicht noch einmal an, bis er neu deployt wurde.
+- Nach zwei Ablehnungen in Folge bleibt er gesperrt, auch über Neustarts hinweg, bis ein FinTS-Node eine
+  Nachricht mit `msg.reset = true` erhält. Vorher die Zugangsdaten prüfen, am besten durch eine Anmeldung im
+  Online-Banking der Bank.
+
+Als Ablehnung zählt vorsichtshalber jeder Fehler, den die Bank schon bei der Anmeldung meldet, also auch eine
+falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben zählen nicht.
+
+## Sicherheit und gespeicherte Daten
+
+- Produkt-ID, Benutzerkennung und PIN sind Node-RED-Credentials. Sie werden mit dem `credentialSecret` der
+  Installation verschlüsselt und nicht mit Flows exportiert.
+- Im Ordner `fints` des Node-RED-Benutzerverzeichnisses liegen die Bankparameter mit der Kontenliste
+  (`bank-<id>.json`) und die Liste der bereits ausgegebenen Buchungen (`seen-<id>.json`). Die PIN steht dort
+  nicht. Die Dateien sind nur für den Benutzer lesbar und werden gelöscht, wenn der zugehörige Node gelöscht wird.
+- Die Option *FinTS-Nachrichten ins Log schreiben* gibt den vollständigen Nachrichtenverkehr im Node-RED-Log
+  aus, also auch Kontonummern, Namen und Umsätze. Die PIN wird durch `***` ersetzt. Nur zur Fehlersuche einschalten.
+- Die Verbindung geht direkt von Node-RED zur Bank, ohne Dienstleister dazwischen.
+
+## Fehlersuche
+
+| Meldung | Hinweis |
+| --- | --- |
+| `[9931]`, `[9942]`, `[9340]` oder „PIN“ im Text | Benutzerkennung oder PIN stimmen nicht. Erst im Online-Banking der Bank prüfen, dann korrigieren. |
+| Fehler schon bei der ersten Anmeldung, ohne Hinweis auf die PIN | Produkt-ID, BLZ und FinTS-URL prüfen. |
+| `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
+| `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
+| Abruf endet ohne Buchungen, obwohl es welche gibt | Debug-Option einschalten und im Log nach `CAMT parsing failed` suchen. |
+
+Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
+
+## Grenzen
+
+- Noch nicht gegen eine echte Bank erprobt. lib-fints nennt als getestete Banken comdirect, DKB, ING und
+  Renault Bank; Atruvia-Banken stehen dort nicht.
+- Nur lesende Abrufe für Giro-, Spar- und ähnliche Konten. Keine Überweisungen, keine Depots, keine
+  Kreditkartenumsätze, keine elektronischen Kontoauszüge.
+- TAN-Verfahren mit TAN-Eingabe werden über `msg.tan` bedient. Verfahren, die ein Lesegerät mit Flickercode oder Foto brauchen, liefern die Rohdaten in
+  `payload.hhduc` bzw. `payload.photo`; eine Anzeige dafür gibt es nicht.
+
+## Entwicklung
+
+Für Entwicklung und Tests ist Node.js ab 22.9 nötig, weil die Tests gegen Node-RED 5 laufen.
+
+```
+git clone <Adresse des Repositorys>
+cd node-red-contrib-fints
+npm ci
+npm test
+```
+
+| Befehl | Zweck |
+| --- | --- |
+| `npm test` | alle Tests, ohne Netzwerk |
+| `npm run dev` | lokales Node-RED auf <http://127.0.0.1:1880/>, das die Nodes direkt aus `nodes/` lädt |
+| `npm pack` | installierbares Paket `node-red-contrib-fints-<version>.tgz` bauen |
+
+Die Tests starten keine Verbindung zu einer Bank. `test/fake-bank.js` ersetzt `fetch()` durch eine simulierte
+Bank, die echte FinTS-Nachrichten versteht und beantwortet.
+
+`npm run dev` legt Flows, Zugangsdaten und gespeicherte Bankdaten im Ordner `.node-red-dev/` ab. Er steht in
+`.gitignore` und gehört nicht ins Repository. Den Beispiel-Flow lädt man dort über *Import* aus der Datei
+`examples/Konten und Umsaetze abrufen.json`.
+
+Bei jedem Push und Pull Request auf GitHub laufen die Tests automatisch (`.github/workflows/test.yml`).
+
+`CLAUDE.md` beschreibt Aufbau, Regeln und offene Punkte für die Arbeit mit Claude Code; `CHANGELOG.md` führt
+die Änderungen je Version.
+
+Das Paket ist als `private` markiert, damit es nicht versehentlich veröffentlicht wird. Vor einer
+Veröffentlichung auf npm sollte es einen eigenen Namen mit Scope bekommen (`@name/node-red-fints`).
+
+## Lizenz
+
+MIT. lib-fints steht unter LGPL-2.1-or-later und wird als eigenständige Abhängigkeit installiert.

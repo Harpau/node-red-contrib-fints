@@ -1,0 +1,167 @@
+<script type="text/javascript">
+    (function () {
+        var OPERATIONS = {
+            transactions: 'Umsätze',
+            balance: 'Kontostand',
+            accounts: 'Konten'
+        };
+
+        RED.nodes.registerType('fints-request', {
+            category: 'Banking',
+            color: '#C7E9C0',
+            defaults: {
+                name: { value: '' },
+                bank: { value: '', type: 'fints-config', required: true },
+                operation: { value: 'transactions' },
+                account: { value: '' },
+                days: { value: 30, validate: RED.validators.regex(/^\s*\d*\s*$/) },
+                onlyNew: { value: false },
+                skipFirst: { value: false },
+                output: { value: 'array' },
+                sendEmpty: { value: false }
+            },
+            inputs: 1,
+            outputs: 2,
+            outputLabels: ['Ergebnis', 'Status und Freigabe-Anforderungen'],
+            icon: 'font-awesome/fa-university',
+            paletteLabel: 'FinTS',
+            label: function () {
+                return this.name || ('FinTS ' + (OPERATIONS[this.operation] || ''));
+            },
+            labelStyle: function () {
+                return this.name ? 'node_label_italic' : '';
+            },
+            oneditprepare: function () {
+                function update() {
+                    var operation = $('#node-input-operation').val();
+                    $('.fints-row-account').toggle(operation !== 'accounts');
+                    $('.fints-row-transactions').toggle(operation === 'transactions');
+                    $('.fints-row-new').toggle(operation === 'transactions' && $('#node-input-onlyNew').is(':checked'));
+                    $('.fints-row-array').toggle(operation === 'transactions' && $('#node-input-output').val() === 'array');
+                }
+                $('#node-input-operation, #node-input-onlyNew, #node-input-output').on('change', update);
+                update();
+            }
+        });
+    })();
+</script>
+
+<script type="text/html" data-template-name="fints-request">
+    <div class="form-row">
+        <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+        <input type="text" id="node-input-name" placeholder="Name">
+    </div>
+    <div class="form-row">
+        <label for="node-input-bank"><i class="fa fa-university"></i> Bank</label>
+        <input type="text" id="node-input-bank">
+    </div>
+    <div class="form-row">
+        <label for="node-input-operation"><i class="fa fa-tasks"></i> Abruf</label>
+        <select id="node-input-operation" style="width: 70%;">
+            <option value="transactions">Umsätze</option>
+            <option value="balance">Kontostand</option>
+            <option value="accounts">Konten und TAN-Verfahren</option>
+        </select>
+    </div>
+    <div class="form-row fints-row-account">
+        <label for="node-input-account"><i class="fa fa-credit-card"></i> Konto</label>
+        <input type="text" id="node-input-account" placeholder="IBAN – leer = alle Konten">
+    </div>
+    <div class="form-row fints-row-transactions">
+        <label for="node-input-days"><i class="fa fa-calendar"></i> Zeitraum</label>
+        die letzten <input type="text" id="node-input-days" style="width: 60px;"> Tage
+    </div>
+    <div class="form-row fints-row-transactions">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-onlyNew" style="display: inline-block; width: auto; vertical-align: top;">
+        <label for="node-input-onlyNew" style="width: auto;">Nur Buchungen ausgeben, die noch nicht ausgegeben wurden</label>
+    </div>
+    <div class="form-row fints-row-new">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-skipFirst" style="display: inline-block; width: auto; vertical-align: top;">
+        <label for="node-input-skipFirst" style="width: auto;">Beim ersten Abruf nichts ausgeben, nur merken</label>
+    </div>
+    <div class="form-row fints-row-transactions">
+        <label for="node-input-output"><i class="fa fa-sign-out"></i> Ausgabe</label>
+        <select id="node-input-output" style="width: 70%;">
+            <option value="array">eine Nachricht je Konto (Liste der Buchungen)</option>
+            <option value="single">eine Nachricht je Buchung</option>
+        </select>
+    </div>
+    <div class="form-row fints-row-array">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-sendEmpty" style="display: inline-block; width: auto; vertical-align: top;">
+        <label for="node-input-sendEmpty" style="width: auto;">Auch eine leere Liste senden</label>
+    </div>
+</script>
+
+<script type="text/html" data-help-name="fints-request">
+    <p>Ruft über FinTS Kontoumsätze, Kontostände oder die Kontenliste einer Bank ab. Der Node liest nur,
+        Überweisungen sind nicht möglich.</p>
+
+    <h3>Eingang</h3>
+    <p>Jede Nachricht löst einen Abruf aus. Läuft noch einer, wird die Nachricht verworfen.</p>
+    <dl class="message-properties">
+        <dt class="optional">account <span class="property-type">string</span></dt>
+        <dd>IBAN des Kontos; überschreibt die Einstellung im Node.</dd>
+        <dt class="optional">from <span class="property-type">string | number | Date</span></dt>
+        <dd>Erster Tag für den Umsatzabruf, z. B. <code>2026-01-01</code>; überschreibt den Zeitraum im Node.</dd>
+        <dt class="optional">to <span class="property-type">string | number | Date</span></dt>
+        <dd>Letzter Tag für den Umsatzabruf. Ohne Angabe bis heute.</dd>
+        <dt class="optional">resync <span class="property-type">boolean</span></dt>
+        <dd><code>true</code> verwirft die gespeicherten Bankdaten und meldet sich neu an, etwa nach einem neuen Konto
+            oder einem geänderten TAN-Verfahren. Die Bank verlangt dann in der Regel wieder eine Freigabe.</dd>
+        <dt class="optional">reset <span class="property-type">boolean</span></dt>
+        <dd><code>true</code> hebt die Anmeldesperre auf, die nach einer abgelehnten Anmeldung greift. Die Nachricht
+            löst selbst keinen Abruf aus.</dd>
+        <dt class="optional">tan <span class="property-type">string</span></dt>
+        <dd>TAN als Antwort auf eine TAN-Anforderung. Bei App-Freigabe (z. B. VR SecureGo plus) nicht nötig.</dd>
+    </dl>
+
+    <h3>Ausgänge</h3>
+    <ol class="node-ports">
+        <li>Ergebnis
+            <dl class="message-properties">
+                <dt>payload <span class="property-type">array | object</span></dt>
+                <dd><b>Umsätze:</b> je Konto eine Liste von Buchungen, wahlweise jede Buchung als eigene Nachricht.
+                    <b>Kontostand:</b> ein Objekt mit <code>amount</code>, <code>currency</code>, <code>date</code>.
+                    <b>Konten:</b> die Liste der Konten.</dd>
+                <dt>topic <span class="property-type">string</span></dt>
+                <dd>IBAN des Kontos.</dd>
+                <dt>account <span class="property-type">object</span></dt>
+                <dd>Angaben zum Konto (IBAN, BIC, Inhaber, Kontoart).</dd>
+                <dt>balance <span class="property-type">object</span></dt>
+                <dd>Beim Umsatzabruf der Schlusssaldo des jüngsten Auszugs, sofern die Bank ihn mitliefert.</dd>
+                <dt>tanMethods <span class="property-type">array</span></dt>
+                <dd>Beim Abruf „Konten“ die TAN-Verfahren mit ihren Nummern.</dd>
+            </dl>
+        </li>
+        <li>Status und Freigabe-Anforderungen
+            <dl class="message-properties">
+                <dt>payload.state <span class="property-type">string</span></dt>
+                <dd><code>approval-required</code>: Bitte in der Banking-App freigeben (z. B. als Push-Nachricht weiterleiten).
+                    <code>tan-required</code>: Die Bank erwartet eine TAN in <code>msg.tan</code>.
+                    <code>approved</code>: freigegeben. <code>done</code>: Abruf beendet, mit Anzahl der Buchungen je Konto.
+                    <code>synchronizing</code>: erste Anmeldung läuft.</dd>
+            </dl>
+        </li>
+    </ol>
+
+    <h3>Felder einer Buchung</h3>
+    <p><code>id</code>, <code>iban</code>, <code>bookingDate</code>, <code>valueDate</code> (jeweils JJJJ-MM-TT),
+        <code>amount</code> (negativ = Abbuchung), <code>currency</code>, <code>name</code> und
+        <code>counterpartAccount</code> der Gegenseite, <code>purpose</code>, <code>bookingText</code> sowie, falls
+        vorhanden, <code>endToEndReference</code>, <code>mandateReference</code>, <code>creditorId</code> und
+        <code>bankReference</code>.</p>
+    <p>FinTS kennt keine eindeutige Buchungsnummer. Die <code>id</code> wird deshalb aus den Feldern der Buchung
+        berechnet und bleibt bei jedem Abruf gleich.</p>
+
+    <h3>Freigabe in der App</h3>
+    <p>Bei der ersten Anmeldung und danach in größeren Abständen verlangt die Bank eine Freigabe. Der Node meldet
+        das am zweiten Ausgang und wartet, bis in der App freigegeben wurde. Auch Umsätze, die länger zurückliegen
+        (meist mehr als 90 Tage), geben Banken oft nur mit Freigabe heraus.</p>
+
+    <h3>Fehler</h3>
+    <p>Fehler lassen sich mit einem Catch-Node abfangen. <code>msg.fintsError.code</code> nennt die Art,
+        <code>msg.fintsError.bankAnswers</code> die Rückmeldungen der Bank.</p>
+</script>

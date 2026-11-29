@@ -1,0 +1,286 @@
+'use strict';
+
+module.exports = function (RED) {
+	const os = require('node:os');
+	const path = require('node:path');
+	const { JsonFileStore, safeFileId } = require('../lib/store');
+	const { SeenTracker, parseDay, daysAgo } = require('../lib/normalize');
+	const { FintsError } = require('../lib/errors');
+
+	function clock() {
+		return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+	}
+
+	function shorten(text, max = 60) {
+		const value = String(text || 'Fehler');
+		return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+	}
+
+	function isSet(value) {
+		return value !== undefined && value !== null && String(value).trim() !== '';
+	}
+
+	function FintsRequestNode(n) {
+		RED.nodes.createNode(this, n);
+		const node = this;
+
+		node.bank = RED.nodes.getNode(n.bank);
+		node.operation = ['transactions', 'balance', 'accounts'].includes(n.operation) ? n.operation : 'transactions';
+		node.account = String(n.account || '').trim();
+		const days = Number(n.days);
+		node.days = isSet(n.days) && Number.isFinite(days) && days >= 0 ? Math.floor(days) : 30;
+		node.onlyNew = !!n.onlyNew;
+		node.skipFirst = !!n.skipFirst;
+		node.output = n.output === 'single' ? 'single' : 'array';
+		node.sendEmpty = !!n.sendEmpty;
+
+		const stateDir =
+			(node.bank && node.bank.stateDir) || path.join(RED.settings.userDir || path.join(os.homedir(), '.node-red'), 'fints');
+		const seenStore = new JsonFileStore(path.join(stateDir, `seen-${safeFileId(node.id)}.json`));
+		const seen = new SeenTracker(seenStore);
+		const abort = new AbortController();
+		let busy = false;
+		let pendingTan = null;
+
+		/** Neue Nachricht auf Basis der Eingangsnachricht, damit eigene Eigenschaften des Flows erhalten bleiben. */
+		function derive(msg, properties) {
+			const out = RED.util.cloneMessage(msg);
+			out._msgid = RED.util.generateId();
+			for (const key of ['tan', 'reset', 'resync']) {
+				delete out[key];
+			}
+			for (const [key, value] of Object.entries(properties)) {
+				if (value === undefined) {
+					delete out[key];
+				} else {
+					out[key] = value;
+				}
+			}
+			return out;
+		}
+
+		function cancelPendingTan(error) {
+			if (pendingTan) {
+				const pending = pendingTan;
+				pendingTan = null;
+				clearTimeout(pending.timer);
+				pending.reject(error);
+			}
+		}
+
+		function resolveRange(msg) {
+			const from = isSet(msg.from) ? parseDay(msg.from, 'msg.from') : daysAgo(node.days);
+			const to = isSet(msg.to) ? parseDay(msg.to, 'msg.to') : undefined;
+			if (to && to < from) {
+				throw new FintsError('CONFIG', `msg.to (${to}) liegt vor msg.from (${from})`);
+			}
+			return to ? { from, to } : { from };
+		}
+
+		async function run(msg, send) {
+			const session = node.bank.session;
+			const emitStatus = (event) => send([null, derive(msg, { topic: 'fints/status', payload: event })]);
+			const ctx = {
+				signal: abort.signal,
+				notify(event) {
+					if (event.state === 'approval-required') {
+						node.status({ fill: 'yellow', shape: 'ring', text: 'Freigabe in der Banking-App nötig' });
+					} else if (event.state === 'tan-required') {
+						node.status({ fill: 'yellow', shape: 'ring', text: 'TAN nötig (msg.tan senden)' });
+					} else if (event.state === 'approved') {
+						node.status({ fill: 'blue', shape: 'dot', text: 'freigegeben, rufe ab …' });
+					} else if (event.state === 'synchronizing') {
+						node.status({ fill: 'blue', shape: 'dot', text: 'erste Anmeldung …' });
+					}
+					emitStatus(event);
+				},
+				waitForTan(timeoutMs) {
+					return new Promise((resolve, reject) => {
+						const timer = setTimeout(() => {
+							pendingTan = null;
+							reject(new FintsError('TAN_TIMEOUT', 'Es wurde nicht rechtzeitig eine TAN geliefert'));
+						}, timeoutMs);
+						pendingTan = { resolve, reject, timer };
+					});
+				},
+			};
+
+			// Validieren, bevor die Bank kontaktiert wird.
+			const range = node.operation === 'transactions' ? resolveRange(msg) : null;
+
+			const info = await session.accounts(ctx, { resync: msg.resync === true });
+
+			if (node.operation === 'accounts') {
+				send([
+					derive(msg, {
+						topic: 'fints/accounts',
+						payload: info.accounts,
+						bank: info.bank,
+						tanMethods: info.tanMethods,
+						bankMessages: info.bankMessages,
+					}),
+					null,
+				]);
+				emitStatus({ state: 'done', operation: 'accounts', accounts: info.accounts.length });
+				return `${info.accounts.length} ${info.accounts.length === 1 ? 'Konto' : 'Konten'}`;
+			}
+
+			const capability = node.operation === 'balance' ? 'canBalance' : 'canStatements';
+			const selector = typeof msg.account === 'string' && msg.account.trim() !== '' ? msg.account.trim() : node.account;
+			const targets = selector ? [selector] : info.accounts.filter((a) => a[capability]).map((a) => a.key);
+			if (targets.length === 0) {
+				throw new FintsError('ACCOUNT', 'Kein Konto dieses Bankzugangs unterstützt diesen Abruf');
+			}
+			const progress = (index, what) =>
+				node.status({
+					fill: 'blue',
+					shape: 'dot',
+					text: targets.length > 1 ? `${what} (${index + 1}/${targets.length}) …` : `${what} …`,
+				});
+
+			if (node.operation === 'balance') {
+				const summary = [];
+				for (let i = 0; i < targets.length; i++) {
+					progress(i, 'rufe Kontostand ab');
+					const result = await session.balance(targets[i], ctx);
+					send([
+						derive(msg, {
+							topic: result.account.iban || result.account.key,
+							payload: { iban: result.account.iban, ...result.balance },
+							account: result.account,
+						}),
+						null,
+					]);
+					summary.push({ account: result.account.key, ...result.balance });
+				}
+				emitStatus({ state: 'done', operation: 'balance', accounts: summary });
+				return summary.length === 1
+					? `${summary[0].amount.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${summary[0].currency || ''}`.trim()
+					: `${summary.length} Kontostände`;
+			}
+
+			const summary = [];
+			let sent = 0;
+			for (let i = 0; i < targets.length; i++) {
+				progress(i, 'rufe Umsätze ab');
+				const result = await session.statements(targets[i], range.from, range.to, ctx);
+				let list = result.transactions;
+				let commit = null;
+				if (node.onlyNew) {
+					const check = seen.check(result.account.key, list, { skipFirst: node.skipFirst });
+					list = check.fresh;
+					commit = check.commit;
+				}
+				const common = {
+					topic: result.account.iban || result.account.key,
+					account: result.account,
+					balance: result.balance,
+					range,
+				};
+				if (node.output === 'single') {
+					for (const transaction of list) {
+						send([derive(msg, { ...common, payload: transaction }), null]);
+					}
+				} else if (list.length > 0 || node.sendEmpty) {
+					send([derive(msg, { ...common, payload: list, count: list.length }), null]);
+				}
+				// Erst nach dem Senden merken: Bei einem Absturz dazwischen kommt eine Buchung lieber doppelt als gar nicht.
+				if (commit) {
+					commit();
+				}
+				summary.push({ account: result.account.key, fetched: result.transactions.length, sent: list.length });
+				sent += list.length;
+			}
+			emitStatus({ state: 'done', operation: 'transactions', ...range, accounts: summary });
+			if (node.onlyNew) {
+				return `${sent} neu`;
+			}
+			return `${sent} ${sent === 1 ? 'Buchung' : 'Buchungen'}`;
+		}
+
+		node.on('input', function (msg, send, done) {
+			send = send || function () { node.send.apply(node, arguments); };
+			done = done || function (err) { if (err) { node.error(err, msg); } };
+
+			// Antwort auf eine TAN-Anforderung (nur bei TAN-Verfahren ohne App-Freigabe)
+			if (isSet(msg.tan)) {
+				if (pendingTan) {
+					const pending = pendingTan;
+					pendingTan = null;
+					clearTimeout(pending.timer);
+					pending.resolve(String(msg.tan).trim());
+				} else {
+					node.warn('TAN erhalten, aber es wartet kein Auftrag auf eine TAN');
+				}
+				done();
+				return;
+			}
+
+			if (!node.bank || !node.bank.session) {
+				node.status({ fill: 'red', shape: 'ring', text: 'kein Bankzugang' });
+				done(new Error('Kein Bankzugang ausgewählt'));
+				return;
+			}
+
+			// Hebt nur die Anmeldesperre auf; der nächste normale Auslöser ruft wieder ab.
+			if (msg.reset === true) {
+				try {
+					node.bank.session.resetAuthBlock();
+					node.status({ fill: 'grey', shape: 'dot', text: `Anmeldesperre aufgehoben · ${clock()}` });
+					done();
+				} catch (err) {
+					done(err);
+				}
+				return;
+			}
+
+			if (busy) {
+				node.warn('Es läuft bereits ein Abruf – diese Nachricht wurde verworfen');
+				done();
+				return;
+			}
+			busy = true;
+			node.status({ fill: 'blue', shape: 'dot', text: 'verbinde …' });
+
+			run(msg, send)
+				.then(
+					(summary) => {
+						node.status({ fill: 'green', shape: 'dot', text: `${summary} · ${clock()}` });
+						done();
+					},
+					(err) => {
+						if (err && err.code === 'ABORTED') {
+							done(); // Node wurde gestoppt oder neu deployt
+							return;
+						}
+						node.status({ fill: 'red', shape: 'ring', text: shorten(err && err.message) });
+						msg.fintsError = { code: (err && err.code) || 'ERROR' };
+						if (err && err.bankAnswers) {
+							msg.fintsError.bankAnswers = err.bankAnswers;
+						}
+						done(err instanceof Error ? err : new Error(String(err)));
+					},
+				)
+				.finally(() => {
+					busy = false;
+					cancelPendingTan(new FintsError('ABORTED', 'Abruf beendet'));
+				});
+		});
+
+		node.on('close', function (removed, done) {
+			abort.abort();
+			cancelPendingTan(new FintsError('ABORTED', 'Abruf abgebrochen'));
+			if (removed) {
+				try {
+					seenStore.remove();
+				} catch (err) {
+					node.warn(`Liste der gesehenen Buchungen konnte nicht gelöscht werden: ${err.message}`);
+				}
+			}
+			node.status({});
+			done();
+		});
+	}
+
+	RED.nodes.registerType('fints-request', FintsRequestNode);
+};

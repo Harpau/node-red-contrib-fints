@@ -1,0 +1,28 @@
+# Abhängigkeiten und gebaute Pakete
+node_modules/
+*.tgz
+
+# Lokales Node-RED für die Entwicklung (npm run dev). Enthält Flows, die verschlüsselten
+# Zugangsdaten samt Schlüssel und die vom Node gespeicherten Bankdaten. Gehört nie ins Repository.
+.node-red-dev/
+
+# Falls doch einmal Dateien eines Node-RED-Benutzerverzeichnisses hier landen
+flows.json
+flows_cred.json
+.config.*.json
+.flows*.backup
+
+# Zugangsdaten und Umgebungsdateien
+.env
+.env.*
+
+# Persönliche Einstellungen von Claude Code (die gemeinsamen stehen in .claude/settings.json)
+.claude/settings.local.json
+
+# Protokolle, Testabdeckung, Betriebssystem und Editoren
+*.log
+coverage/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,115 @@
+<script type="text/javascript">
+    RED.nodes.registerType('fints-config', {
+        category: 'config',
+        defaults: {
+            name: { value: '' },
+            blz: { value: '', required: true, validate: RED.validators.regex(/^\s*\d{8}\s*$/) },
+            url: { value: '', required: true, validate: RED.validators.regex(/^\s*https:\/\/\S+\s*$/i) },
+            customerId: { value: '' },
+            tanMethodId: { value: '', validate: RED.validators.regex(/^\s*\d*\s*$/) },
+            tanMediaName: { value: '' },
+            approvalTimeout: { value: 300, validate: RED.validators.regex(/^\s*\d+\s*$/) },
+            debug: { value: false }
+        },
+        credentials: {
+            productId: { type: 'text' },
+            userId: { type: 'text' },
+            pin: { type: 'password' }
+        },
+        label: function () {
+            return this.name || (this.blz ? 'FinTS ' + this.blz : 'FinTS-Bankzugang');
+        }
+    });
+</script>
+
+<script type="text/html" data-template-name="fints-config">
+    <style>
+        .fints-config-row > label:first-child { width: 150px; }
+        .fints-config-row > input[type="text"],
+        .fints-config-row > input[type="password"] { width: calc(100% - 160px); }
+    </style>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
+        <input type="text" id="node-config-input-name" placeholder="z. B. VR-Bank">
+    </div>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-blz"><i class="fa fa-university"></i> Bankleitzahl</label>
+        <input type="text" id="node-config-input-blz" placeholder="8 Ziffern">
+    </div>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-url"><i class="fa fa-globe"></i> FinTS-URL</label>
+        <input type="text" id="node-config-input-url" placeholder="https://…">
+    </div>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-productId"><i class="fa fa-id-card-o"></i> Produkt-ID</label>
+        <input type="text" id="node-config-input-productId" placeholder="FinTS-Registrierungsnummer">
+    </div>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-userId"><i class="fa fa-user"></i> Benutzerkennung</label>
+        <input type="text" id="node-config-input-userId" placeholder="z. B. VR-NetKey oder Alias">
+    </div>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-pin"><i class="fa fa-lock"></i> PIN</label>
+        <input type="password" id="node-config-input-pin">
+    </div>
+    <hr>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-customerId"><i class="fa fa-user-o"></i> Kunden-ID</label>
+        <input type="text" id="node-config-input-customerId" placeholder="meist leer">
+    </div>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-tanMethodId"><i class="fa fa-mobile"></i> TAN-Verfahren</label>
+        <input type="text" id="node-config-input-tanMethodId" placeholder="leer = automatisch, sonst Nummer (z. B. 946)">
+    </div>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-tanMediaName"><i class="fa fa-mobile"></i> TAN-Medium</label>
+        <input type="text" id="node-config-input-tanMediaName" placeholder="meist leer">
+    </div>
+    <div class="form-row fints-config-row">
+        <label for="node-config-input-approvalTimeout"><i class="fa fa-clock-o"></i> Freigabe</label>
+        höchstens <input type="text" id="node-config-input-approvalTimeout" style="width: 70px;"> Sekunden warten
+    </div>
+    <div class="form-row fints-config-row">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-config-input-debug" style="display: inline-block; width: auto; vertical-align: top;">
+        <label for="node-config-input-debug" style="width: auto;">FinTS-Nachrichten ins Node-RED-Log schreiben (PIN wird geschwärzt)</label>
+    </div>
+</script>
+
+<script type="text/html" data-help-name="fints-config">
+    <p>Zugang zu einer Bank über FinTS 3.0 (früher HBCI) mit PIN/TAN.</p>
+    <h3>Einstellungen</h3>
+    <dl class="message-properties">
+        <dt>Bankleitzahl</dt>
+        <dd>Die achtstellige BLZ der Bank.</dd>
+        <dt>FinTS-URL</dt>
+        <dd>Adresse des FinTS-Servers. Sie steht auf der Website der Bank, meist unter „HBCI/FinTS“ oder
+            „Zahlungsverkehrsprogramme“. Volks- und Raiffeisenbanken nutzen
+            <code>https://fints1.atruvia.de/cgi-bin/hbciservlet</code> (ehemals GAD) oder
+            <code>https://fints2.atruvia.de/cgi-bin/hbciservlet</code> (ehemals Fiducia).</dd>
+        <dt>Produkt-ID</dt>
+        <dd>Die Registrierungsnummer, die die Deutsche Kreditwirtschaft für FinTS-Software vergibt.
+            Sie ist für die Verbindung zur Bank nötig. Die Registrierung ist kostenlos:
+            <a href="https://www.fints.org/de/hersteller/produktregistrierung" target="_blank">fints.org</a>.</dd>
+        <dt>Benutzerkennung / PIN</dt>
+        <dd>Die Zugangsdaten des Online-Bankings, bei VR-Banken VR-NetKey oder Alias.
+            Sie werden als Node-RED-Credentials gespeichert und nicht mit Flows exportiert.</dd>
+        <dt>Kunden-ID</dt>
+        <dd>Nur ausfüllen, wenn die Bank eine von der Benutzerkennung abweichende Kunden-ID verlangt.</dd>
+        <dt>TAN-Verfahren</dt>
+        <dd>Leer lassen: Bietet die Bank genau ein Verfahren oder genau ein Verfahren mit App-Freigabe an,
+            wird es automatisch gewählt. Sonst die Nummer eintragen; der Abruf „Konten und TAN-Verfahren“
+            listet die möglichen Nummern auf.</dd>
+        <dt>TAN-Medium</dt>
+        <dd>Nur nötig, wenn die Bank bei mehreren Geräten die Angabe eines Geräts verlangt.</dd>
+        <dt>Freigabe</dt>
+        <dd>So lange wartet ein Abruf auf die Freigabe in der Banking-App, bevor er mit einem Fehler endet.</dd>
+    </dl>
+    <h3>Schutz vor einer Zugangssperre</h3>
+    <p>Lehnt die Bank eine Anmeldung ab, versucht dieser Zugang es nicht noch einmal, bis er neu deployt
+        wurde. Nach zwei Ablehnungen in Folge ist zusätzlich eine Nachricht mit <code>msg.reset = true</code>
+        an einen FinTS-Node nötig. So führt eine falsche PIN nicht zur Sperre des Online-Bankings.</p>
+    <h3>Gespeicherte Daten</h3>
+    <p>Bankparameter, Kontenliste und die bereits ausgegebenen Buchungen liegen im Ordner <code>fints</code>
+        des Node-RED-Benutzerverzeichnisses. Die PIN steht dort nicht.</p>
+</script>

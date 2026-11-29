@@ -1,0 +1,4 @@
+# Einheitliche Zeilenenden, auch wenn unter Windows entwickelt wird
+* text=auto eol=lf
+*.png binary
+*.tgz binary

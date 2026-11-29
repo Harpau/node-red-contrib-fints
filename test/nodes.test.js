@@ -1,0 +1,387 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const helper = require('node-red-node-test-helper');
+const { createFakeBank } = require('./fake-bank');
+const { daysAgo } = require('../lib/normalize');
+
+const nodes = [
+	require('../nodes/fints-config.js'),
+	require('../nodes/fints-request.js'),
+	require('@node-red/nodes/core/common/25-catch.js'),
+];
+
+const GIRO = 'DE02700934000000123456';
+const SPAR = 'DE29700934000000654321';
+const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fints-nodes-test-'));
+const stateDir = path.join(userDir, 'fints');
+const realFetch = globalThis.fetch;
+
+helper.init(require.resolve('node-red'), { userDir });
+
+test.before(() => new Promise((resolve) => helper.startServer(resolve)));
+test.after(async () => {
+	await new Promise((resolve) => helper.stopServer(resolve));
+	fs.rmSync(userDir, { recursive: true, force: true });
+});
+test.afterEach(async () => {
+	await helper.unload();
+	globalThis.fetch = realFetch;
+	fs.rmSync(stateDir, { recursive: true, force: true });
+});
+
+const credentials = { bank: { productId: 'PRODUCT123', userId: 'vrnetkey1', pin: '12345' } };
+
+function flow(request = {}, bankConfig = {}) {
+	return [
+		{ id: 'tab', type: 'tab', label: 'Test' },
+		{ id: 'bank', type: 'fints-config', name: 'Testbank', blz: '70093400', url: 'https://fints.bank.test/cgi-bin/hbciservlet', approvalTimeout: 30, ...bankConfig },
+		{ id: 'req', type: 'fints-request', z: 'tab', x: 100, y: 100, bank: 'bank', operation: 'transactions', account: '', days: 30, onlyNew: false, skipFirst: false, output: 'array', sendEmpty: false, wires: [['out'], ['status']], ...request },
+		{ id: 'out', type: 'helper', z: 'tab', x: 300, y: 80 },
+		{ id: 'status', type: 'helper', z: 'tab', x: 300, y: 120 },
+		{ id: 'catcher', type: 'catch', z: 'tab', x: 100, y: 200, scope: null, uncaught: false, wires: [['errors']] },
+		{ id: 'errors', type: 'helper', z: 'tab', x: 300, y: 200 },
+	];
+}
+
+/** Lädt den Flow, ersetzt fetch durch die Testbank und sammelt alles, was der Node von sich gibt. */
+async function start(bankOptions = {}, request = {}, creds = credentials, bankConfig = {}) {
+	const bank = bankOptions.fetch ? bankOptions : await createFakeBank({ loginNeedsApproval: false, ...bankOptions });
+	globalThis.fetch = bank.fetch;
+	await helper.load(nodes, flow(request, bankConfig), creds);
+	const node = helper.getNode('req');
+	const collected = { out: [], status: [], errors: [], nodeStatus: [], warnings: [] };
+	for (const id of ['out', 'status', 'errors']) {
+		helper.getNode(id).on('input', (msg) => collected[id].push(msg));
+	}
+	const setStatus = node.status.bind(node);
+	node.status = (s) => {
+		collected.nodeStatus.push(s);
+		setStatus(s);
+	};
+	const warn = node.warn.bind(node);
+	node.warn = (text) => {
+		collected.warnings.push(String(text));
+		warn(text);
+	};
+	const states = () => collected.status.map((m) => m.payload.state);
+	const trigger = (msg = {}) => node.receive({ from: '2026-11-01', ...msg });
+	/** Löst aus und wartet, bis der Abruf fertig ist (done am zweiten Ausgang) oder ein Fehler gemeldet wurde. */
+	const run = async (msg) => {
+		const done = states().filter((s) => s === 'done').length;
+		const errors = collected.errors.length;
+		trigger(msg);
+		await until(() => states().filter((s) => s === 'done').length > done || collected.errors.length > errors);
+		await tick();
+	};
+	return { bank, node, ...collected, states, trigger, run };
+}
+
+function tick(ms = 20) {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function until(predicate, timeout = 8000) {
+	const started = Date.now();
+	while (!predicate()) {
+		if (Date.now() - started > timeout) {
+			throw new Error('Zeitüberschreitung im Test: Bedingung nicht erfüllt');
+		}
+		await tick(10);
+	}
+}
+
+test('Umsätze aller Konten: je Konto eine Nachricht, Freigabe und Abschluss am zweiten Ausgang', async () => {
+	const t = await start({ loginNeedsApproval: true, pollsUntilApproved: 0, decoupled: { max: 60, first: 1, next: 1 } });
+	await t.run({ eigenes: 'bleibt erhalten', payload: 'Auslöser' });
+
+	assert.equal(t.out.length, 2);
+	const [giro, spar] = t.out;
+	assert.equal(giro.topic, GIRO);
+	assert.equal(giro.payload.length, 4);
+	assert.equal(giro.count, 4);
+	assert.equal(giro.payload[1].name, 'Bäckerei Müller');
+	assert.equal(giro.payload[1].amount, -12.5);
+	assert.equal(giro.account.iban, GIRO);
+	assert.equal(giro.account.holder, 'ERIKA MUSTERMANN');
+	assert.deepEqual(giro.balance, { amount: 1675.01, currency: 'EUR', date: '2026-11-18' });
+	assert.deepEqual(giro.range, { from: '2026-11-01' });
+	assert.equal(giro.eigenes, 'bleibt erhalten', 'Eigenschaften der Eingangsnachricht bleiben erhalten');
+	assert.equal(spar.topic, SPAR);
+	assert.equal(spar.payload.length, 1);
+	assert.notEqual(giro._msgid, spar._msgid);
+
+	assert.deepEqual(t.states(), ['synchronizing', 'approval-required', 'approved', 'done']);
+	const approval = t.status[1];
+	assert.equal(approval.topic, 'fints/status');
+	assert.match(approval.payload.challenge, /SecureGo plus App/);
+	assert.deepEqual(t.status[3].payload, {
+		state: 'done',
+		operation: 'transactions',
+		from: '2026-11-01',
+		accounts: [
+			{ account: GIRO, fetched: 4, sent: 4 },
+			{ account: SPAR, fetched: 1, sent: 1 },
+		],
+	});
+
+	// Anzeige unter dem Node: gelb während der Freigabe, grün am Ende
+	assert.ok(t.nodeStatus.some((s) => s.fill === 'yellow' && /Freigabe/.test(s.text)));
+	const last = t.nodeStatus.at(-1);
+	assert.equal(last.fill, 'green');
+	assert.match(last.text, /^5 Buchungen · \d\d:\d\d$/);
+
+	// Bankdaten liegen im Benutzerverzeichnis, nur für den Besitzer lesbar und ohne PIN
+	const file = path.join(stateDir, 'bank-bank.json');
+	const content = fs.readFileSync(file, 'utf8');
+	assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+	assert.ok(content.includes('SYSTEM-4711'));
+	assert.ok(!content.includes('"12345"'), 'PIN steht nicht in der Datei');
+	assert.ok(!content.includes('"vrnetkey1"') || content.includes('customerId'), 'Benutzerkennung nur als Teil der Bankdaten');
+	assert.ok(!/"pin"/.test(content));
+	assert.deepEqual(t.errors, []);
+});
+
+test('ohne Angabe gilt der im Node eingestellte Zeitraum', async () => {
+	const t = await start({}, { days: 7, account: GIRO });
+	t.node.receive({});
+	await until(() => t.states().includes('done'));
+	const hkcaz = t.bank.requests.find((r) => r.ids.includes('HKCAZ')).segments.find((s) => s.header.segId === 'HKCAZ');
+	assert.equal(hkcaz.from.toISOString().slice(0, 10), daysAgo(7));
+	assert.equal(hkcaz.to, undefined);
+});
+
+test('nur neue Buchungen: jede Buchung wird genau einmal ausgegeben, auch nach einem Neustart', async () => {
+	let t = await start({}, { onlyNew: true });
+	await t.run();
+	assert.deepEqual(t.out.map((m) => m.payload.length), [4, 1]);
+
+	await t.run();
+	assert.equal(t.out.length, 2, 'zweiter Abruf ohne neue Buchungen sendet nichts');
+	assert.deepEqual(t.status.at(-1).payload.accounts, [
+		{ account: GIRO, fetched: 4, sent: 0 },
+		{ account: SPAR, fetched: 1, sent: 0 },
+	]);
+	assert.match(t.nodeStatus.at(-1).text, /^0 neu/);
+
+	t.bank.entries[GIRO].push({ date: '2026-11-12', amount: -45, name: 'Tankstelle', iban: 'DE44500105175407324931', purpose: 'Kartenzahlung', ref: 'R-1004' });
+	await t.run();
+	assert.equal(t.out.length, 3);
+	assert.deepEqual(t.out[2].payload.map((p) => p.purpose), ['Kartenzahlung']);
+	assert.equal(t.out[2].topic, GIRO);
+
+	// Neustart von Node-RED: gleiche Nodes, gleiche Dateien
+	const bank = t.bank;
+	await helper.unload();
+	t = await start(bank, { onlyNew: true });
+	await t.run();
+	assert.deepEqual(t.out, [], 'nach dem Neustart ist nichts neu');
+
+	// Eine zweite, völlig gleiche Buchung am selben Tag ist trotzdem neu
+	bank.entries[GIRO].push({ date: '2026-11-12', amount: -45, name: 'Tankstelle', iban: 'DE44500105175407324931', purpose: 'Kartenzahlung', ref: 'R-1004' });
+	await t.run();
+	assert.equal(t.out.length, 1);
+	assert.equal(t.out[0].payload.length, 1);
+});
+
+test('nur neue Buchungen, erster Abruf nur merken', async () => {
+	const t = await start({}, { onlyNew: true, skipFirst: true, account: GIRO });
+	await t.run();
+	assert.deepEqual(t.out, []);
+	assert.deepEqual(t.status.at(-1).payload.accounts, [{ account: GIRO, fetched: 4, sent: 0 }]);
+	t.bank.entries[GIRO].push({ date: '2026-11-15', amount: 9.99, name: 'Erstattung', iban: 'DE44500105175407324931', purpose: 'Gutschrift', ref: 'R-1005' });
+	await t.run();
+	assert.equal(t.out.length, 1);
+	assert.deepEqual(t.out[0].payload.map((p) => p.amount), [9.99]);
+});
+
+test('eine Nachricht je Buchung', async () => {
+	const t = await start({}, { output: 'single', account: GIRO });
+	await t.run();
+	assert.equal(t.out.length, 4);
+	for (const msg of t.out) {
+		assert.equal(msg.topic, GIRO);
+		assert.equal(typeof msg.payload.id, 'string');
+		assert.equal(msg.account.iban, GIRO);
+	}
+	assert.deepEqual(t.out.map((m) => m.payload.amount), [2500, -12.5, -12.5, -799.99]);
+	assert.equal(new Set(t.out.map((m) => m._msgid)).size, 4);
+});
+
+test('leere Ergebnisse: nur auf Wunsch eine leere Liste', async () => {
+	let t = await start({}, { account: GIRO });
+	await t.run({ from: '2027-01-01' });
+	assert.deepEqual(t.out, []);
+	assert.equal(t.states().at(-1), 'done');
+	const bank = t.bank;
+	await helper.unload();
+	t = await start(bank, { account: GIRO, sendEmpty: true });
+	await t.run({ from: '2027-01-01' });
+	assert.equal(t.out.length, 1);
+	assert.deepEqual(t.out[0].payload, []);
+	assert.equal(t.out[0].count, 0);
+});
+
+test('Konto, Zeitraum per Nachricht; ungültiges Datum führt ohne Bankkontakt zum Fehler', async () => {
+	const t = await start({}, { account: GIRO });
+	await t.run({ account: 'DE29 7009 3400 0000 6543 21', from: '2026-11-05', to: new Date(2026, 10, 30) });
+	assert.equal(t.out.length, 1);
+	assert.equal(t.out[0].topic, SPAR);
+	assert.deepEqual(t.out[0].range, { from: '2026-11-05', to: '2026-11-30' });
+
+	const before = t.bank.requests.length;
+	await t.run({ from: 'letzte Woche' });
+	assert.equal(t.errors.length, 1);
+	assert.match(t.errors[0].error.message, /msg\.from/);
+	await t.run({ from: '2026-11-10', to: '2026-11-01' });
+	assert.match(t.errors[1].error.message, /liegt vor/);
+	assert.equal(t.bank.requests.length, before, 'kein Kontakt zur Bank bei ungültigen Angaben');
+	assert.equal(t.nodeStatus.at(-1).fill, 'red');
+});
+
+test('Kontostand', async () => {
+	const t = await start({}, { operation: 'balance' });
+	await t.run();
+	assert.equal(t.out.length, 2);
+	assert.deepEqual(t.out[0].payload, { iban: GIRO, amount: 1675.01, currency: 'EUR', date: '2026-11-18' });
+	assert.equal(t.out[0].topic, GIRO);
+	assert.deepEqual(t.out[1].payload, { iban: SPAR, amount: 5100, currency: 'EUR', date: '2026-11-18' });
+	assert.match(t.nodeStatus.at(-1).text, /^2 Kontostände/);
+});
+
+test('Konten und TAN-Verfahren', async () => {
+	const t = await start({}, { operation: 'accounts' });
+	await t.run();
+	assert.equal(t.out.length, 1);
+	const msg = t.out[0];
+	assert.deepEqual(msg.payload.map((a) => a.iban), [GIRO, SPAR]);
+	assert.equal(msg.payload[0].type, 'CheckingAccount');
+	assert.deepEqual(msg.tanMethods, [{ id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true, selected: true, tanMedia: [] }]);
+	assert.equal(msg.bank.name, 'VR-Bank Testhausen eG');
+	assert.match(t.nodeStatus.at(-1).text, /^2 Konten/);
+});
+
+test('Fehler der Bank: Catch-Node bekommt alle Rückmeldungen; danach greift die Anmeldesperre bis msg.reset', async () => {
+	const t = await start({}, {}, { bank: { productId: 'PRODUCT123', userId: 'vrnetkey1', pin: 'falsch' } });
+	await t.run({ payload: 'Auslöser' });
+	assert.equal(t.errors.length, 1);
+	const first = t.errors[0];
+	assert.match(first.error.message, /\[9931\] Anmeldename oder PIN ist falsch\./);
+	assert.equal(first.error.source.id, 'req');
+	assert.equal(first.fintsError.code, 'BANK');
+	assert.deepEqual(first.fintsError.bankAnswers.map((a) => a.code).sort(), [9800, 9931]);
+	assert.equal(first.payload, 'Auslöser');
+	assert.equal(t.nodeStatus.at(-1).fill, 'red');
+	assert.deepEqual(t.out, []);
+	assert.equal(t.bank.failedLogins, 1);
+
+	await t.run();
+	assert.equal(t.errors[1].fintsError.code, 'AUTH_BLOCKED');
+	assert.equal(t.bank.failedLogins, 1, 'kein zweiter Anmeldeversuch');
+
+	// reset hebt nur die Sperre auf und ruft selbst nichts ab
+	const requests = t.bank.requests.length;
+	t.node.receive({ reset: true });
+	await tick(50);
+	assert.equal(t.bank.requests.length, requests);
+	assert.match(t.nodeStatus.at(-1).text, /Anmeldesperre aufgehoben/);
+	assert.equal(t.errors.length, 2);
+
+	t.bank.pin = 'falsch'; // jetzt stimmt die PIN
+	await t.run();
+	assert.equal(t.errors.length, 2);
+	assert.equal(t.out.length, 2);
+});
+
+test('läuft schon ein Abruf, wird ein weiterer Auslöser verworfen', async () => {
+	const t = await start({ loginNeedsApproval: true, pollsUntilApproved: 0, decoupled: { max: 60, first: 1, next: 1 } }, { account: GIRO });
+	t.trigger();
+	await until(() => t.states().includes('approval-required'));
+	t.trigger();
+	t.trigger();
+	await until(() => t.states().includes('done'));
+	await tick(100);
+	assert.equal(t.out.length, 1);
+	assert.equal(t.states().filter((s) => s === 'done').length, 1);
+	assert.equal(t.warnings.filter((w) => /läuft bereits ein Abruf/.test(w)).length, 2);
+	// danach geht es wieder
+	await t.run();
+	assert.equal(t.out.length, 2);
+});
+
+test('die Wartezeit für die Freigabe kommt aus dem Bankzugang', async () => {
+	const t = await start({ loginNeedsApproval: true, pollsUntilApproved: 100000, decoupled: { max: 60, first: 1, next: 1 } }, { account: GIRO }, credentials, { approvalTimeout: 10 });
+	// 10 Sekunden sind das Minimum; hier genügt es zu prüfen, dass der Wert ankommt
+	assert.equal(helper.getNode('bank').session.settings.approvalTimeout, 10);
+	t.trigger();
+	await until(() => t.states().includes('approval-required'));
+	assert.equal(t.status.at(-1).payload.timeoutSeconds, 10);
+});
+
+test('Deploy während des Wartens bricht den Abruf still ab', async () => {
+	const t = await start({ loginNeedsApproval: true, pollsUntilApproved: 100000, decoupled: { max: 60, first: 1, next: 1 } }, { account: GIRO });
+	t.trigger();
+	await until(() => t.states().includes('approval-required'));
+	await helper.unload();
+	await tick(100);
+	assert.deepEqual(t.errors, [], 'ein Abbruch durch Deploy ist kein Fehler');
+	assert.deepEqual(t.out, []);
+});
+
+test('Node ohne Bankzugang meldet einen Fehler', async () => {
+	globalThis.fetch = () => {
+		throw new Error('darf nicht aufgerufen werden');
+	};
+	await helper.load(nodes, flow({ bank: '' }), {});
+	const errors = [];
+	helper.getNode('errors').on('input', (msg) => errors.push(msg));
+	helper.getNode('req').receive({});
+	await until(() => errors.length === 1);
+	assert.match(errors[0].error.message, /Kein Bankzugang/);
+});
+
+test('unvollständiger Bankzugang: Fehler nennt die fehlenden Angaben', async () => {
+	const t = await start({}, {}, { bank: { userId: 'vrnetkey1' } });
+	await t.run();
+	assert.equal(t.errors[0].fintsError.code, 'CONFIG');
+	assert.match(t.errors[0].error.message, /Produkt-ID.*PIN/);
+	assert.equal(t.bank.requests.length, 0);
+});
+
+test('TAN-Verfahren mit Eingabe: Anforderung am zweiten Ausgang, Antwort per msg.tan', async () => {
+	const t = await start({ loginNeedsApproval: true, tanMethods: [{ id: 962, name: 'Smart-TAN plus manuell', decoupled: false }] }, { account: GIRO });
+	t.trigger();
+	await until(() => t.states().includes('tan-required'));
+	assert.equal(t.status.at(-1).payload.challenge, 'Bitte geben Sie die TAN für die Anmeldung ein.');
+	assert.ok(t.nodeStatus.some((s) => s.fill === 'yellow' && /TAN nötig/.test(s.text)));
+	assert.deepEqual(t.out, []);
+
+	t.node.receive({ tan: 123456 }); // auch als Zahl
+	await until(() => t.states().includes('done'));
+	assert.equal(t.out.length, 1);
+	assert.equal(t.out[0].payload.length, 4);
+	assert.equal(t.out[0].tan, undefined, 'die TAN wandert nicht in die Ausgangsnachricht');
+	assert.deepEqual(t.errors, []);
+
+	// Eine TAN ohne wartenden Auftrag wird nicht als Auslöser missverstanden
+	const requests = t.bank.requests.length;
+	t.node.receive({ tan: '999999' });
+	await tick(50);
+	assert.equal(t.bank.requests.length, requests);
+	assert.ok(t.warnings.some((w) => /kein Auftrag/.test(w)));
+});
+
+// Muss der letzte Test bleiben: helper.setFlows() leert die Credentials des Test-Helpers für spätere Ladevorgänge.
+test('gelöschte Nodes räumen ihre Dateien auf', async () => {
+	const t = await start({}, { onlyNew: true });
+	await t.run();
+	assert.deepEqual(fs.readdirSync(stateDir).sort(), ['bank-bank.json', 'seen-req.json']);
+	await helper.setFlows([{ id: 'tab', type: 'tab', label: 'Test' }]);
+	await tick(50);
+	assert.deepEqual(fs.readdirSync(stateDir), []);
+});

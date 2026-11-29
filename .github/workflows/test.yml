@@ -1,0 +1,25 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          # Node-RED 5, gegen das die Tests laufen, braucht Node.js ab 22.9
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Die Tests sprechen nur mit der simulierten Bank aus test/fake-bank.js
+      - run: npm test
+      - name: Paketinhalt prüfen
+        run: npm pack --dry-run

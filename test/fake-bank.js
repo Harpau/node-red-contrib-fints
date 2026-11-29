@@ -1,0 +1,437 @@
+'use strict';
+
+/**
+ * Simulierte FinTS-Bank für die Tests.
+ *
+ * Sie verhält sich in den Punkten, auf die es ankommt, wie die Server der Atruvia, über die
+ * Volks- und Raiffeisenbanken laufen:
+ *   - einziges TAN-Verfahren ist 946 „SecureGo plus (Direktfreigabe)“, entkoppelt, HKTAN Version 7
+ *   - ein TAN-Medium darf nicht angegeben werden
+ *   - Umsätze gibt es nur als CAMT (HKCAZ, camt.052.001.08), nicht als MT940 (HKKAZ)
+ *   - die erste Anmeldung ohne TAN-Verfahren liefert nur Bankparameter, keine Konten
+ *
+ * Gesprochen wird echtes FinTS: Die Anfragen der Bibliothek lib-fints werden dekodiert, die
+ * Antworten mit deren Kodierer erzeugt. Ersetzt wird nur fetch().
+ */
+
+const CAMT_FORMAT = 'urn:iso:std:iso:20022:tech:xsd:camt.052.001.08';
+
+function xmlEscape(text) {
+	return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function camtDocument(account, entries, closing) {
+	const items = entries
+		.map((e) => {
+			const debit = e.amount < 0;
+			const party = debit ? 'Cdtr' : 'Dbtr';
+			return `
+      <Ntry>
+        <Amt Ccy="EUR">${Math.abs(e.amount).toFixed(2)}</Amt>
+        <CdtDbtInd>${debit ? 'DBIT' : 'CRDT'}</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>${e.date}</Dt></BookgDt>
+        <ValDt><Dt>${e.valueDate || e.date}</Dt></ValDt>
+        <AcctSvcrRef>${xmlEscape(e.ref || '')}</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Refs>
+              <EndToEndId>${xmlEscape(e.e2e || 'NOTPROVIDED')}</EndToEndId>${e.mandate ? `\n              <MndtId>${xmlEscape(e.mandate)}</MndtId>` : ''}
+            </Refs>
+            <RltdPties>
+              <${party}><Pty><Nm>${xmlEscape(e.name)}</Nm></Pty></${party}>
+              <${party}Acct><Id><IBAN>${e.iban}</IBAN></Id></${party}Acct>
+            </RltdPties>
+            <RmtInf><Ustrd>${xmlEscape(e.purpose)}</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+        <AddtlNtryInf>${xmlEscape(e.text || (debit ? 'Basislastschrift' : 'Gutschrift'))}</AddtlNtryInf>
+      </Ntry>`;
+		})
+		.join('');
+	return `<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="${CAMT_FORMAT}">
+  <BkToCstmrAcctRpt>
+    <GrpHdr><MsgId>camt52_test</MsgId><CreDtTm>2026-11-19T10:00:00+01:00</CreDtTm></GrpHdr>
+    <Rpt>
+      <Id>camt052_test</Id>
+      <ElctrncSeqNb>1</ElctrncSeqNb>
+      <CreDtTm>2026-11-19T10:00:00+01:00</CreDtTm>
+      <Acct><Id><IBAN>${account.iban}</IBAN></Id><Ccy>EUR</Ccy></Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">${Math.abs(closing.amount).toFixed(2)}</Amt>
+        <CdtDbtInd>${closing.amount < 0 ? 'DBIT' : 'CRDT'}</CdtDbtInd>
+        <Dt><Dt>${closing.date}</Dt></Dt>
+      </Bal>${items}
+    </Rpt>
+  </BkToCstmrAcctRpt>
+</Document>`;
+}
+
+function isoDay(value) {
+	return value instanceof Date ? value.toISOString().slice(0, 10) : undefined;
+}
+
+async function createFakeBank(options = {}) {
+	const { Message, encode } = await import('lib-fints');
+
+	const bank = {
+		blz: '70093400',
+		name: 'VR-Bank Testhausen eG',
+		userId: 'vrnetkey1',
+		pin: '12345',
+		wrongPinAnswer: [9931, 'Anmeldename oder PIN ist falsch.'],
+		// Freigaben
+		loginNeedsApproval: true, // einmalig, bis in der "App" freigegeben wurde
+		statementsNeedApproval: false,
+		pollsUntilApproved: 2, // so oft antwortet die Bank auf Statusabfragen mit "noch ausstehend"
+		rejectApproval: false,
+		decoupled: { max: 60, first: 4, next: 2 },
+		// TAN-Verfahren, die die Bank dem Benutzer anbietet; ohne decoupled ist eine TAN einzugeben
+		tanMethods: [{ id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true }],
+		tan: '123456',
+		// Daten
+		accounts: [
+			{ iban: 'DE02700934000000123456', bic: 'GENODEF1ISV', number: '123456', holder: 'ERIKA MUSTERMANN', product: 'VR-Girokonto', type: 1 },
+			{ iban: 'DE29700934000000654321', bic: 'GENODEF1ISV', number: '654321', holder: 'ERIKA MUSTERMANN', product: 'VR-Tagesgeld', type: 10 },
+		],
+		entries: {
+			DE02700934000000123456: [
+				{ date: '2026-11-02', amount: 2500, name: 'Arbeitgeber GmbH', iban: 'DE89370400440532013000', purpose: 'Gehalt 11/2026', ref: 'R-1001', e2e: 'LOHN-2026-11' },
+				{ date: '2026-11-03', amount: -12.5, name: 'Bäckerei Müller', iban: 'DE12500105170648489890', purpose: 'Brötchen & Kuchen', ref: 'R-1002', mandate: 'M-77' },
+				{ date: '2026-11-03', amount: -12.5, name: 'Bäckerei Müller', iban: 'DE12500105170648489890', purpose: 'Brötchen & Kuchen', ref: 'R-1002', mandate: 'M-77' },
+				{ date: '2026-11-10', amount: -799.99, name: 'Vermieter', iban: 'DE75512108001245126199', purpose: 'Miete November', ref: 'R-1003' },
+			],
+			DE29700934000000654321: [
+				{ date: '2026-11-05', amount: 100, name: 'ERIKA MUSTERMANN', iban: 'DE02700934000000123456', purpose: 'Sparen', ref: 'R-2001' },
+			],
+		},
+		balances: { DE02700934000000123456: 1675.01, DE29700934000000654321: 5100 },
+		// Protokoll
+		requests: [],
+		urls: [],
+		failNextRequests: 0,
+		loginApproved: false,
+		failedLogins: 0,
+		...options,
+	};
+
+	let dialogCounter = 0;
+	let referenceCounter = 0;
+	const pending = new Map();
+	const bpdVersion = 78;
+	const updVersion = 3;
+
+	const seg = (segId, version, data, refSegNr) => encode({ header: { segId, segNr: 0, version, refSegNr }, ...data });
+	const answers = (segId, refSegNr, list) =>
+		seg(segId, 2, { answers: list.map(([code, text, params]) => ({ code, text, params })) }, refSegNr);
+	const parameter = (segId, version, params) => seg(segId, version, { maxTrans: 1, minSigs: 1, secClass: 1, params }, 4);
+
+	const ktv = (a) => ({ accountNumber: a.number, bank: { country: 280, bankId: bank.blz } });
+	const kti = (a) => ({ iban: a.iban, bic: a.bic, ...ktv(a) });
+
+	function bpdSegments() {
+		return [
+			seg('HIBPA', 3, { bpdVersion, bank: { country: 280, bankId: bank.blz }, bankName: bank.name, maxNumTransactions: 3, supportedLanguages: [1], supportedHbciVersions: [300] }, 4),
+			seg('HIKOM', 4, { bank: { country: 280, bankId: bank.blz }, defLang: 1, comParams: { service: 3, address: 'fints.bank.test/cgi-bin/hbciservlet' } }, 4),
+			parameter('HIPINS', 1, {
+				minPinLen: 5,
+				maxPinLen: 20,
+				maxTanLen: 6,
+				textUserId: 'VR-NetKey oder Alias',
+				transactions: [
+					{ transId: 'HKCAZ', tanRequired: true },
+					{ transId: 'HKSAL', tanRequired: false },
+					{ transId: 'HKSPA', tanRequired: false },
+					{ transId: 'HKTAN', tanRequired: false },
+				],
+			}),
+			parameter('HITANS', 7, {
+				oneStepAllowed: false,
+				multipleTansactions: false,
+				hashMethod: 0,
+				tanMethods: bank.tanMethods.map((m) => ({
+					secFunc: m.id,
+					tanProcess: 2,
+					methodId: m.decoupled ? 'SecureGoPlusDecoupled' : 'HHD1.4',
+					zkaMethod: m.decoupled ? 'Decoupled' : undefined,
+					methodName: m.name,
+					tanMaxLen: m.decoupled ? undefined : 6,
+					format: m.decoupled ? undefined : 1,
+					challengeText: m.decoupled ? 'Freigabe' : 'TAN',
+					maxChallengeLen: 2048,
+					multipleTans: false,
+					tanDialogOptions: 2,
+					cancellation: false,
+					smsAccountRequired: 0,
+					customerAccountRequired: 0,
+					challengeClass: false,
+					challengeStructured: true,
+					initMode: '00',
+					tanMediaRequired: 0, // TAN-Medium darf nicht angegeben werden
+					hdducRequired: false,
+					activeTanMedia: 0,
+					...(m.decoupled
+						? {
+								decoupledMaxStatusRequests: bank.decoupled.max,
+								decoupledWaitBeforeFirstStatusRequest: bank.decoupled.first,
+								decoupledWaitBetweenStatusRequests: bank.decoupled.next,
+								decoupledManualConfirmationAllowed: true,
+								decoupledAutoConfirmationAllowed: true,
+							}
+						: {}),
+				})),
+			}),
+			parameter('HICAZS', 1, { maxDays: 450, maxEntryCountAllowed: false, allAccountsAllowed: false, supportedCamtFormats: [CAMT_FORMAT] }),
+			parameter('HISPAS', 3, { individualAccountRetrievalAllowed: true, nationalAccountAllowed: true, structuredPurposeAllowed: false, maxEntriesAllowed: false, reservedPurposePositions: 0, supportedSepaFormats: [] }),
+			"HISALS:0:7:4+1+1+1'",
+			"HITABS:0:4:4+1+1+0'",
+		];
+	}
+
+	function updSegments() {
+		return [
+			seg('HIUPA', 4, { internalUserId: bank.userId, updVersion, updUsage: 0 }, 4),
+			...bank.accounts.map((a) =>
+				seg(
+					'HIUPD',
+					6,
+					{
+						account: ktv(a),
+						iban: a.iban,
+						customerId: bank.userId,
+						accountType: a.type,
+						currency: 'EUR',
+						accountHolder1: a.holder,
+						accountProduct: a.product,
+						// Nur CAMT, kein HKKAZ – wie bei Atruvia
+						allowedTransactions: [
+							{ transId: 'HKSPA', numSignatures: 1 },
+							{ transId: 'HKCAZ', numSignatures: 1 },
+							{ transId: 'HKSAL', numSignatures: 1 },
+						],
+					},
+					4,
+				),
+			),
+		];
+	}
+
+	const hitan = (process, reference, challenge) =>
+		seg('HITAN', 7, { tanProcess: process, orderReference: reference, challenge }, 5);
+	const isDecoupled = (secFunc) => bank.tanMethods.some((m) => m.id === secFunc && m.decoupled);
+	const challengeAnswer = (secFunc) =>
+		isDecoupled(secFunc) ? [3955, 'Sicherheitsfreigabe erfolgt über anderen Kanal.'] : [30, 'Auftrag empfangen - Sicherheitsfreigabe erforderlich.'];
+	const challengeText = (secFunc, what) =>
+		isDecoupled(secFunc) ? `Bitte geben Sie ${what} in der VR SecureGo plus App frei.` : `Bitte geben Sie die TAN für ${what} ein.`;
+	const methodIds = () => bank.tanMethods.map((m) => String(m.id));
+
+	function statementSegment(hkcaz) {
+		const account = bank.accounts.find((a) => a.iban === hkcaz.account.iban);
+		const from = isoDay(hkcaz.from) || '0000-00-00';
+		const to = isoDay(hkcaz.to) || '9999-99-99';
+		const entries = (bank.entries[account.iban] || []).filter((e) => e.date >= from && e.date <= to);
+		const xml = camtDocument(account, entries, { amount: bank.balances[account.iban], date: '2026-11-18' });
+		// CAMT ist UTF-8, FinTS transportiert Bytes als Latin-1-Zeichen
+		const binary = Buffer.from(xml, 'utf8').toString('latin1');
+		return seg('HICAZ', 1, { account: kti(account), camtDescriptor: CAMT_FORMAT, bookedTransactions: [binary] }, 3);
+	}
+
+	function handle(text) {
+		const message = Message.decode(text);
+		const find = (id) => message.findSegment(id);
+		const hnhbk = find('HNHBK');
+		const hnshk = find('HNSHK');
+		const hnsha = find('HNSHA');
+		const hktan = find('HKTAN');
+		const record = {
+			ids: message.segments.map((s) => s.header.segId),
+			secFunc: hnshk && hnshk.secFunc,
+			hktan,
+			segments: message.segments,
+			raw: text,
+		};
+		bank.requests.push(record);
+
+		const dialogId = hnhbk.dialogId === '0' ? `DLG${++dialogCounter}` : hnhbk.dialogId;
+		const reply = (...segments) =>
+			`HNHBK:1:3+000000000000+300+${dialogId}+${hnhbk.msgNr}+${dialogId}:${hnhbk.msgNr}'` +
+			segments.flat(Infinity).join('') +
+			`HNHBS:99:1+${hnhbk.msgNr}'`;
+		const received = [10, 'Nachricht entgegengenommen.'];
+
+		const pinOk = hnsha && hnsha.customSignature && hnsha.customSignature.pin === bank.pin;
+		const userOk = hnshk && hnshk.key && hnshk.key.userId === bank.userId;
+		if (!pinOk || !userOk) {
+			bank.failedLogins += 1;
+			return reply(answers('HIRMG', undefined, [[9800, 'Dialog abgebrochen.']]), answers('HIRMS', 3, [bank.wrongPinAnswer]));
+		}
+
+		if (find('HKEND')) {
+			return reply(answers('HIRMG', undefined, [received, [100, 'Dialog beendet.']]));
+		}
+
+		// --- Statusabfrage zu einer ausstehenden Freigabe (S) oder Einreichen einer TAN (2)
+		if (hktan && (hktan.tanProcess === 'S' || hktan.tanProcess === '2')) {
+			const open = pending.get(hktan.orderRef);
+			if (!open) {
+				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9210, 'Auftragsreferenz unbekannt.']]));
+			}
+			if (hktan.tanProcess === '2') {
+				record.tan = hnsha.customSignature.tan;
+				if (record.tan !== bank.tan) {
+					pending.delete(hktan.orderRef);
+					return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9941, 'TAN ungültig.']]));
+				}
+			} else if (bank.rejectApproval) {
+				pending.delete(hktan.orderRef);
+				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9010, 'Der Auftrag wurde in der App abgelehnt.']]));
+			} else if (open.polls > 0) {
+				open.polls -= 1;
+				return reply(
+					answers('HIRMG', undefined, [received]),
+					answers('HIRMS', 3, [[3956, 'Starke Kundenauthentifizierung noch ausstehend.']]),
+					hitan('S', hktan.orderRef),
+				);
+			}
+			pending.delete(hktan.orderRef);
+			if (open.kind === 'login') {
+				bank.loginApproved = true;
+				return reply(
+					answers('HIRMG', undefined, [received]),
+					answers('HIRMS', 3, [[20, 'Der Auftrag wurde ausgeführt.'], [3920, 'Zugelassene Zwei-Schritt-Verfahren für den Benutzer.', methodIds()]]),
+					hitan(hktan.tanProcess, hktan.orderRef),
+					updSegments(),
+				);
+			}
+			return reply(
+				answers('HIRMG', undefined, [received]),
+				answers('HIRMS', 3, [[20, 'Umsatzabfrage ausgeführt.']]),
+				hitan(hktan.tanProcess, hktan.orderRef),
+				statementSegment(open.request),
+			);
+		}
+
+		// --- Dialoginitialisierung
+		if (find('HKIDN')) {
+			const hkvvb = find('HKVVB');
+			const segments = [];
+			if (hkvvb.bpdVersion !== bpdVersion) {
+				segments.push(bpdSegments());
+			}
+			if (find('HKSYN')) {
+				segments.push(seg('HISYN', 4, { systemId: 'SYSTEM-4711' }, 5));
+			}
+			const allowed = [3920, 'Zugelassene Zwei-Schritt-Verfahren für den Benutzer.', methodIds()];
+			if (record.secFunc === 999) {
+				// Einschritt-Anmeldung: Bankparameter und erlaubte Verfahren, aber keine Konten
+				return reply(answers('HIRMG', undefined, [received]), answers('HIRMS', 3, [[20, 'Der Auftrag wurde ausgeführt.'], allowed]), segments);
+			}
+			if (!bank.tanMethods.some((m) => m.id === record.secFunc)) {
+				return reply(answers('HIRMG', undefined, [[9800, 'Dialog abgebrochen.']]), answers('HIRMS', 3, [[9955, 'Sicherheitsverfahren nicht zugelassen.']]));
+			}
+			if (!hktan || hktan.tanProcess !== '4' || hktan.segId !== 'HKIDN' || hktan.tanMedia) {
+				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9260, 'Eine Challenge-Anfrage wurde abgebrochen.'], [3070, 'Ungültige Challenge-Anforderung.']]));
+			}
+			if (bank.loginNeedsApproval && !bank.loginApproved) {
+				const reference = `REF${++referenceCounter}`;
+				pending.set(reference, { kind: 'login', polls: bank.pollsUntilApproved });
+				return reply(
+					answers('HIRMG', undefined, [received]),
+					answers('HIRMS', 3, [challengeAnswer(record.secFunc), allowed]),
+					segments,
+					hitan('4', reference, challengeText(record.secFunc, 'die Anmeldung')),
+				);
+			}
+			if (hkvvb.updVersion !== updVersion) {
+				segments.push(updSegments());
+			}
+			return reply(
+				answers('HIRMG', undefined, [received]),
+				answers('HIRMS', 3, [[3076, 'Starke Kundenauthentifizierung nicht notwendig.'], allowed]),
+				segments,
+				hitan('4', 'noref', 'nochallenge'),
+			);
+		}
+
+		// --- IBAN/BIC der Konten
+		if (find('HKSPA')) {
+			const sepaAccounts = bank.accounts.map((a) => ({ isSepaAccount: true, iban: a.iban, bic: a.bic, ...ktv(a) }));
+			return reply(answers('HIRMG', undefined, [received]), answers('HIRMS', 3, [[20, 'Auftrag ausgeführt.']]), seg('HISPA', 3, { sepaAccounts }, 3));
+		}
+
+		// --- Umsätze (CAMT)
+		const hkcaz = find('HKCAZ');
+		if (hkcaz) {
+			if (!hktan || hktan.tanProcess !== '4' || hktan.segId !== 'HKCAZ' || hktan.tanMedia) {
+				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9260, 'Eine Challenge-Anfrage wurde abgebrochen.'], [3070, 'Ungültige Challenge-Anforderung.']]));
+			}
+			if (!bank.accounts.some((a) => a.iban === hkcaz.account.iban)) {
+				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9010, 'Konto unbekannt.']]));
+			}
+			if (bank.statementsNeedApproval) {
+				const reference = `REF${++referenceCounter}`;
+				pending.set(reference, { kind: 'statements', polls: bank.pollsUntilApproved, request: hkcaz });
+				return reply(
+					answers('HIRMG', undefined, [received]),
+					answers('HIRMS', 3, [challengeAnswer(record.secFunc)]),
+					hitan('4', reference, challengeText(record.secFunc, 'den Umsatzabruf')),
+				);
+			}
+			return reply(
+				answers('HIRMG', undefined, [received]),
+				answers('HIRMS', 3, [[3076, 'Starke Kundenauthentifizierung nicht notwendig.'], [20, 'Umsatzabfrage ausgeführt.']]),
+				hitan('4', 'noref', 'nochallenge'),
+				statementSegment(hkcaz),
+			);
+		}
+
+		// --- Kontostand
+		const hksal = find('HKSAL');
+		if (hksal) {
+			const account = bank.accounts.find((a) => a.iban === hksal.account.iban || a.number === hksal.account.accountNumber);
+			const value = bank.balances[account.iban];
+			return reply(
+				answers('HIRMG', undefined, [received]),
+				answers('HIRMS', 3, [[20, 'Auftrag ausgeführt.']]),
+				seg(
+					'HISAL',
+					hksal.header.version,
+					{
+						account: hksal.header.version >= 7 ? kti(account) : ktv(account),
+						product: account.product,
+						currency: 'EUR',
+						balance: { creditDebit: value < 0 ? 'D' : 'C', amount: { value: Math.abs(value), currency: 'EUR' }, date: new Date('2026-11-18') },
+					},
+					3,
+				),
+			);
+		}
+
+		return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9110, 'Unbekannter Aufbau.']]));
+	}
+
+	bank.fetch = async (url, init) => {
+		bank.urls.push(String(url));
+		if (bank.failNextRequests > 0) {
+			bank.failNextRequests -= 1;
+			throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+		}
+		const text = Buffer.from(String(init.body), 'base64').toString('latin1');
+		const response = handle(text);
+		return {
+			ok: true,
+			status: 200,
+			text: async () => Buffer.from(response, 'latin1').toString('base64'),
+		};
+	};
+
+	/** Segment-IDs aller bisherigen Anfragen, ohne Transport-Segmente – zum bequemen Prüfen. */
+	bank.trace = () =>
+		bank.requests.map((r) => r.ids.filter((id) => !['HNHBK', 'HNSHK', 'HNSHA', 'HNHBS'].includes(id)).join('+'));
+
+	return bank;
+}
+
+module.exports = { createFakeBank };
