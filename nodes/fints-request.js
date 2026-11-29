@@ -229,7 +229,10 @@ module.exports = function (RED) {
 					node.status({ fill: 'grey', shape: 'dot', text: `Anmeldesperre aufgehoben · ${clock()}` });
 					done();
 				} catch (err) {
-					done(err);
+					// Lässt sich das Aufheben nicht speichern, bleibt die Sperre bestehen (Code STORAGE).
+					node.status({ fill: 'red', shape: 'ring', text: shorten(err && err.message) });
+					msg.fintsError = { code: err instanceof FintsError ? err.code : 'ERROR' };
+					done(err instanceof Error ? err : new Error(String(err)));
 				}
 				return;
 			}
@@ -254,7 +257,8 @@ module.exports = function (RED) {
 							return;
 						}
 						node.status({ fill: 'red', shape: 'ring', text: shorten(err && err.message) });
-						msg.fintsError = { code: (err && err.code) || 'ERROR' };
+						// Nur die eigenen Codes: Ein Fehler des Dateisystems brächte sonst etwa „EACCES“ mit.
+						msg.fintsError = { code: err instanceof FintsError ? err.code : 'ERROR' };
 						if (err && err.bankAnswers) {
 							msg.fintsError.bankAnswers = err.bankAnswers;
 						}

@@ -72,7 +72,7 @@
     <div class="form-row fints-config-row">
         <label>&nbsp;</label>
         <input type="checkbox" id="node-config-input-debug" style="display: inline-block; width: auto; vertical-align: top;">
-        <label for="node-config-input-debug" style="width: auto;">FinTS-Nachrichten ins Node-RED-Log schreiben (PIN wird geschwärzt)</label>
+        <label for="node-config-input-debug" style="width: auto;">FinTS-Nachrichten ins Node-RED-Log schreiben (PIN und TAN werden geschwärzt)</label>
     </div>
 </script>
 
@@ -109,6 +109,10 @@
     <p>Lehnt die Bank eine Anmeldung ab, versucht dieser Zugang es nicht noch einmal, bis er neu deployt
         wurde. Nach zwei Ablehnungen in Folge ist zusätzlich eine Nachricht mit <code>msg.reset = true</code>
         an einen FinTS-Node nötig. So führt eine falsche PIN nicht zur Sperre des Online-Bankings.</p>
+    <p>Antwortet die Bank erst nach einer Zeitüberschreitung oder einem Deploy, wartet der nächste Abruf auf
+        diese Antwort, statt sich parallel anzumelden. Lehnt sie darin die Anmeldung ab, zählt das ebenfalls.</p>
+    <p>Abgelehnte Anmeldungen werden im Benutzerverzeichnis gezählt. Lässt sich dort nicht lesen oder
+        schreiben, meldet sich der Zugang nicht bei der Bank an.</p>
     <h3>Gespeicherte Daten</h3>
     <p>Bankparameter, Kontenliste und die bereits ausgegebenen Buchungen liegen im Ordner <code>fints</code>
         des Node-RED-Benutzerverzeichnisses. Die PIN steht dort nicht.</p>

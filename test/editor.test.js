@@ -93,6 +93,34 @@ test('fints-request: Beschriftung und Vorgaben', () => {
 	assert.equal(definition.defaults.days.validate('dreißig'), false);
 });
 
+test('Fehlercodes: jeder Code aus dem Quelltext steht in der README, im Hilfetext und in lib/errors.js', () => {
+	const root = path.join(__dirname, '..');
+	// ERROR vergibt der Node für alles, was kein FintsError ist; test/nodes.test.js prüft das.
+	const codes = new Set(['ERROR']);
+	for (const dir of ['lib', 'nodes']) {
+		for (const file of fs.readdirSync(path.join(root, dir)).filter((f) => f.endsWith('.js'))) {
+			const source = fs.readFileSync(path.join(root, dir, file), 'utf8');
+			for (const match of source.matchAll(/(?:FintsError|super)\(\s*'([A-Z_]+)'/g)) {
+				codes.add(match[1]);
+			}
+		}
+	}
+	for (const expected of ['CONFIG', 'BANK', 'AUTH_BLOCKED', 'TAN_TIMEOUT', 'ABORTED']) {
+		assert.ok(codes.has(expected), `${expected} im Quelltext nicht gefunden – sucht der Test noch richtig?`);
+	}
+	codes.delete('ABORTED'); // Deploy oder Stopp: der Abruf endet still, ohne Fehlermeldung
+
+	const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+	const html = fs.readFileSync(path.join(root, 'nodes', 'fints-request.html'), 'utf8');
+	const help = /<script type="text\/html" data-help-name="fints-request">([\s\S]*?)<\/script>/.exec(html)[1];
+	const errors = fs.readFileSync(path.join(root, 'lib', 'errors.js'), 'utf8');
+	for (const code of codes) {
+		assert.ok(readme.includes(`| \`${code}\` |`), `${code} fehlt in der Fehlertabelle der README`);
+		assert.ok(help.includes(`<code>${code}</code>`), `${code} fehlt im Hilfetext des Nodes`);
+		assert.match(errors, new RegExp(`^ \\* {3}${code} `, 'm'), `${code} fehlt in der Liste in lib/errors.js`);
+	}
+});
+
 test('Beispiel-Flow: gültiges JSON, nur bekannte Node-Typen, keine Zugangsdaten', () => {
 	const dir = path.join(__dirname, '..', 'examples');
 	const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));

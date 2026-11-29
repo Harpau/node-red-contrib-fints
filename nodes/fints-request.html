@@ -110,7 +110,8 @@
         <dd>Letzter Tag für den Umsatzabruf. Ohne Angabe bis heute.</dd>
         <dt class="optional">resync <span class="property-type">boolean</span></dt>
         <dd><code>true</code> verwirft die gespeicherten Bankdaten und meldet sich neu an, etwa nach einem neuen Konto
-            oder einem geänderten TAN-Verfahren. Die Bank verlangt dann in der Regel wieder eine Freigabe.</dd>
+            oder einem geänderten TAN-Verfahren. Die Bank verlangt dann in der Regel wieder eine Freigabe.
+            Solange die Anmeldesperre greift, bleibt alles unverändert.</dd>
         <dt class="optional">reset <span class="property-type">boolean</span></dt>
         <dd><code>true</code> hebt die Anmeldesperre auf, die nach einer abgelehnten Anmeldung greift. Die Nachricht
             löst selbst keinen Abruf aus.</dd>
@@ -152,7 +153,8 @@
         <code>amount</code> (negativ = Abbuchung), <code>currency</code>, <code>name</code> und
         <code>counterpartAccount</code> der Gegenseite, <code>purpose</code>, <code>bookingText</code> sowie, falls
         vorhanden, <code>endToEndReference</code>, <code>mandateReference</code>, <code>creditorId</code> und
-        <code>bankReference</code>.</p>
+        <code>bankReference</code>. Je nach Bank kommen <code>counterpartBank</code>, <code>customerReference</code>,
+        <code>transactionCode</code>, <code>primeNotesNumber</code> und <code>additionalInformation</code> hinzu.</p>
     <p>FinTS kennt keine eindeutige Buchungsnummer. Die <code>id</code> wird deshalb aus den Feldern der Buchung
         berechnet und bleibt bei jedem Abruf gleich.</p>
 
@@ -164,4 +166,19 @@
     <h3>Fehler</h3>
     <p>Fehler lassen sich mit einem Catch-Node abfangen. <code>msg.fintsError.code</code> nennt die Art,
         <code>msg.fintsError.bankAnswers</code> die Rückmeldungen der Bank.</p>
+    <ul>
+        <li><code>CONFIG</code>: Angaben im Bankzugang oder in der Nachricht fehlen, sind ungültig oder passen
+            nicht zur Bank</li>
+        <li><code>BANK</code>: die Bank hat abgelehnt</li>
+        <li><code>AUTH_BLOCKED</code>: Anmeldesperre nach einer abgelehnten Anmeldung</li>
+        <li><code>APPROVAL_TIMEOUT</code>: nicht rechtzeitig in der App freigegeben</li>
+        <li><code>TAN_TIMEOUT</code>: die TAN kam nicht rechtzeitig per <code>msg.tan</code></li>
+        <li><code>REQUEST</code>: Bank nicht erreichbar oder Antwort nicht verständlich</li>
+        <li><code>TIMEOUT</code>: die Bank hat nicht geantwortet. Solange eine Anfrage unbeantwortet ist,
+            beginnt keine neue.</li>
+        <li><code>ACCOUNT</code>: Konto unbekannt oder für den Abruf nicht freigeschaltet</li>
+        <li><code>STORAGE</code>: der Stand des Bankzugangs lässt sich nicht lesen oder speichern; dann gibt es
+            keine Anmeldung bei der Bank</li>
+        <li><code>ERROR</code>: jeder andere Fehler, etwa vom Dateisystem</li>
+    </ul>
 </script>

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createFakeBank } = require('./fake-bank');
-const { BankSession, sleep } = require('../lib/session');
+const { BankSession, sleep, finTsProductVersion } = require('../lib/session');
 const { MemoryStore } = require('../lib/store');
 const loader = require('../lib/loader');
 
@@ -47,6 +47,37 @@ function rejectsWithCode(promise, code) {
 		assert.equal(err.code, code, `erwartet ${code}, bekommen ${err.code}: ${err.message}`);
 		return true;
 	});
+}
+
+function tick(ms = 20) {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Speicher, dessen Schreiben und Lesen sich abschalten lässt – wie ein volles oder gesperrtes Verzeichnis. */
+class FailingStore extends MemoryStore {
+	load() {
+		if (this.unreadable) {
+			throw Object.assign(new Error("EACCES: permission denied, open 'bank-test.json'"), { code: 'EACCES' });
+		}
+		return super.load();
+	}
+
+	save(data) {
+		if (this.failing) {
+			throw Object.assign(new Error("EACCES: permission denied, open 'bank-test.json'"), { code: 'EACCES' });
+		}
+		super.save(data);
+	}
+}
+
+async function until(predicate, timeout = 2000) {
+	const started = Date.now();
+	while (!predicate()) {
+		if (Date.now() - started > timeout) {
+			throw new Error('Zeitüberschreitung im Test: Bedingung nicht erfüllt');
+		}
+		await tick(5);
+	}
 }
 
 test('erste Anmeldung: wählt die App-Freigabe, wartet im Takt der Bank und legt die Bankdaten ab', async () => {
@@ -257,6 +288,228 @@ test('PIN wird zwischendurch ungültig: auch mit gespeicherten Bankdaten greift 
 	assert.equal(first.bank.failedLogins, 1);
 });
 
+test('Stand lässt sich nicht speichern: keine Anmeldung bei der Bank', async () => {
+	const store = new FailingStore();
+	store.failing = true; // Benutzerverzeichnis voll oder schreibgeschützt
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false }, {}, store);
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'STORAGE');
+		assert.match(err.message, /EACCES/);
+		assert.match(err.message, /nicht bei der Bank an/);
+		return true;
+	});
+	await rejectsWithCode(session.statements(GIRO, '2026-11-01', undefined, ctx), 'STORAGE');
+	assert.equal(bank.requests.length, 0, 'kein Kontakt zur Bank');
+
+	store.failing = false;
+	assert.equal((await session.accounts(ctx)).accounts.length, 2);
+});
+
+test('Verzeichnis wird erst später schreibgeschützt: auch dann keine Anmeldung bei der Bank', async () => {
+	const store = new FailingStore();
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false }, {}, store);
+	await session.accounts(ctx);
+	const before = bank.requests.length;
+
+	store.failing = true;
+	await rejectsWithCode(session.balance(GIRO, ctx), 'STORAGE');
+	await rejectsWithCode(session.statements(GIRO, '2026-11-01', undefined, ctx), 'STORAGE');
+	assert.equal(bank.requests.length, before, 'kein Kontakt zur Bank');
+
+	store.failing = false;
+	assert.equal((await session.balance(GIRO, ctx)).balance.amount, 1675.01);
+});
+
+test('nicht gespeicherte Ablehnung übersteht einen Deploy: kein dritter Versuch bei der Bank', async () => {
+	const store = new FailingStore();
+	const first = await setup({ loginNeedsApproval: false }, {}, store);
+	await first.session.accounts(first.ctx);
+	const { bank } = first;
+	bank.pin = 'neue-pin';
+	bank.onAnswer = () => {
+		store.failing = true; // das Speichern fällt aus, während die Bank ablehnt
+	};
+	await assert.rejects(first.session.balance(GIRO, first.ctx), (err) => err.authFailure === true);
+	bank.onAnswer = null;
+	assert.ok(!store.data.authFailures, 'speichern ließ sich die Ablehnung nicht');
+
+	// Deploy, das Verzeichnis ist noch nicht beschreibbar: keine Anmeldung
+	first.session.close();
+	const second = await setup(bank, {}, store);
+	await rejectsWithCode(second.session.balance(GIRO, second.ctx), 'STORAGE');
+	assert.equal(bank.failedLogins, 1);
+
+	// Das Speichern geht wieder. Die Ablehnung aus der alten Sitzung zählt mit: Nach dem Deploy gibt
+	// es wie sonst genau einen weiteren Versuch, danach ist Schluss.
+	store.failing = false;
+	await assert.rejects(second.session.balance(GIRO, second.ctx), (err) => err.authFailure === true);
+	assert.equal(bank.failedLogins, 2);
+	assert.equal(store.data.authFailures, 2, 'beide Ablehnungen sind gezählt');
+	const third = await setup(bank, {}, store);
+	await rejectsWithCode(third.session.balance(GIRO, third.ctx), 'AUTH_BLOCKED');
+	assert.equal(bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
+});
+
+test('gelungene Anmeldung, deren Zähler sich nicht zurückgesetzt speichern ließ: der alte Wert lebt nicht wieder auf', async () => {
+	const store = new FailingStore();
+	const first = await setup({ loginNeedsApproval: false }, {}, store);
+	await first.session.accounts(first.ctx);
+	const { bank } = first;
+
+	// Eine Ablehnung ist gespeichert
+	bank.pin = 'bei-der-bank-geaendert';
+	const s1 = await setup(bank, {}, store);
+	await assert.rejects(s1.session.balance(GIRO, s1.ctx), (err) => err.authFailure === true);
+	assert.equal(store.data.authFailures, 1);
+
+	// Neu deployt, die PIN stimmt wieder: Die Anmeldung gelingt, die 0 lässt sich aber nicht speichern
+	bank.pin = '12345';
+	const s2 = await setup(bank, {}, store);
+	bank.onAnswer = () => {
+		store.failing = true;
+	};
+	await s2.session.balance(GIRO, s2.ctx);
+	bank.onAnswer = null;
+	assert.equal(store.data.authFailures, 1, 'gespeichert ist noch der alte Zähler');
+
+	// Das Speichern geht wieder, später lehnt die Bank einmal ab: Es zählt nur diese eine Ablehnung
+	store.failing = false;
+	bank.pin = 'wieder-geaendert';
+	await assert.rejects(s2.session.balance(GIRO, s2.ctx), (err) => err.authFailure === true);
+	assert.equal(store.data.authFailures, 1);
+});
+
+test('Stand lässt sich nicht lesen: keine Anmeldung bei der Bank', async () => {
+	const store = new FailingStore();
+	store.unreadable = true;
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false }, {}, store);
+	await rejectsWithCode(session.accounts(ctx), 'STORAGE');
+	assert.equal(bank.requests.length, 0, 'kein Kontakt zur Bank');
+});
+
+test('Speichern fällt während einer abgelehnten Anmeldung aus: Fehler der Bank und Sperre bleiben, gezählt wird später', async () => {
+	const store = new FailingStore();
+	const first = await setup({ loginNeedsApproval: false }, {}, store);
+	await first.session.accounts(first.ctx);
+	const { bank } = first;
+	bank.pin = 'neue-pin';
+
+	const second = await setup(bank, {}, store);
+	bank.onAnswer = () => {
+		store.failing = true; // das Verzeichnis läuft voll, während die Bank antwortet
+	};
+	await assert.rejects(second.session.statements(GIRO, '2026-11-01', undefined, second.ctx), (err) => {
+		assert.equal(err.code, 'BANK', `der Fehler der Bank wurde verdrängt: ${err.message}`);
+		assert.equal(err.authFailure, true);
+		assert.match(err.message, /\[9931\]/);
+		return true;
+	});
+	assert.ok(!store.data.authFailures, 'speichern ließ sich die Ablehnung noch nicht');
+	assert.ok(second.logs.some((l) => l.level === 'warn' && /nicht speichern/.test(l.text)));
+	assert.ok(second.logs.some((l) => l.level === 'warn' && /nicht dauerhaft vermerkt/.test(l.text)));
+
+	// Solange das Speichern nicht geht, gibt es keinen Kontakt zur Bank
+	await rejectsWithCode(second.session.statements(GIRO, '2026-11-01', undefined, second.ctx), 'STORAGE');
+	assert.equal(bank.failedLogins, 1, 'kein zweiter Anmeldeversuch');
+
+	// Sobald es wieder geht, wird die Ablehnung nachgetragen, und die Sperre gilt weiter
+	store.failing = false;
+	bank.onAnswer = null;
+	await rejectsWithCode(second.session.statements(GIRO, '2026-11-01', undefined, second.ctx), 'AUTH_BLOCKED');
+	assert.equal(store.data.authFailures, 1);
+	assert.equal(bank.failedLogins, 1);
+});
+
+test('Speichern fällt während der ersten Anmeldung aus: sie gelingt trotzdem, gespeichert wird später', async () => {
+	const store = new FailingStore();
+	const { bank, session, logs, ctx } = await setup({ loginNeedsApproval: false }, {}, store);
+	bank.onAnswer = () => {
+		store.failing = true;
+	};
+	const info = await session.accounts(ctx);
+	assert.equal(info.accounts.length, 2);
+	assert.equal(store.data.bankingInformation, undefined, 'die Bankdaten ließen sich noch nicht speichern');
+	assert.ok(logs.some((l) => l.level === 'warn' && /nicht speichern/.test(l.text)));
+
+	// Bis das Speichern wieder geht, gibt es keinen weiteren Kontakt zur Bank
+	const before = bank.requests.length;
+	await rejectsWithCode(session.balance(GIRO, ctx), 'STORAGE');
+	assert.equal(bank.requests.length, before);
+
+	// Danach geht es mit dem Stand im Arbeitsspeicher weiter, ohne neue Erstanmeldung
+	store.failing = false;
+	bank.onAnswer = null;
+	await session.balance(GIRO, ctx);
+	assert.ok(!bank.trace().slice(before).some((step) => step.includes('HKSYN')), 'keine zweite Erstanmeldung');
+	assert.equal(store.data.bankingInformation.upd.bankAccounts.length, 2);
+	assert.equal(store.data.tanMethodId, 946);
+});
+
+test('msg.reset, das sich nicht speichern lässt, hebt die Sperre nicht auf', async () => {
+	const store = new FailingStore();
+	const first = await setup({ loginNeedsApproval: false }, {}, store);
+	await first.session.accounts(first.ctx);
+	first.bank.pin = 'neue-pin';
+	const second = await setup(first.bank, {}, store);
+	await assert.rejects(second.session.balance(GIRO, second.ctx), (err) => err.authFailure === true);
+
+	store.failing = true;
+	assert.throws(
+		() => second.session.resetAuthBlock(),
+		(err) => err.code === 'STORAGE' && /EACCES/.test(err.message) && /Anmeldesperre bleibt/.test(err.message),
+	);
+	await rejectsWithCode(second.session.balance(GIRO, second.ctx), 'STORAGE');
+	assert.equal(first.bank.failedLogins, 1);
+	assert.equal(store.data.authFailures, 1);
+
+	// Das Speichern geht wieder: Die Sperre gilt weiter, bis msg.reset gelingt
+	store.failing = false;
+	await rejectsWithCode(second.session.balance(GIRO, second.ctx), 'AUTH_BLOCKED');
+	assert.equal(first.bank.failedLogins, 1);
+	first.bank.pin = '12345';
+	second.session.resetAuthBlock();
+	assert.equal((await second.session.balance(GIRO, second.ctx)).balance.amount, 1675.01);
+});
+
+test('Speichern fällt nach geänderten Bankparametern aus: der Abruf gelingt trotzdem, gespeichert wird später', async () => {
+	const store = new FailingStore();
+	const { bank, session, logs, ctx } = await setup({ loginNeedsApproval: false }, {}, store);
+	await session.accounts(ctx);
+	assert.equal(store.data.bankingInformation.bpd.version, 78);
+
+	bank.bpdVersion = 79; // die Bank hat ihre Parameter geändert und schickt sie bei der nächsten Anmeldung neu
+	bank.onAnswer = () => {
+		store.failing = true;
+	};
+	const result = await session.statements(GIRO, '2026-11-01', undefined, ctx);
+	assert.equal(result.transactions.length, 4);
+	assert.equal(store.data.bankingInformation.bpd.version, 78, 'gespeichert ist noch der alte Stand');
+	assert.ok(logs.some((l) => l.level === 'warn' && /nicht speichern/.test(l.text)));
+
+	store.failing = false;
+	bank.onAnswer = null;
+	await session.balance(GIRO, ctx);
+	assert.equal(store.data.bankingInformation.bpd.version, 79, 'beim nächsten Aufruf nachgeholt');
+});
+
+test('Speichern fällt aus, während die Bank einen Auftrag ablehnt: gemeldet wird der Fehler der Bank', async () => {
+	const store = new FailingStore();
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false }, {}, store);
+	await session.accounts(ctx);
+
+	bank.bpdVersion = 79;
+	bank.accounts = bank.accounts.filter((a) => a.iban !== GIRO); // die Bank kennt das Konto nicht mehr
+	bank.onAnswer = () => {
+		store.failing = true;
+	};
+	await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
+		assert.equal(err.code, 'BANK', `der Fehler der Bank wurde verdrängt: ${err.message}`);
+		assert.match(err.message, /\[9010\] Konto unbekannt\./);
+		assert.equal(err.authFailure, undefined);
+		return true;
+	});
+});
+
 test('in der App abgelehnt: Fehler, aber keine Anmeldesperre', async () => {
 	const { bank, session, store, ctx } = await setup({ rejectApproval: true });
 	await assert.rejects(session.accounts(ctx), (err) => {
@@ -306,6 +559,222 @@ test('Bank antwortet nicht: Zeitüberschreitung statt ewigem Warten', async () =
 	assert.ok(Date.now() - started < 3000);
 });
 
+test('Zeitüberschreitung: solange die alte Anfrage offen ist, beginnt keine neue', async () => {
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false }, { requestTimeout: 1 });
+	await session.accounts(ctx);
+	const before = bank.requests.length;
+
+	const release = bank.hold(); // die Bank verarbeitet die Anfrage, ihre Antwort bleibt aber aus
+	await rejectsWithCode(session.statements(GIRO, '2026-11-01', undefined, ctx), 'TIMEOUT');
+	assert.equal(bank.requests.length, before + 1);
+
+	// Nächster Auslöser, die alte Anfrage ist immer noch offen: kein Kontakt zur Bank
+	await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
+		assert.equal(err.code, 'TIMEOUT');
+		assert.match(err.message, /frühere Anfrage/);
+		return true;
+	});
+	assert.equal(bank.requests.length, before + 1, 'keine neue Anfrage, solange die alte offen ist');
+
+	// Die Antwort trifft ein: Der alte Dialog läuft zu Ende, erst danach beginnt der neue
+	const next = session.statements(GIRO, '2026-11-01', undefined, ctx);
+	release();
+	assert.equal((await next).transactions.length, 4);
+	assert.deepEqual(bank.trace().slice(before), [
+		'HKIDN+HKVVB+HKTAN',
+		'HKCAZ+HKTAN',
+		'HKEND',
+		'HKIDN+HKVVB+HKTAN',
+		'HKCAZ+HKTAN',
+		'HKEND',
+	]);
+});
+
+test('verspätete Ablehnung der Anmeldung: zählt für die Anmeldesperre, ohne weiteren Versuch', async () => {
+	const { bank, session, store, logs, ctx } = await setup({ loginNeedsApproval: false });
+	await session.accounts(ctx);
+	bank.pin = 'inzwischen-geaendert';
+
+	const release = bank.hold();
+	const deploy = new AbortController(); // der FinTS-Node wird neu deployt, der Bankzugang bleibt
+	const pending = session.statements(GIRO, '2026-11-01', undefined, { ...ctx, signal: deploy.signal });
+	await until(() => bank.failedLogins === 1); // die Bank hat die Anmeldung schon abgelehnt
+	deploy.abort();
+	await rejectsWithCode(pending, 'ABORTED');
+	assert.ok(!store.data.authFailures, 'die Ablehnung ist noch nicht bekannt');
+
+	const next = session.statements(GIRO, '2026-11-01', undefined, ctx);
+	release();
+	await rejectsWithCode(next, 'AUTH_BLOCKED');
+	assert.equal(bank.failedLogins, 1, 'kein zweiter Anmeldeversuch');
+	assert.equal(store.data.authFailures, 1);
+	assert.ok(logs.some((l) => l.level === 'warn' && /abgelehnt/.test(l.text)));
+});
+
+test('Abbruch im selben Augenblick wie die Antwort: eine Ablehnung der Bank geht nie verloren', async () => {
+	// Der Abbruch trifft 0, 1, 2 … Verarbeitungsschritte nach der Antwort der Bank ein. Je nachdem endet
+	// der Aufruf als abgebrochen oder mit dem Fehler der Bank – gezählt sein muss die Ablehnung immer.
+	const outcomes = new Set();
+	for (let hops = 0; hops <= 80; hops++) {
+		const { bank, session, store, ctx } = await setup({}, { pin: 'falsch' });
+		const deploy = new AbortController();
+		bank.onAnswer = () => {
+			let step = Promise.resolve();
+			for (let i = 0; i < hops; i++) {
+				step = step.then(() => {});
+			}
+			step.then(() => deploy.abort());
+		};
+		const error = await session.accounts({ ...ctx, signal: deploy.signal }).catch((err) => err);
+		await tick(5);
+		const where = `Abbruch ${hops} Schritte nach der Antwort, Ergebnis ${error.code}`;
+		outcomes.add(error.code);
+		assert.equal(bank.failedLogins, 1, where);
+		assert.equal(store.data && store.data.authFailures, 1, `Ablehnung nicht gezählt (${where})`);
+	}
+	assert.deepEqual([...outcomes].sort(), ['ABORTED', 'BANK'], 'der Test deckt beide Seiten des Augenblicks ab');
+});
+
+test('Deploy während einer laufenden Anmeldung: die neue Sitzung wartet auf die Antwort und zählt die Ablehnung mit', async () => {
+	const first = await setup({}, { pin: 'falsch' });
+	const release = first.bank.hold();
+	const pending = first.session.accounts(first.ctx);
+	await until(() => first.bank.failedLogins === 1);
+	first.session.close(); // Deploy: der Bankzugang wird neu angelegt
+	await rejectsWithCode(pending, 'ABORTED');
+
+	const second = await setup(first.bank, { pin: 'auch falsch' }, first.store);
+	const next = second.session.accounts(second.ctx);
+	await tick(50);
+	assert.equal(first.bank.requests.length, 1, 'keine neue Anmeldung, solange die alte Anfrage offen ist');
+
+	// Nach dem Deploy gibt es wie sonst genau einen weiteren Versuch – die verspätete Ablehnung zählt mit
+	release();
+	await rejectsWithCode(next, 'BANK');
+	assert.equal(first.bank.failedLogins, 2);
+	assert.equal(first.store.data.authFailures, 2, 'beide Ablehnungen sind gezählt');
+
+	const third = await setup(first.bank, {}, first.store);
+	await rejectsWithCode(third.session.accounts(third.ctx), 'AUTH_BLOCKED');
+	assert.equal(first.bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
+});
+
+test('msg.reset vor der verspäteten Ablehnung: sie zählt trotzdem', async () => {
+	const first = await setup({}, { pin: 'falsch' });
+	const release = first.bank.hold();
+	const pending = first.session.accounts(first.ctx);
+	await until(() => first.bank.failedLogins === 1);
+	first.session.close(); // Deploy
+	await rejectsWithCode(pending, 'ABORTED');
+
+	// msg.reset erreicht den neuen Bankzugang, bevor die Bank geantwortet hat
+	const second = await setup(first.bank, { pin: 'auch falsch' }, first.store);
+	second.session.resetAuthBlock();
+	release();
+	await tick();
+	assert.equal(first.store.data.authFailures, 1, 'die verspätete Ablehnung ist abgelegt');
+
+	await rejectsWithCode(second.session.accounts(second.ctx), 'BANK');
+	assert.equal(first.bank.failedLogins, 2);
+	assert.equal(first.store.data.authFailures, 2, 'beide Ablehnungen sind gezählt');
+	const third = await setup(first.bank, {}, first.store);
+	await rejectsWithCode(third.session.accounts(third.ctx), 'AUTH_BLOCKED');
+	assert.equal(first.bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
+});
+
+test('msg.reset, während die zweite Anmeldung noch offen ist: nach deren Ablehnung gibt es keinen dritten Versuch', async () => {
+	// Eine Ablehnung ist schon abgelegt
+	const first = await setup({ loginNeedsApproval: false });
+	await first.session.accounts(first.ctx);
+	const { bank, store } = first;
+	bank.pin = 'inzwischen-geaendert';
+	const s1 = await setup(bank, {}, store);
+	await assert.rejects(s1.session.balance(GIRO, s1.ctx), (err) => err.authFailure === true);
+	assert.equal(store.data.authFailures, 1);
+
+	// Neu deployt: Der zweite Versuch ist noch unterwegs, als wieder deployt wird
+	const s2 = await setup(bank, {}, store);
+	const release = bank.hold();
+	const pending = s2.session.balance(GIRO, s2.ctx);
+	await until(() => bank.failedLogins === 2);
+	s2.session.close();
+	await rejectsWithCode(pending, 'ABORTED');
+
+	// msg.reset erreicht den neuen Bankzugang, bevor die Bank geantwortet hat
+	const s3 = await setup(bank, {}, store);
+	s3.session.resetAuthBlock();
+	assert.equal(store.data.authFailures, 0);
+	release();
+	await tick();
+
+	// Die Bank hat zweimal in Folge abgelehnt. Ein dritter Versuch würde den Zugang sperren.
+	await rejectsWithCode(s3.session.balance(GIRO, s3.ctx), 'AUTH_BLOCKED');
+	assert.equal(bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
+
+	// Ein erneutes msg.reset hebt die Sperre auf, auch wenn die Sitzung den Zähler nicht selbst erhöht hat
+	bank.pin = '12345';
+	s3.session.resetAuthBlock();
+	assert.equal(store.data.authFailures, 0);
+	assert.equal((await s3.session.balance(GIRO, s3.ctx)).balance.amount, 1675.01);
+});
+
+test('gelöschter Bankzugang: eine verspätete Antwort legt nichts mehr ab', async () => {
+	const first = await setup({}, { pin: 'falsch' });
+	const release = first.bank.hold();
+	const pending = first.session.accounts(first.ctx);
+	await until(() => first.bank.failedLogins === 1);
+	first.session.close(); // Deploy
+	await rejectsWithCode(pending, 'ABORTED');
+
+	const second = await setup(first.bank, { pin: 'falsch' }, first.store);
+	second.session.close();
+	second.session.forget(); // zweiter Deploy: der Bankzugang wird gelöscht
+	release();
+	await tick();
+	assert.equal(first.store.data, undefined, 'nach dem Löschen entsteht kein neuer Stand');
+});
+
+test('verspätete Ablehnung einer TAN: keine Anmeldesperre', async () => {
+	const { bank, session, store, ctx } = await setup({ tanMethods: [SMART_TAN] });
+	const deploy = new AbortController();
+	let release;
+	ctx.waitForTan = async () => {
+		release = bank.hold(); // erst die Antwort auf die eingereichte TAN lässt auf sich warten
+		return '000000';
+	};
+	const pending = session.accounts({ ...ctx, signal: deploy.signal });
+	await until(() => bank.requests.some((r) => r.tan === '000000'));
+	deploy.abort();
+	await rejectsWithCode(pending, 'ABORTED');
+
+	ctx.waitForTan = async () => '123456';
+	const next = session.accounts(ctx);
+	release();
+	assert.equal((await next).accounts.length, 2);
+	assert.ok(!store.data.authFailures, 'eine falsche TAN ist keine abgelehnte Anmeldung');
+});
+
+test('verspätete Ablehnung der Freigabe in der App: keine Anmeldesperre', async () => {
+	const { bank, session, store, ctx } = await setup({ rejectApproval: true });
+	const deploy = new AbortController();
+	let release;
+	const notify = (event) => {
+		if (event.state === 'approval-required') {
+			release = bank.hold(); // erst die Antwort auf die Statusabfrage lässt auf sich warten
+		}
+	};
+	const pending = session.accounts({ notify, signal: deploy.signal });
+	await until(() => bank.requests.some((r) => r.hktan && r.hktan.tanProcess === 'S'));
+	deploy.abort();
+	await rejectsWithCode(pending, 'ABORTED');
+
+	bank.rejectApproval = false;
+	const next = session.accounts(ctx);
+	release();
+	assert.equal((await next).accounts.length, 2);
+	assert.ok(!store.data.authFailures, 'eine in der App abgelehnte Freigabe ist keine abgelehnte Anmeldung');
+});
+
 test('unbekanntes Konto: Fehler nennt die bekannten Konten', async () => {
 	const { session, ctx } = await setup({ loginNeedsApproval: false });
 	await assert.rejects(session.statements('DE00000000000000000000', '2026-11-01', undefined, ctx), (err) => {
@@ -324,6 +793,23 @@ test('Kontostand', async () => {
 	const result = await session.balance(GIRO, ctx);
 	assert.deepEqual(result.balance, { amount: 1675.01, currency: 'EUR', date: '2026-11-18' });
 	assert.equal(result.account.iban, GIRO);
+});
+
+test('Produktversion: höchstens fünf Zeichen, wie FinTS es verlangt', async () => {
+	assert.equal(finTsProductVersion('0.1.0'), '0.1.0');
+	assert.equal(finTsProductVersion('0.2.0-beta.1'), '0.2.0');
+	assert.equal(finTsProductVersion('0.10.0'), '0.10');
+	assert.equal(finTsProductVersion('12.34.56'), '12.34');
+	assert.equal(finTsProductVersion('123456.7.8'), '12345');
+	assert.equal(finTsProductVersion('1.0'), '1.0');
+	assert.equal(finTsProductVersion(''), '1.0');
+	assert.equal(finTsProductVersion(undefined), '1.0');
+
+	// Eine längere Versionsnummer des Pakets darf die Anmeldung nicht scheitern lassen
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false }, { productVersion: '0.2.0-beta.1' });
+	assert.equal((await session.accounts(ctx)).accounts.length, 2);
+	const hkvvb = bank.requests[0].segments.find((s) => s.header.segId === 'HKVVB');
+	assert.equal(hkvvb.productVersion, '0.2.0');
 });
 
 test('fehlende Einstellungen: Fehler ohne Kontakt zur Bank', async () => {
@@ -366,6 +852,51 @@ test('resync verwirft die Bankdaten und meldet sich neu an', async () => {
 	assert.equal(bank.requests.length, before, 'ohne resync kein Kontakt zur Bank');
 	await session.accounts(ctx, { resync: true });
 	assert.equal(bank.trace()[before], 'HKIDN+HKVVB+HKSYN');
+});
+
+test('resync bei aktiver Anmeldesperre: kein Kontakt zur Bank, die Bankdaten bleiben erhalten', async () => {
+	const first = await setup({ loginNeedsApproval: false });
+	await first.session.accounts(first.ctx);
+	first.bank.pin = 'neue-pin';
+	const second = await setup(first.bank, {}, first.store);
+	await assert.rejects(second.session.statements(GIRO, '2026-11-01', undefined, second.ctx), (err) => err.authFailure === true);
+	const before = first.bank.requests.length;
+
+	await rejectsWithCode(second.session.accounts(second.ctx, { resync: true }), 'AUTH_BLOCKED');
+	assert.equal(first.bank.requests.length, before);
+	assert.equal(first.store.data.bankingInformation.upd.bankAccounts.length, 2, 'die Bankdaten sind noch da');
+	assert.equal(first.store.data.tanMethodId, 946);
+
+	// Nach dem Aufheben der Sperre wirkt resync wie gewohnt
+	first.bank.pin = '12345';
+	second.session.resetAuthBlock();
+	const info = await second.session.accounts(second.ctx, { resync: true });
+	assert.equal(info.accounts.length, 2);
+	assert.equal(first.bank.trace()[before], 'HKIDN+HKVVB+HKSYN');
+});
+
+test('resync mit unvollständigen Einstellungen: die Bankdaten bleiben erhalten', async () => {
+	const first = await setup({ loginNeedsApproval: false });
+	await first.session.accounts(first.ctx);
+	const second = await setup(first.bank, { productId: '' }, first.store);
+	await rejectsWithCode(second.session.accounts(second.ctx, { resync: true }), 'CONFIG');
+	assert.equal(first.store.data.bankingInformation.upd.bankAccounts.length, 2);
+});
+
+test('nach der ersten Antwort gilt die Adresse aus den Bankparametern, nicht die eingestellte', async () => {
+	// lib-fints übernimmt die Adresse aus dem Segment HIKOM der Bank; die Testbank nennt dort
+	// fints.bank.test/cgi-bin/hbciservlet. Der Test hält fest, wohin die Anmeldedaten gehen.
+	const configured = 'https://eingestellt.bank.test/fints';
+	const announced = 'https://fints.bank.test/cgi-bin/hbciservlet';
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false }, { url: configured });
+	const info = await session.accounts(ctx);
+
+	assert.equal(bank.trace()[1], 'HKEND', 'die ersten beiden Anfragen sind die Einschritt-Anmeldung und ihr Dialogende');
+	assert.deepEqual(bank.urls.slice(0, 2), [configured, configured]);
+	assert.ok(bank.urls.length > 2);
+	assert.deepEqual([...new Set(bank.urls.slice(2))], [announced]);
+	assert.equal(info.bank.url, announced, 'msg.bank.url nennt die tatsächlich verwendete Adresse');
+	assert.equal(store.data.owner.url, configured);
 });
 
 test('Abrufe laufen nacheinander, nie gleichzeitig', async () => {
@@ -458,6 +989,45 @@ test('falsche TAN: Fehler der Bank, aber keine Anmeldesperre', async () => {
 	});
 	ctx.waitForTan = async () => '123456';
 	assert.equal((await session.accounts(ctx)).accounts.length, 2);
+});
+
+test('Debug-Ausgabe bei TAN-Eingabe: auch die TAN steht nicht im Log', async () => {
+	const tan = '845127'; // kommt in den Testdaten sonst nirgends vor
+	const { bank, session, ctx } = await setup({ tanMethods: [SMART_TAN], tan }, { debug: true });
+	ctx.waitForTan = async () => tan;
+	const lines = [];
+	const original = console.log;
+	console.log = (...args) => lines.push(args.join(' '));
+	try {
+		await session.accounts(ctx);
+	} finally {
+		console.log = original;
+	}
+	const output = lines.join('\n');
+	const submit = bank.requests.find((r) => r.hktan && r.hktan.tanProcess === '2');
+	assert.equal(submit.tan, tan, 'die TAN ist bei der Bank angekommen');
+	assert.match(output, /HKTAN/);
+	assert.ok(!output.includes(tan), 'TAN im Log gefunden');
+});
+
+test('Debug-Ausgabe: beginnt die TAN mit der PIN, bleibt kein Rest der TAN stehen', async () => {
+	// Würde zuerst die kürzere PIN ersetzt, stünde von der TAN noch „Qz7Xk“ im Log.
+	const pin = 'Geheim1';
+	const tan = 'Geheim1Qz7Xk';
+	const { session, ctx } = await setup({ tanMethods: [SMART_TAN], pin, tan }, { debug: true, pin });
+	ctx.waitForTan = async () => tan;
+	const lines = [];
+	const original = console.log;
+	console.log = (...args) => lines.push(args.join(' '));
+	try {
+		await session.accounts(ctx);
+	} finally {
+		console.log = original;
+	}
+	const output = lines.join('\n');
+	assert.match(output, /HKTAN/);
+	assert.ok(!output.includes('Geheim'), 'PIN im Log gefunden');
+	assert.ok(!output.includes('Qz7Xk'), 'ein Rest der TAN steht im Log');
 });
 
 test('TAN-Eingabe nötig, aber nicht möglich: klarer Fehler', async () => {

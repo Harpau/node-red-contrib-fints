@@ -22,6 +22,9 @@ module.exports = function (RED) {
 		node.stateDir = path.join(RED.settings.userDir || path.join(os.homedir(), '.node-red'), 'fints');
 
 		node.session = new BankSession({
+			// Bleibt über ein Deploy hinweg gleich: So wartet die neue Sitzung, falls die alte noch
+			// eine Anfrage an die Bank offen hat.
+			id: node.id,
 			loadLib: loader.load,
 			store: new JsonFileStore(path.join(node.stateDir, `bank-${safeFileId(node.id)}.json`)),
 			log: (level, text) => node[level](text),

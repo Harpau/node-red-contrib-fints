@@ -91,6 +91,8 @@ async function createFakeBank(options = {}) {
 		// TAN-Verfahren, die die Bank dem Benutzer anbietet; ohne decoupled ist eine TAN einzugeben
 		tanMethods: [{ id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true }],
 		tan: '123456',
+		// Version der Bankparameter. Erhöht die Bank sie, schickt sie die Parameter bei der nächsten Anmeldung neu.
+		bpdVersion: 78,
 		// Daten
 		accounts: [
 			{ iban: 'DE02700934000000123456', bic: 'GENODEF1ISV', number: '123456', holder: 'ERIKA MUSTERMANN', product: 'VR-Girokonto', type: 1 },
@@ -120,7 +122,6 @@ async function createFakeBank(options = {}) {
 	let dialogCounter = 0;
 	let referenceCounter = 0;
 	const pending = new Map();
-	const bpdVersion = 78;
 	const updVersion = 3;
 
 	const seg = (segId, version, data, refSegNr) => encode({ header: { segId, segNr: 0, version, refSegNr }, ...data });
@@ -133,7 +134,7 @@ async function createFakeBank(options = {}) {
 
 	function bpdSegments() {
 		return [
-			seg('HIBPA', 3, { bpdVersion, bank: { country: 280, bankId: bank.blz }, bankName: bank.name, maxNumTransactions: 3, supportedLanguages: [1], supportedHbciVersions: [300] }, 4),
+			seg('HIBPA', 3, { bpdVersion: bank.bpdVersion, bank: { country: 280, bankId: bank.blz }, bankName: bank.name, maxNumTransactions: 3, supportedLanguages: [1], supportedHbciVersions: [300] }, 4),
 			seg('HIKOM', 4, { bank: { country: 280, bankId: bank.blz }, defLang: 1, comParams: { service: 3, address: 'fints.bank.test/cgi-bin/hbciservlet' } }, 4),
 			parameter('HIPINS', 1, {
 				minPinLen: 5,
@@ -317,7 +318,7 @@ async function createFakeBank(options = {}) {
 		if (find('HKIDN')) {
 			const hkvvb = find('HKVVB');
 			const segments = [];
-			if (hkvvb.bpdVersion !== bpdVersion) {
+			if (hkvvb.bpdVersion !== bank.bpdVersion) {
 				segments.push(bpdSegments());
 			}
 			if (find('HKSYN')) {
@@ -412,6 +413,27 @@ async function createFakeBank(options = {}) {
 		return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9110, 'Unbekannter Aufbau.']]));
 	}
 
+	let gate = null; // gesetzt, solange Antworten zurückgehalten werden
+
+	/**
+	 * Hält ab jetzt alle Antworten zurück, bis die zurückgegebene Funktion aufgerufen wird.
+	 * Die Bank hat die Anfrage dann schon verarbeitet (und etwa einen Fehlversuch gezählt),
+	 * nur ihre Antwort lässt auf sich warten – wie bei einer Zeitüberschreitung.
+	 */
+	bank.hold = () => {
+		let open;
+		const closed = new Promise((resolve) => {
+			open = resolve;
+		});
+		gate = closed;
+		return () => {
+			if (gate === closed) {
+				gate = null;
+			}
+			open();
+		};
+	};
+
 	bank.fetch = async (url, init) => {
 		bank.urls.push(String(url));
 		if (bank.failNextRequests > 0) {
@@ -420,6 +442,13 @@ async function createFakeBank(options = {}) {
 		}
 		const text = Buffer.from(String(init.body), 'base64').toString('latin1');
 		const response = handle(text);
+		if (typeof bank.onAnswer === 'function') {
+			bank.onAnswer(); // für Tests, die genau im Augenblick der Antwort etwas auslösen
+		}
+		const held = gate;
+		if (held) {
+			await held;
+		}
 		return {
 			ok: true,
 			status: 200,

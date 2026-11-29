@@ -238,8 +238,10 @@ test('Konto, Zeitraum per Nachricht; ungültiges Datum führt ohne Bankkontakt z
 	await t.run({ from: 'letzte Woche' });
 	assert.equal(t.errors.length, 1);
 	assert.match(t.errors[0].error.message, /msg\.from/);
+	assert.equal(t.errors[0].fintsError.code, 'CONFIG');
 	await t.run({ from: '2026-11-10', to: '2026-11-01' });
 	assert.match(t.errors[1].error.message, /liegt vor/);
+	assert.equal(t.errors[1].fintsError.code, 'CONFIG');
 	assert.equal(t.bank.requests.length, before, 'kein Kontakt zur Bank bei ungültigen Angaben');
 	assert.equal(t.nodeStatus.at(-1).fill, 'red');
 });
@@ -264,6 +266,12 @@ test('Konten und TAN-Verfahren', async () => {
 	assert.deepEqual(msg.tanMethods, [{ id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true, selected: true, tanMedia: [] }]);
 	assert.equal(msg.bank.name, 'VR-Bank Testhausen eG');
 	assert.match(t.nodeStatus.at(-1).text, /^2 Konten/);
+
+	// Die Version des Pakets geht als Produktversion an die Bank, gekürzt auf die erlaubten fünf Zeichen
+	const hkvvb = t.bank.requests[0].segments.find((s) => s.header.segId === 'HKVVB');
+	assert.match(hkvvb.productVersion, /^\d+\.\d+(\.\d+)?$/);
+	assert.ok(hkvvb.productVersion.length <= 5, `Produktversion „${hkvvb.productVersion}“ ist zu lang`);
+	assert.ok(require('../package.json').version.startsWith(hkvvb.productVersion));
 });
 
 test('Fehler der Bank: Catch-Node bekommt alle Rückmeldungen; danach greift die Anmeldesperre bis msg.reset', async () => {
@@ -330,6 +338,78 @@ test('Deploy während des Wartens bricht den Abruf still ab', async () => {
 	await helper.unload();
 	await tick(100);
 	assert.deepEqual(t.errors, [], 'ein Abbruch durch Deploy ist kein Fehler');
+	assert.deepEqual(t.out, []);
+});
+
+test('Deploy während einer laufenden Anmeldung: der neu angelegte Bankzugang wartet auf die Antwort der Bank', async () => {
+	const wrongPin = { bank: { productId: 'PRODUCT123', userId: 'vrnetkey1', pin: 'falsch' } };
+	let t = await start({}, { account: GIRO }, wrongPin);
+	const bank = t.bank;
+	const release = bank.hold(); // die Bank lehnt die Anmeldung ab, ihre Antwort lässt aber auf sich warten
+	try {
+		t.trigger();
+		await until(() => bank.failedLogins === 1);
+		await helper.unload(); // Deploy, bevor die Antwort da ist
+
+		t = await start(bank, { account: GIRO }, wrongPin);
+		t.trigger();
+		await tick(100);
+		assert.equal(bank.requests.length, 1, 'keine neue Anmeldung, solange die alte Anfrage offen ist');
+	} finally {
+		// Auch wenn oben etwas scheitert: Die offene Anfrage würde sonst die folgenden Tests aufhalten,
+		// weil alle denselben Bankzugang „bank“ verwenden.
+		release();
+	}
+
+	// Die Antwort ist da. Nach dem Deploy gibt es genau einen weiteren Versuch; die verspätete
+	// Ablehnung zählt mit, danach ist Schluss.
+	await until(() => t.errors.length === 1);
+	assert.equal(t.errors[0].fintsError.code, 'BANK');
+	assert.equal(bank.failedLogins, 2);
+	assert.equal(JSON.parse(fs.readFileSync(path.join(stateDir, 'bank-bank.json'), 'utf8')).authFailures, 2);
+	await t.run();
+	assert.equal(t.errors[1].fintsError.code, 'AUTH_BLOCKED');
+	assert.equal(bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
+});
+
+test('Stand des Bankzugangs nicht benutzbar: Fehler STORAGE, kein Kontakt zur Bank', async () => {
+	fs.writeFileSync(stateDir, 'hier müsste ein Ordner sein'); // weder lesen noch speichern ist möglich
+	const t = await start({}, { account: GIRO });
+	await t.run();
+	assert.equal(t.errors.length, 1);
+	assert.equal(t.errors[0].fintsError.code, 'STORAGE');
+	assert.match(t.errors[0].error.message, /ENOTDIR/);
+	assert.equal(t.bank.requests.length, 0);
+	assert.equal(t.nodeStatus.at(-1).fill, 'red');
+});
+
+test('msg.reset bei unbenutzbarem Stand: Fehler STORAGE, die Sperre bleibt', async () => {
+	const t = await start({}, { account: GIRO }, { bank: { productId: 'PRODUCT123', userId: 'vrnetkey1', pin: 'falsch' } });
+	await t.run();
+	assert.equal(t.errors[0].fintsError.code, 'BANK');
+
+	// Das Aufheben der Sperre ließe sich nicht speichern
+	fs.rmSync(stateDir, { recursive: true, force: true });
+	fs.writeFileSync(stateDir, 'hier müsste ein Ordner sein');
+	t.node.receive({ reset: true });
+	await until(() => t.errors.length === 2);
+	assert.equal(t.errors[1].fintsError.code, 'STORAGE');
+	assert.match(t.errors[1].error.message, /Anmeldesperre bleibt/);
+	assert.equal(t.nodeStatus.at(-1).fill, 'red');
+
+	await t.run();
+	assert.equal(t.errors.length, 3);
+	assert.equal(t.bank.failedLogins, 1, 'kein weiterer Anmeldeversuch');
+});
+
+test('Fehler ohne eigenen Code, etwa vom Dateisystem, kommen als ERROR an', async () => {
+	// Die Liste der gesehenen Buchungen lässt sich nicht lesen: An ihrer Stelle liegt ein Ordner.
+	fs.mkdirSync(path.join(stateDir, 'seen-req.json'), { recursive: true });
+	const t = await start({}, { account: GIRO, onlyNew: true });
+	await t.run();
+	assert.equal(t.errors.length, 1);
+	assert.match(t.errors[0].error.message, /EISDIR/);
+	assert.equal(t.errors[0].fintsError.code, 'ERROR', 'fremde Codes wie EISDIR gehören nicht in msg.fintsError.code');
 	assert.deepEqual(t.out, []);
 });
 

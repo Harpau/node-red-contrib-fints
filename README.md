@@ -6,28 +6,32 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.1.0:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
+> **Stand 0.2.0-beta.1:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
 > (Volks- und Raiffeisenbanken) verhält. Gegen eine echte Bank liefen sie noch nicht. Siehe [Grenzen](#grenzen).
 
 ## Voraussetzungen
 
-- Node-RED und Node.js: entwickelt und getestet mit Node-RED 5.0 und Node.js 22. Der Code nutzt nichts, was
-  Node-RED 3.1 und Node.js 18 nicht auch hätten; ausprobiert ist das nicht.
+- Node-RED und Node.js: entwickelt und getestet mit Node-RED 5.0 und Node.js 22. Die Tests laufen auch mit
+  Node-RED 3.1 und 4.1. Der Code nutzt nichts, was Node.js 18 nicht auch hätte; ausprobiert ist das nicht.
 - eine **FinTS-Produkt-ID**. Die Deutsche Kreditwirtschaft vergibt sie kostenlos:
   <https://www.fints.org/de/hersteller/produktregistrierung>
 - ein Online-Banking-Zugang, den die Bank für FinTS freigeschaltet hat
 
 ## Installation
 
-In Node-RED unter *Palette verwalten → Installieren* die Datei `node-red-contrib-fints-0.1.0.tgz` hochladen
+In Node-RED unter *Palette verwalten → Installieren* die Datei `node-red-contrib-fints-<Version>.tgz` hochladen
 (Upload-Symbol neben dem Suchfeld). Oder auf der Kommandozeile:
 
 ```
 cd ~/.node-red
-npm install /pfad/zu/node-red-contrib-fints-0.1.0.tgz
+npm install /pfad/zu/node-red-contrib-fints-<Version>.tgz
 ```
 
 und Node-RED neu starten. Die Nodes stehen danach in der Palette unter *Banking*.
+
+Bei der Installation lädt npm die Bibliothek lib-fints aus dem Internet nach. Wer eine neuere Fassung über
+eine vorhandene installiert, muss Node-RED danach neu starten. Dieselbe Versionsnummer nimmt die Palette kein
+zweites Mal an; dann die alte Fassung erst entfernen.
 
 ## Einrichtung
 
@@ -79,7 +83,7 @@ Jede Nachricht löst einen Abruf aus. Optional:
 | --- | --- |
 | `msg.account` | IBAN; überschreibt das Konto aus den Einstellungen |
 | `msg.from`, `msg.to` | erster und letzter Tag, z. B. `"2026-01-01"`; überschreibt den Zeitraum |
-| `msg.resync = true` | gespeicherte Bankdaten verwerfen und neu anmelden (nach neuem Konto oder geändertem TAN-Verfahren) |
+| `msg.resync = true` | gespeicherte Bankdaten verwerfen und neu anmelden (nach neuem Konto oder geändertem TAN-Verfahren). Solange die Anmeldesperre greift, bleibt alles unverändert. |
 | `msg.reset = true` | Anmeldesperre aufheben, siehe [Schutz vor einer Zugangssperre](#schutz-vor-einer-zugangssperre). Löst selbst keinen Abruf aus. |
 | `msg.tan` | TAN als Antwort auf eine TAN-Anforderung; bei App-Freigabe nicht nötig |
 
@@ -116,7 +120,8 @@ Beim Umsatzabruf je Konto eine Nachricht:
 
 - `amount` ist bei Abbuchungen negativ.
 - Felder ohne Inhalt fehlen. Je nach Bank und Buchung kommen `counterpartBank`, `endToEndReference`,
-  `creditorId`, `customerReference`, `transactionCode` und `primeNotesNumber` hinzu.
+  `creditorId`, `customerReference`, `transactionCode`, `primeNotesNumber` und `additionalInformation`
+  (Zusatztext der Bank, sofern er vom Buchungstext abweicht) hinzu.
 - FinTS kennt keine eindeutige Buchungsnummer. Die `id` wird aus den Feldern der Buchung berechnet und ist bei
   jedem Abruf dieselbe; zwei völlig gleiche Buchungen am selben Tag erhalten `-2`, `-3` … als Anhang.
 - `balance` ist der Schlusssaldo des jüngsten Auszugs, sofern die Bank ihn mitliefert.
@@ -146,13 +151,16 @@ Fehler meldet der Node an Catch-Nodes. `msg.fintsError.code` nennt die Art:
 
 | Code | Bedeutung |
 | --- | --- |
-| `CONFIG` | Angaben im Bankzugang fehlen oder passen nicht zur Bank |
+| `CONFIG` | Angaben im Bankzugang oder in der Nachricht (etwa `msg.from`) fehlen, sind ungültig oder passen nicht zur Bank |
 | `BANK` | die Bank hat abgelehnt; `msg.fintsError.bankAnswers` enthält alle Rückmeldungen mit Code und Text |
 | `AUTH_BLOCKED` | Anmeldesperre des Nodes, siehe unten |
 | `APPROVAL_TIMEOUT` | nicht rechtzeitig in der App freigegeben |
+| `TAN_TIMEOUT` | die TAN kam nicht rechtzeitig per `msg.tan` |
 | `REQUEST` | Bank nicht erreichbar oder Antwort nicht verständlich |
-| `TIMEOUT` | Bank hat nicht geantwortet |
+| `TIMEOUT` | Bank hat nicht geantwortet. Solange eine Anfrage unbeantwortet ist, beginnt keine neue; der nächste Abruf wartet darauf und meldet notfalls denselben Code. Node.js gibt eine Anfrage ohne Antwort nach fünf Minuten auf. |
 | `ACCOUNT` | Konto unbekannt oder für den Abruf nicht freigeschaltet |
+| `STORAGE` | der Stand des Bankzugangs lässt sich im Benutzerverzeichnis nicht lesen oder speichern; dann meldet sich der Node nicht bei der Bank an, siehe unten |
+| `ERROR` | jeder andere Fehler, etwa vom Dateisystem; die Meldung nennt die Ursache |
 
 ## Freigaben und Abrufhäufigkeit
 
@@ -170,6 +178,18 @@ das nicht auslöst, gilt:
 - Nach zwei Ablehnungen in Folge bleibt er gesperrt, auch über Neustarts hinweg, bis ein FinTS-Node eine
   Nachricht mit `msg.reset = true` erhält. Vorher die Zugangsdaten prüfen, am besten durch eine Anmeldung im
   Online-Banking der Bank.
+- Antwortet die Bank erst nach einer Zeitüberschreitung oder einem Deploy, wartet der nächste Abruf auf diese
+  Antwort, statt sich parallel anzumelden. Lehnt sie darin die Anmeldung ab, zählt das ebenfalls. Über einen
+  Neustart von Node-RED hinweg gilt das nicht: Eine Antwort, die dann noch aussteht, geht verloren.
+- Ohne speicherbaren Stand meldet sich der Node nicht an. Lässt sich im Benutzerverzeichnis nicht lesen oder
+  schreiben, etwa weil es voll oder schreibgeschützt ist, endet jeder Abruf mit `STORAGE`, ohne die Bank zu
+  kontaktieren. Sonst ließe sich eine Ablehnung nicht über einen Neustart hinweg zählen. Auch
+  `msg.reset = true` wirkt nur, wenn es sich speichern lässt.
+- Fällt das Speichern erst aus, während die Bank antwortet, wird ihre Antwort trotzdem ausgewertet: Die Sperre
+  greift, und das Log weist darauf hin. Gespeichert wird beim nächsten Abruf, sobald es wieder geht, auch
+  nach einem Deploy. Wird Node-RED vorher neu gestartet, ist diese eine Ablehnung vergessen.
+- Der Schutz gilt je Bankzugang. Für dieselbe Benutzerkennung deshalb nur einen Bankzugang anlegen; zwei
+  würden getrennt zählen und sich auch gleichzeitig anmelden.
 
 Als Ablehnung zählt vorsichtshalber jeder Fehler, den die Bank schon bei der Anmeldung meldet, also auch eine
 falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben zählen nicht.
@@ -181,8 +201,12 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 - Im Ordner `fints` des Node-RED-Benutzerverzeichnisses liegen die Bankparameter mit der Kontenliste
   (`bank-<id>.json`) und die Liste der bereits ausgegebenen Buchungen (`seen-<id>.json`). Die PIN steht dort
   nicht. Die Dateien sind nur für den Benutzer lesbar und werden gelöscht, wenn der zugehörige Node gelöscht wird.
+  `bank-<id>.json` entsteht schon vor der ersten Anmeldung, weil dort auch abgelehnte Anmeldungen gezählt werden,
+  und wird vor jedem Abruf neu geschrieben. So fällt ein volles oder schreibgeschütztes Verzeichnis auf, bevor
+  die Bank gefragt wird.
 - Die Option *FinTS-Nachrichten ins Log schreiben* gibt den vollständigen Nachrichtenverkehr im Node-RED-Log
-  aus, also auch Kontonummern, Namen und Umsätze. Die PIN wird durch `***` ersetzt. Nur zur Fehlersuche einschalten.
+  aus, also auch Kontonummern, Namen und Umsätze. PIN und TAN werden durch `***` ersetzt. Nur zur Fehlersuche
+  einschalten.
 - Die Verbindung geht direkt von Node-RED zur Bank, ohne Dienstleister dazwischen.
 
 ## Fehlersuche
@@ -191,7 +215,7 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 | --- | --- |
 | `[9931]`, `[9942]`, `[9340]` oder „PIN“ im Text | Benutzerkennung oder PIN stimmen nicht. Erst im Online-Banking der Bank prüfen, dann korrigieren. |
 | Fehler schon bei der ersten Anmeldung, ohne Hinweis auf die PIN | Produkt-ID, BLZ und FinTS-URL prüfen. |
-| `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
+| `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Tritt der Fehler schon bei der Anmeldung auf, greift die Anmeldesperre: erst mit `msg.reset = true` aufheben, dann mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
 | `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
 | Abruf endet ohne Buchungen, obwohl es welche gibt | Debug-Option einschalten und im Log nach `CAMT parsing failed` suchen. |
 

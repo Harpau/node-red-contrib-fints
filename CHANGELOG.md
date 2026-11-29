@@ -1,5 +1,31 @@
 # Änderungen
 
+## 0.2.0-beta.1 – 2026-11-29
+
+Testfassung für den ersten Lauf gegen eine echte Bank. Korrekturen nach einer Durchsicht von 0.1.0:
+
+- Die Produktversion in den FinTS-Nachrichten ist auf die erlaubten fünf Zeichen gekürzt. Mit einer längeren
+  Versionsnummer des Pakets, wie dieser, wäre sonst jede Anfrage gescheitert
+- Debug-Ausgabe: Auch eine per `msg.tan` gelieferte TAN wird geschwärzt, nicht nur die PIN
+- Zeitüberschreitung oder Abbruch während einer Anfrage: Die Anfrage läuft bei der Bank weiter. Der nächste
+  Abruf wartet jetzt, bis sie beantwortet ist, statt einen zweiten Dialog zu beginnen – auch nach einem Deploy.
+  Lehnt die Bank in der verspäteten Antwort die Anmeldung ab, zählt das für die Anmeldesperre, auch wenn
+  inzwischen ein `msg.reset = true` eingetroffen ist
+- Ohne speicherbaren Stand meldet sich der Node nicht mehr bei der Bank an (neuer Fehlercode `STORAGE`):
+  Ist das Benutzerverzeichnis voll oder schreibgeschützt, ließe sich eine abgelehnte Anmeldung sonst nicht
+  über einen Neustart hinweg zählen. Dafür schreibt jeder Bankzugang seine Datei vor jedem Abruf, auch vor der
+  ersten Anmeldung
+- Fällt das Speichern erst aus, während die Bank antwortet, meldet der Node trotzdem den Fehler der Bank statt
+  des Dateifehlers, ein gelungener Abruf bleibt gelungen, und die Anmeldesperre greift. Gespeichert wird beim
+  nächsten Abruf, sobald es wieder geht, auch nach einem Deploy
+- `msg.reset = true` hebt die Anmeldesperre nur noch auf, wenn sich das auch speichern lässt
+- `msg.resync = true` verwirft die gespeicherten Bankdaten nicht mehr, solange die Anmeldesperre greift oder
+  Angaben im Bankzugang fehlen
+- Ein ungültiges `msg.from` oder `msg.to` meldet den Code `CONFIG` statt `ERROR`. Fehler ohne eigenen Code,
+  etwa vom Dateisystem, melden `ERROR` statt eines fremden Codes wie `EACCES`
+- Dokumentation: Fehlercodes `TAN_TIMEOUT` und `ERROR`, Liste der Codes im Hilfetext des Nodes, Feld
+  `additionalInformation`, Hinweis zur Anmeldesperre bei `[9260]`/`[3070]`
+
 ## 0.1.0 – 2026-11-19
 
 Erste Version.

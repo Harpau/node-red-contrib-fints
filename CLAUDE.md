@@ -8,7 +8,8 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Version 0.1.0. Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank
+Version 0.2.0-beta.1, die Testfassung für den ersten Lauf gegen eine echte Bank (0.1.0 war der erste Stand).
+Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank
 ist der Code noch nie gelaufen.** Was über das Verhalten der Atruvia-Server bekannt ist, stammt aus
 Erfahrungsberichten, nicht aus eigener Beobachtung. Meldet der Nutzer Ergebnisse vom ersten echten Lauf,
 gehören sie in die Testbank und in den Abschnitt „Wissen über FinTS und Atruvia“.
@@ -31,14 +32,21 @@ Vor jedem Commit muss `npm test` fehlerfrei sein.
    die `globalThis.fetch` ersetzt. Abrufe gegen die echte Bank löst ausschließlich der Nutzer selbst aus.
    Jeder Anmeldeversuch zählt bei der Bank; mehrere falsche sperren das Online-Banking.
 2. **PIN und TAN verlassen den Arbeitsspeicher nicht.** Nicht in Dateien, Logs, Fehlermeldungen,
-   Status-Nachrichten oder Ausgangsnachrichten. Die Debug-Ausgabe von lib-fints enthält die PIN; deshalb
+   Status-Nachrichten oder Ausgangsnachrichten. Die Debug-Ausgabe von lib-fints enthält PIN und TAN; deshalb
    läuft sie nur durch `lib/redact.js`. Tests prüfen beides und dürfen nicht abgeschwächt werden.
 3. **`.node-red-dev/` nicht lesen, nicht committen.** Dort können echte Zugangsdaten und Kontodaten des
    Nutzers liegen. `.claude/settings.json` sperrt das Lesen; das gilt sinngemäß auch für `cat`, `grep` und Ähnliches.
 4. **Die Anmeldesperre nicht aufweichen.** Nach einer von der Bank abgelehnten Anmeldung gibt es keinen
    automatischen weiteren Versuch, nach zwei Ablehnungen in Folge nur noch nach `msg.reset = true`
-   (`lib/session.js`: `_checkBlocked`, `_looksLikeAuthFailure`, `_registerAuthFailure`). Keine automatischen
-   Wiederholungen einbauen, auch nicht „nur einmal“.
+   (`lib/session.js`: `_checkBlocked`, `_looksLikeAuthFailure`, `_registerAuthFailure`). Das gilt auch für
+   eine Ablehnung, die erst nach einer Zeitüberschreitung oder einem Deploy eintrifft (`_waitForAbandoned`,
+   `_lateResponse`). Ohne speicherbaren Stand gibt es keinen Kontakt zur Bank: `_requireStorage` speichert
+   vor jedem Aufruf und meldet sonst `STORAGE`, weil sich eine Ablehnung nicht über einen Neustart hinweg
+   zählen ließe. Fällt das Speichern erst während eines Aufrufs aus, wird die Antwort der Bank trotzdem
+   ausgewertet (`_persist`), und eine Ablehnung bleibt für die nächste Sitzung im Arbeitsspeicher
+   (`unsavedAuthFailures`). Vor und nach einem Deploy legen zwei Sitzungen denselben Zugang ab; deshalb wird
+   der Zähler vor jedem Aufruf und vor dem Weiterzählen abgeglichen, und es gilt der höhere Wert
+   (`_adoptKnownAuthFailures`). Keine automatischen Wiederholungen einbauen, auch nicht „nur einmal“.
 5. **Nur lesen.** Überweisungen und andere Aufträge, die Geld bewegen, werden nicht eingebaut, solange der
    Nutzer das nicht ausdrücklich verlangt.
 6. **Wartezeiten der Bank einhalten.** Bei der App-Freigabe nennt die Bank, wie lange vor der ersten und
@@ -52,11 +60,11 @@ Vor jedem Commit muss `npm test` fehlerfrei sein.
   und Status erzeugen, bereits ausgegebene Buchungen merken.
 - `lib/session.js` – die eigentliche Logik je Bankzugang: Erstanmeldung in zwei Schritten, Wahl des
   TAN-Verfahrens, Warten auf Freigabe, Anmeldesperre, dauerhafte Ablage der Bankdaten. Alle Aufrufe laufen
-  nacheinander.
+  nacheinander, auch über eine Zeitüberschreitung oder ein Deploy hinweg.
 - `lib/normalize.js` – Buchungen in flache JSON-Objekte umformen, stabile IDs berechnen, Datumsumrechnung,
   `SeenTracker` für „nur neue Buchungen“.
-- `lib/store.js`, `lib/redact.js`, `lib/errors.js`, `lib/loader.js` – Ablage, Schwärzen der PIN, Fehlerklassen,
-  Laden von lib-fints.
+- `lib/store.js`, `lib/redact.js`, `lib/errors.js`, `lib/loader.js` – Ablage, Schwärzen von PIN und TAN,
+  Fehlerklassen, Laden von lib-fints.
 - `test/fake-bank.js` – simulierte Bank. Dekodiert und erzeugt echte FinTS-Nachrichten mit lib-fints.
 
 ## Konventionen
@@ -64,17 +72,24 @@ Vor jedem Commit muss `npm test` fehlerfrei sein.
 - CommonJS ohne Build-Schritt. JavaScript mit Tabs, HTML und JSON mit vier Leerzeichen (`.editorconfig`).
 - lib-fints ist ein reines ES-Modul und wird nur über `lib/loader.js` geladen (dynamischer Import).
 - Fehler sind `FintsError` mit einem `code` aus der Liste in `lib/errors.js`. Ein neuer Code gehört auch in
-  die README und in den Hilfetext von `nodes/fints-request.html`.
+  die README und in den Hilfetext von `nodes/fints-request.html`; `test/editor.test.js` prüft das.
 - Jede Eigenschaft in `defaults` oder `credentials` einer Editor-Datei braucht ein Eingabefeld mit passender
   `id`; `test/editor.test.js` prüft das.
 - Neue Einstellungen und Nachrichteneigenschaften immer zusammen ändern: Laufzeit, Editor-HTML mit Hilfetext,
   README, Tests, `CHANGELOG.md`.
 - Tests mit `node:test`. Neues Bankverhalten wird in `test/fake-bank.js` nachgebildet, lib-fints wird nicht
   gemockt. So fällt auf, wenn der Code die Bibliothek falsch bedient.
+- Verspätete Antworten der Bank bildet `bank.hold()` nach. Die zurückgegebene Funktion gibt sie wieder frei;
+  in `test/nodes.test.js` muss das auch bei einem Fehlschlag geschehen (`finally`), weil sich dort alle Tests
+  den Bankzugang `bank` teilen und der nächste sonst auf die offene Anfrage wartet. Aus demselben Grund darf
+  dort kein Test eine Ablehnung zurücklassen, die sich nicht speichern ließ.
 - In `test/nodes.test.js` muss der Test „gelöschte Nodes räumen ihre Dateien auf“ der letzte bleiben
   (`helper.setFlows()` leert die Credentials des Test-Helpers).
 - In Test-Flows braucht jeder normale Node `x` und `y`, sonst behandelt Node-RED ihn als Konfigurationsknoten.
 - Commit-Nachrichten auf Deutsch, im Imperativ, erste Zeile höchstens 72 Zeichen.
+- Jedes Paket, das jemand über die Palette installieren soll, braucht eine neue Versionsnummer
+  (`npm version <neu> --no-git-tag-version`). Dieselbe Version nimmt Node-RED nicht noch einmal an
+  („Module already loaded“), und nach einem Upgrade verlangt es einen Neustart.
 
 ## Wissen über FinTS und Atruvia
 
@@ -102,12 +117,31 @@ Eigenheiten von lib-fints (Stand 1.5.3):
 - Vorgemerkte Umsätze wertet die Bibliothek nicht aus.
 - `lib/session.js` liest ein internes Feld, `client.currentDialog.isInitialized`. Bei einem Update von
   lib-fints prüfen, ob es noch existiert; fehlt es, greift nur noch die Liste der Rückmeldecodes.
+- Die Produktversion darf höchstens fünf Zeichen haben (Segment HKVVB), sonst lehnt die Bibliothek jede
+  Anfrage ab. `finTsProductVersion` kürzt deshalb die Versionsnummer des Pakets.
+- Eine laufende Anfrage lässt sich nicht abbrechen (`fetch` ohne Signal). Nach einer Zeitüberschreitung oder
+  einem Abbruch läuft der ganze Dialog im Hintergrund zu Ende. `lib/session.js` vermerkt solche Aufrufe je
+  Zugang (`abandonedCalls`), lässt den nächsten Aufruf darauf warten und wertet die verspätete Antwort für
+  die Anmeldesperre aus. Node.js selbst gibt eine Anfrage ohne Antwort nach 300 s auf (gemessen mit
+  Node.js 26 gegen einen lokalen Server, `UND_ERR_HEADERS_TIMEOUT`); länger hält eine einzelne verlassene
+  Anfrage den Zugang nicht auf.
+- Nach der ersten Antwort verwendet die Bibliothek die Adresse aus den Bankparametern (Segment HIKOM) statt
+  der eingestellten URL, bei Bedarf mit vorangestelltem `https://`. `msg.bank.url` zeigt sie. Was Atruvia
+  dort einträgt, ist nicht bekannt.
 
 ## Offene Punkte
 
-- Erster Lauf gegen die echte Bank durch den Nutzer; danach „Stand“ hier und in der README anpassen.
+- Erster Lauf gegen die echte Bank durch den Nutzer; dabei in der Ausgabe von „Konten und TAN-Verfahren“
+  `msg.bank.url` ansehen (siehe oben). Danach „Stand“ hier und in der README anpassen.
 - Stille CAMT-Lesefehler sichtbar machen (siehe oben).
-- Unter Node-RED 3/4 und Node.js 18/20 ausprobieren oder die Angaben in `package.json` anheben.
+- Grenzen der Anmeldesperre, die bleiben: Sie gilt je Konfigurationsknoten, zwei Bankzugänge mit derselben
+  Benutzerkennung zählen getrennt. Wird Node-RED beendet, während eine Anfrage offen ist, geht eine Ablehnung
+  in deren Antwort verloren. Dasselbe gilt für eine Ablehnung, die sich nicht speichern ließ, wenn Node-RED
+  neu gestartet wird, bevor das Speichern wieder gelingt. Umgekehrt gilt nach einem Deploy wieder der alte
+  Zähler aus der Datei, wenn sich sein Zurücksetzen nach einer gelungenen Anmeldung nicht speichern ließ; das
+  führt höchstens zu einer Sperre zu früh.
+- Die Tests laufen auch mit Node-RED 3.1.15 und 4.1.18 (ausprobiert am 29.11.2026 mit Node.js 26, nicht Teil
+  der CI). Unter Node.js 18/20 noch ausprobieren oder die Angaben in `package.json` anheben.
 - Für TAN-Verfahren mit Lesegerät (Flickercode, Foto) gibt es nur die Rohdaten, keine Anzeige.
 - lib-fints kann auch Kreditkartenumsätze, Depots und elektronische Kontoauszüge; der Node bietet sie nicht an.
 - Vor einer Veröffentlichung auf npm: eigener Paketname mit Scope, `private` entfernen, `repository` in
