@@ -6,7 +6,7 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.0-beta.2:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
+> **Stand 0.2.0-beta.3:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
 > (Volks- und Raiffeisenbanken) verhält. Ein erster Lauf gegen eine echte VR-Bank am 29.11.2026 war erfolgreich:
 > Umsatzabruf und Freigabe mit VR SecureGo plus funktionieren. Die Bank verlangte dabei für jeden Abruf eine
 > neue Freigabe; siehe [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und [Grenzen](#grenzen).
@@ -198,6 +198,11 @@ das nicht auslöst, gilt:
   schreiben, etwa weil es voll oder schreibgeschützt ist, endet jeder Abruf mit `STORAGE`, ohne die Bank zu
   kontaktieren. Sonst ließe sich eine Ablehnung nicht über einen Neustart hinweg zählen. Auch
   `msg.reset = true` wirkt nur, wenn es sich speichern lässt.
+- Dasselbe gilt, wenn die Datei mit dem Stand des Bankzugangs beschädigt ist, etwa nach einem Stromausfall.
+  Der Node beginnt dann nicht stillschweigend von vorn, denn damit wären die gezählten Ablehnungen vergessen.
+  Was zu tun ist, steht unter [Fehlersuche](#fehlersuche).
+- Die Sperre übersteht es, wenn der Bankzugang, ein FinTS-Node oder sein Tab deaktiviert und wieder
+  eingeschaltet wird. Erst wenn der Bankzugang gelöscht wird, ist sein Zähler weg.
 - Fällt das Speichern erst aus, während die Bank antwortet, wird ihre Antwort trotzdem ausgewertet: Die Sperre
   greift, und das Log weist darauf hin. Gespeichert wird beim nächsten Abruf, sobald es wieder geht, auch
   nach einem Deploy. Wird Node-RED vorher neu gestartet, ist diese eine Ablehnung vergessen.
@@ -214,6 +219,9 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 - Im Ordner `fints` des Node-RED-Benutzerverzeichnisses liegen die Bankparameter mit der Kontenliste
   (`bank-<id>.json`) und die Liste der bereits ausgegebenen Buchungen (`seen-<id>.json`). Die PIN steht dort
   nicht. Die Dateien sind nur für den Benutzer lesbar und werden gelöscht, wenn der zugehörige Node gelöscht wird.
+  Wird ein Node oder sein Tab nur deaktiviert, bleiben sie erhalten: Nach dem Wiedereinschalten gelten
+  bereits ausgegebene Buchungen weiter als ausgegeben, und die Bank erkennt die Installation wieder. Die Liste
+  eines FinTS-Nodes in einem Subflow bleibt auch nach dem Löschen liegen.
   `bank-<id>.json` entsteht schon vor der ersten Anmeldung, weil dort auch abgelehnte Anmeldungen gezählt werden,
   und wird vor jedem Abruf neu geschrieben. So fällt ein volles oder schreibgeschütztes Verzeichnis auf, bevor
   die Bank gefragt wird.
@@ -231,6 +239,7 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 | `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Tritt der Fehler schon bei der Anmeldung auf, greift die Anmeldesperre: erst mit `msg.reset = true` aufheben, dann mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
 | `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
 | Abruf endet ohne Buchungen, obwohl es welche gibt | Debug-Option einschalten und im Log nach `CAMT parsing failed` suchen. |
+| `STORAGE` mit „ist beschädigt“ | Die Datei `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
 
 Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 

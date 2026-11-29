@@ -6,6 +6,7 @@ module.exports = function (RED) {
 	const { JsonFileStore, safeFileId } = require('../lib/store');
 	const { SeenTracker, parseDay, daysAgo } = require('../lib/normalize');
 	const { FintsError } = require('../lib/errors');
+	const { stillConfigured } = require('../lib/red');
 
 	function clock() {
 		return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -276,7 +277,9 @@ module.exports = function (RED) {
 		node.on('close', function (removed, done) {
 			abort.abort();
 			cancelPendingTan(new FintsError('ABORTED', 'Abruf abgebrochen'));
-			if (removed) {
+			// Nur wenn der Node wirklich gelöscht wurde. Node-RED meldet removed auch beim Deaktivieren; dann
+			// muss die Liste bleiben, sonst gälten nach dem Wiedereinschalten alle Buchungen wieder als neu.
+			if (removed && !stillConfigured(RED, node)) {
 				try {
 					seenStore.remove();
 				} catch (err) {

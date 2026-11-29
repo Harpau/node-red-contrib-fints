@@ -1,5 +1,21 @@
 # Änderungen
 
+## 0.2.0-beta.3 – 2026-11-29
+
+Zwei Fehler, die beim Bau des Schwesterprojekts node-red-contrib-ebics aufgefallen sind. Beide konnten die
+Anmeldesperre aushebeln.
+
+- Deaktivieren löscht nichts mehr. Node-RED meldet einem Node beim Deaktivieren dasselbe wie beim Löschen;
+  bisher verschwand damit die Liste der bereits ausgegebenen Buchungen eines FinTS-Nodes (auch wenn nur sein
+  Tab deaktiviert wurde) und der Stand eines Bankzugangs samt Zähler der Anmeldesperre und
+  Kundensystem-ID. Nach dem Wiedereinschalten galten alle Buchungen wieder als neu, und die Sperre war
+  aufgehoben. Jetzt werden die Dateien nur noch gelöscht, wenn der Node wirklich gelöscht wurde
+- Eine beschädigte Datei mit dem Stand des Bankzugangs ist ein Fehler (`STORAGE`) und kein Neuanfang mehr.
+  Bisher galt sie als „nicht vorhanden“; der Zähler der Anmeldesperre begann dann stillschweigend bei null.
+  Die README beschreibt unter *Fehlersuche*, was zu tun ist
+- Die Dateien im Ordner `fints` werden vor dem Umbenennen auf die Platte gezwungen (fsync), damit ein
+  Stromausfall keine halbe Datei hinterlässt; scheitert das Schreiben, bleibt keine temporäre Datei liegen
+
 ## 0.2.0-beta.2 – 2026-11-29
 
 Nach dem ersten Lauf gegen eine echte Bank (VR-Bank, VR SecureGo plus). Der Umsatzabruf und die Freigabe in

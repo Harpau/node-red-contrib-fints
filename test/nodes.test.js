@@ -419,6 +419,34 @@ test('msg.reset bei unbenutzbarem Stand: Fehler STORAGE, die Sperre bleibt', asy
 	assert.equal(t.bank.failedLogins, 1, 'kein weiterer Anmeldeversuch');
 });
 
+test('beschädigter Stand des Bankzugangs: Fehler STORAGE statt Neuanfang – die Anmeldesperre geht nicht verloren', async () => {
+	const wrongPin = { bank: { productId: 'PRODUCT123', userId: 'vrnetkey1', pin: 'falsch' } };
+	const t = await start({}, { account: GIRO }, wrongPin);
+	await t.run();
+	assert.equal(t.errors[0].fintsError.code, 'BANK');
+	assert.equal(t.bank.failedLogins, 1);
+	const file = path.join(stateDir, 'bank-bank.json');
+	assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).authFailures, 1);
+
+	// Die Datei wird beschädigt, etwa durch einen Stromausfall beim Schreiben. Danach startet Node-RED neu.
+	const damaged = '{"version":1,"salt":"ab';
+	fs.writeFileSync(file, damaged);
+	await helper.unload();
+	const again = await start(t.bank, { account: GIRO }, wrongPin);
+	await again.run();
+	assert.equal(again.errors.length, 1);
+	assert.equal(again.errors[0].fintsError.code, 'STORAGE');
+	assert.match(again.errors[0].error.message, /bank-bank\.json ist beschädigt/);
+	assert.equal(again.bank.failedLogins, 1, 'keine weitere Anmeldung mit vergessenem Zähler');
+	assert.equal(fs.readFileSync(file, 'utf8'), damaged, 'die Datei bleibt unverändert');
+
+	// Auch msg.reset beginnt nicht stillschweigend von vorn.
+	again.node.receive({ reset: true });
+	await until(() => again.errors.length === 2);
+	assert.equal(again.errors[1].fintsError.code, 'STORAGE');
+	assert.equal(fs.readFileSync(file, 'utf8'), damaged);
+});
+
 test('Fehler ohne eigenen Code, etwa vom Dateisystem, kommen als ERROR an', async () => {
 	// Die Liste der gesehenen Buchungen lässt sich nicht lesen: An ihrer Stelle liegt ein Ordner.
 	fs.mkdirSync(path.join(stateDir, 'seen-req.json'), { recursive: true });
@@ -473,11 +501,49 @@ test('TAN-Verfahren mit Eingabe: Anforderung am zweiten Ausgang, Antwort per msg
 	assert.ok(t.warnings.some((w) => /kein Auftrag/.test(w)));
 });
 
-// Muss der letzte Test bleiben: helper.setFlows() leert die Credentials des Test-Helpers für spätere Ladevorgänge.
+// Die beiden letzten Tests benutzen helper.setFlows(). Danach kommen bei keinem späteren helper.load() mehr
+// Credentials an. Sie müssen deshalb die letzten bleiben, und nur der erste von ihnen darf Credentials brauchen.
 test('gelöschte Nodes räumen ihre Dateien auf', async () => {
 	const t = await start({}, { onlyNew: true });
 	await t.run();
 	assert.deepEqual(fs.readdirSync(stateDir).sort(), ['bank-bank.json', 'seen-req.json']);
+	await helper.setFlows([{ id: 'tab', type: 'tab', label: 'Test' }]);
+	await tick(50);
+	assert.deepEqual(fs.readdirSync(stateDir), []);
+});
+
+test('deaktivierte Nodes behalten ihre Dateien', async () => {
+	// Node-RED meldet einem Node beim Deaktivieren dasselbe wie beim Löschen (removed). Die Dateien müssen
+	// das überstehen: Sonst gälten nach dem Wiedereinschalten alle Buchungen wieder als neu (oder würden mit
+	// „beim ersten Abruf nur merken“ verschluckt), und mit dem Stand des Bankzugangs gingen die Anmeldesperre
+	// und die Kundensystem-ID verloren.
+	const files = ['bank-bank.json', 'seen-req.json'];
+	const prepare = async () => {
+		await helper.load(nodes, flow(), {});
+		fs.mkdirSync(stateDir, { recursive: true });
+		for (const file of files) {
+			fs.writeFileSync(path.join(stateDir, file), '{}');
+		}
+	};
+	const cases = {
+		'Node deaktiviert': flow({ d: true }),
+		'Tab deaktiviert': flow().map((n) => (n.id === 'tab' ? { ...n, disabled: true } : n)),
+		'Bankzugang deaktiviert': flow({}, { d: true }),
+		'beide nur geändert': flow({ name: 'umbenannt' }, { name: 'Andere Bank' }),
+	};
+	for (const [name, next] of Object.entries(cases)) {
+		await prepare();
+		await helper.setFlows(next);
+		await tick(50);
+		assert.deepEqual(fs.readdirSync(stateDir).sort(), files, name);
+		await helper.unload();
+		fs.rmSync(stateDir, { recursive: true, force: true });
+	}
+	// Gegenprobe: Ist ein Node wirklich gelöscht, verschwindet seine Datei – und nur seine.
+	await prepare();
+	await helper.setFlows(flow().filter((n) => n.id !== 'req'));
+	await tick(50);
+	assert.deepEqual(fs.readdirSync(stateDir), ['bank-bank.json']);
 	await helper.setFlows([{ id: 'tab', type: 'tab', label: 'Test' }]);
 	await tick(50);
 	assert.deepEqual(fs.readdirSync(stateDir), []);

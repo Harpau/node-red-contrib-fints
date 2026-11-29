@@ -8,7 +8,8 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Version 0.2.0-beta.2 (0.1.0 war der erste Stand, 0.2.0-beta.1 die Testfassung für den ersten echten Lauf).
+Version 0.2.0-beta.3 (0.1.0 war der erste Stand, 0.2.0-beta.1 die Testfassung für den ersten echten Lauf,
+0.2.0-beta.3 behebt zwei Fehler um das Deaktivieren von Nodes und um beschädigte Dateien).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 bisher einmal gelaufen:** am 29.11.2026 mit 0.2.0-beta.1 gegen eine VR-Bank, ausgelöst vom Nutzer. Konten,
 Umsatzabruf und App-Freigabe funktionierten; die Bank verlangte aber bei jedem Abruf eine neue Freigabe
@@ -48,7 +49,10 @@ Vor jedem Commit muss `npm test` fehlerfrei sein.
    ausgewertet (`_persist`), und eine Ablehnung bleibt für die nächste Sitzung im Arbeitsspeicher
    (`unsavedAuthFailures`). Vor und nach einem Deploy legen zwei Sitzungen denselben Zugang ab; deshalb wird
    der Zähler vor jedem Aufruf und vor dem Weiterzählen abgeglichen, und es gilt der höhere Wert
-   (`_adoptKnownAuthFailures`). Keine automatischen Wiederholungen einbauen, auch nicht „nur einmal“.
+   (`_adoptKnownAuthFailures`). Eine beschädigte Datei mit dem Stand ist ein Fehler (`STORAGE`), kein
+   Neuanfang (`JsonFileStore` mit `strict`), und das Deaktivieren eines Bankzugangs löscht seinen Stand nicht
+   (`stillConfigured`): Beides hätte den Zähler sonst stillschweigend auf null gesetzt. Keine automatischen
+   Wiederholungen einbauen, auch nicht „nur einmal“.
 5. **Nur lesen.** Überweisungen und andere Aufträge, die Geld bewegen, werden nicht eingebaut, solange der
    Nutzer das nicht ausdrücklich verlangt.
 6. **Wartezeiten der Bank einhalten.** Bei der App-Freigabe nennt die Bank, wie lange vor der ersten und
@@ -67,6 +71,7 @@ Vor jedem Commit muss `npm test` fehlerfrei sein.
   `SeenTracker` für „nur neue Buchungen“.
 - `lib/store.js`, `lib/redact.js`, `lib/errors.js`, `lib/loader.js` – Ablage, Schwärzen von PIN und TAN,
   Fehlerklassen, Laden von lib-fints.
+- `lib/red.js` – `stillConfigured`: ob ein Node noch in der Konfiguration von Node-RED steht.
 - `test/fake-bank.js` – simulierte Bank. Dekodiert und erzeugt echte FinTS-Nachrichten mit lib-fints.
 
 ## Konventionen
@@ -85,8 +90,12 @@ Vor jedem Commit muss `npm test` fehlerfrei sein.
   in `test/nodes.test.js` muss das auch bei einem Fehlschlag geschehen (`finally`), weil sich dort alle Tests
   den Bankzugang `bank` teilen und der nächste sonst auf die offene Anfrage wartet. Aus demselben Grund darf
   dort kein Test eine Ablehnung zurücklassen, die sich nicht speichern ließ.
-- In `test/nodes.test.js` muss der Test „gelöschte Nodes räumen ihre Dateien auf“ der letzte bleiben
-  (`helper.setFlows()` leert die Credentials des Test-Helpers).
+- In `test/nodes.test.js` müssen die beiden Tests, die `helper.setFlows()` benutzen („gelöschte Nodes räumen
+  ihre Dateien auf“ und „deaktivierte Nodes behalten ihre Dateien“), die letzten bleiben, und nur der erste von
+  ihnen darf Credentials brauchen: Nach `setFlows()` kommen bei keinem späteren `helper.load()` mehr
+  Credentials an.
+- Ein Node löscht seine Dateien nur, wenn er nicht mehr in der Konfiguration steht (`stillConfigured` in
+  `lib/red.js`), nie allein wegen `removed`.
 - In Test-Flows braucht jeder normale Node `x` und `y`, sonst behandelt Node-RED ihn als Konfigurationsknoten.
 - Commit-Nachrichten auf Deutsch, im Imperativ, erste Zeile höchstens 72 Zeichen.
 - Jedes Paket, das jemand über die Palette installieren soll, braucht eine neue Versionsnummer
@@ -155,6 +164,15 @@ Eigenheiten von lib-fints (Stand 1.5.3):
   der eingestellten URL, bei Bedarf mit vorangestelltem `https://`. `msg.bank.url` zeigt sie. Bei
   `fints2.atruvia.de` ist es dieselbe Adresse (beobachtet am 29.11.2026).
 
+Eigenheiten von Node-RED:
+
+- `close` wird mit `removed = true` auch aufgerufen, wenn ein Node oder sein Tab nur deaktiviert wird, nicht
+  nur beim Löschen. Beim Schließen gilt schon die neue Konfiguration: `RED.nodes.eachNode` zeigt, ob der Node
+  noch darin steht (deaktiviert) oder nicht (gelöscht). Die Tests dazu laufen mit Node-RED 5.0.10, 4.1.18 und
+  3.1.15.
+- Für einen Node in einem Subflow wird nichts gelöscht, auch nicht, wenn die Instanz oder der ganze Subflow
+  gelöscht wird (ausprobiert am 29.11.2026 mit Node-RED 5.0.10). Seine Liste bleibt dann liegen.
+
 ## Offene Punkte
 
 - Die VR-Bank des Nutzers verlangt bei jeder Anmeldung eine Freigabe (siehe oben). Ein zeitgesteuerter Abruf
@@ -166,12 +184,18 @@ Eigenheiten von lib-fints (Stand 1.5.3):
   werden. `Dialog` ist exportiert, die Auftragsklassen sind es nicht, und `Dialog.responses` ist nach der
   Segmentkennung geordnet, liefert also je Auftragsart nur die letzte Antwort.
 - Stille CAMT-Lesefehler sichtbar machen (siehe oben).
+- Eine beschädigte Liste der gesehenen Buchungen (`seen-<id>.json`) gilt weiterhin als leer und wird
+  ersetzt. Mit „nur neue Buchungen“ werden dann alle Buchungen des Zeitraums noch einmal ausgegeben, mit
+  „beim ersten Abruf nur merken“ die seit dem letzten Abruf verschluckt. Das Schwesterprojekt
+  node-red-contrib-ebics meldet in diesem Fall einen Fehler; ob das hier auch so sein soll, ist nicht
+  entschieden.
 - Grenzen der Anmeldesperre, die bleiben: Sie gilt je Konfigurationsknoten, zwei Bankzugänge mit derselben
   Benutzerkennung zählen getrennt. Wird Node-RED beendet, während eine Anfrage offen ist, geht eine Ablehnung
   in deren Antwort verloren. Dasselbe gilt für eine Ablehnung, die sich nicht speichern ließ, wenn Node-RED
   neu gestartet wird, bevor das Speichern wieder gelingt. Umgekehrt gilt nach einem Deploy wieder der alte
   Zähler aus der Datei, wenn sich sein Zurücksetzen nach einer gelungenen Anmeldung nicht speichern ließ; das
-  führt höchstens zu einer Sperre zu früh.
+  führt höchstens zu einer Sperre zu früh. Wer die Datei mit dem Stand löscht oder den Bankzugang löscht und
+  neu anlegt, beginnt mit dem Zähler bei null.
 - Die Tests laufen auch mit Node-RED 3.1.15 und 4.1.18 (ausprobiert am 29.11.2026 mit Node.js 26, nicht Teil
   der CI). Unter Node.js 18/20 noch ausprobieren oder die Angaben in `package.json` anheben.
 - Für TAN-Verfahren mit Lesegerät (Flickercode, Foto) gibt es nur die Rohdaten, keine Anzeige.

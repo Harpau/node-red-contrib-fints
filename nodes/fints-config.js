@@ -6,6 +6,7 @@ module.exports = function (RED) {
 	const { BankSession } = require('../lib/session');
 	const { JsonFileStore, safeFileId } = require('../lib/store');
 	const loader = require('../lib/loader');
+	const { stillConfigured } = require('../lib/red');
 	const pkg = require('../package.json');
 
 	function positiveInt(value) {
@@ -26,7 +27,9 @@ module.exports = function (RED) {
 			// eine Anfrage an die Bank offen hat.
 			id: node.id,
 			loadLib: loader.load,
-			store: new JsonFileStore(path.join(node.stateDir, `bank-${safeFileId(node.id)}.json`)),
+			// strict: Eine beschädigte Datei ist ein Fehler, kein Neuanfang. Mit ihr ginge sonst der Zähler der
+			// Anmeldesperre stillschweigend verloren.
+			store: new JsonFileStore(path.join(node.stateDir, `bank-${safeFileId(node.id)}.json`), { strict: true }),
 			log: (level, text) => node[level](text),
 			settings: {
 				blz: String(n.blz || '').replace(/\s+/g, ''),
@@ -45,7 +48,9 @@ module.exports = function (RED) {
 
 		node.on('close', function (removed, done) {
 			node.session.close();
-			if (removed) {
+			// Nur wenn der Bankzugang wirklich gelöscht wurde. Node-RED meldet removed auch beim Deaktivieren;
+			// dann müssen die Bankdaten und der Zähler der Anmeldesperre bleiben.
+			if (removed && !stillConfigured(RED, node)) {
 				try {
 					node.session.forget();
 				} catch (err) {
