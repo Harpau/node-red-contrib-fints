@@ -1,5 +1,18 @@
 # Änderungen
 
+## 0.2.0-beta.2 – 2026-11-29
+
+Nach dem ersten Lauf gegen eine echte Bank (VR-Bank, VR SecureGo plus). Der Umsatzabruf und die Freigabe in
+der App funktionierten; die Bank verlangte aber für jeden Abruf eine neue Freigabe, und weder ihr Text noch
+die App sagten, wofür.
+
+- Die Statusmeldungen `approval-required` und `tan-required` nennen in `payload.step`, ob die Freigabe der
+  Anmeldung (`login`) oder dem Auftrag (`order`) gilt, und in `payload.bankAnswers` die Rückmeldungen der Bank.
+  Die Anzeige unter dem Node nennt den Anlass ebenfalls
+- Der Abruf *Konten* liefert `msg.bank.hasSystemId`. Teilt die Bank keine Kundensystem-ID zu, steht eine
+  Warnung im Log
+- README und Hilfetext beschreiben, dass manche Banken bei jeder Anmeldung eine Freigabe verlangen
+
 ## 0.2.0-beta.1 – 2026-11-29
 
 Testfassung für den ersten Lauf gegen eine echte Bank. Korrekturen nach einer Durchsicht von 0.1.0:

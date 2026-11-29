@@ -83,10 +83,12 @@ module.exports = function (RED) {
 			const ctx = {
 				signal: abort.signal,
 				notify(event) {
+					// Anmeldung oder Auftrag: Der Text der Bank und ihre App sagen das nicht immer.
+					const reason = { login: ' für die Anmeldung', order: ' für den Auftrag' }[event.step] || '';
 					if (event.state === 'approval-required') {
-						node.status({ fill: 'yellow', shape: 'ring', text: 'Freigabe in der Banking-App nötig' });
+						node.status({ fill: 'yellow', shape: 'ring', text: `Freigabe in der Banking-App nötig${reason}` });
 					} else if (event.state === 'tan-required') {
-						node.status({ fill: 'yellow', shape: 'ring', text: 'TAN nötig (msg.tan senden)' });
+						node.status({ fill: 'yellow', shape: 'ring', text: `TAN nötig${reason} (msg.tan senden)` });
 					} else if (event.state === 'approved') {
 						node.status({ fill: 'blue', shape: 'dot', text: 'freigegeben, rufe ab …' });
 					} else if (event.state === 'synchronizing') {

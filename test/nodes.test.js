@@ -120,6 +120,8 @@ test('Umsätze aller Konten: je Konto eine Nachricht, Freigabe und Abschluss am 
 	const approval = t.status[1];
 	assert.equal(approval.topic, 'fints/status');
 	assert.match(approval.payload.challenge, /SecureGo plus App/);
+	assert.equal(approval.payload.step, 'login', 'die Freigabe gilt der Anmeldung');
+	assert.ok(approval.payload.bankAnswers.some((a) => a.code === 3955));
 	assert.deepEqual(t.status[3].payload, {
 		state: 'done',
 		operation: 'transactions',
@@ -130,8 +132,8 @@ test('Umsätze aller Konten: je Konto eine Nachricht, Freigabe und Abschluss am 
 		],
 	});
 
-	// Anzeige unter dem Node: gelb während der Freigabe, grün am Ende
-	assert.ok(t.nodeStatus.some((s) => s.fill === 'yellow' && /Freigabe/.test(s.text)));
+	// Anzeige unter dem Node: gelb während der Freigabe (mit dem Anlass), grün am Ende
+	assert.ok(t.nodeStatus.some((s) => s.fill === 'yellow' && /Freigabe.*Anmeldung/.test(s.text)));
 	const last = t.nodeStatus.at(-1);
 	assert.equal(last.fill, 'green');
 	assert.match(last.text, /^5 Buchungen · \d\d:\d\d$/);
@@ -144,6 +146,21 @@ test('Umsätze aller Konten: je Konto eine Nachricht, Freigabe und Abschluss am 
 	assert.ok(!content.includes('"12345"'), 'PIN steht nicht in der Datei');
 	assert.ok(!content.includes('"vrnetkey1"') || content.includes('customerId'), 'Benutzerkennung nur als Teil der Bankdaten');
 	assert.ok(!/"pin"/.test(content));
+	assert.deepEqual(t.errors, []);
+});
+
+test('Bank verlangt bei jeder Anmeldung eine Freigabe: bei zwei Konten zwei Freigaben je Abruf', async () => {
+	// So verhielt sich die VR-Bank im ersten echten Lauf. Jedes Konto wird in einem eigenen Dialog abgerufen.
+	const t = await start({ loginNeedsApproval: 'always', pollsUntilApproved: 0, decoupled: { max: 60, first: 1, next: 1 } });
+	await t.run();
+	assert.equal(t.out.length, 2);
+	const approvals = t.status.filter((m) => m.payload.state === 'approval-required');
+	assert.deepEqual(
+		approvals.map((m) => m.payload.step),
+		['login', 'login', 'login'],
+		'eine Freigabe für die erste Anmeldung, dann eine je Konto',
+	);
+	assert.ok(t.nodeStatus.some((s) => s.fill === 'yellow' && /Freigabe.*Anmeldung/.test(s.text)));
 	assert.deepEqual(t.errors, []);
 });
 

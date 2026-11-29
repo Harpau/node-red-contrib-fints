@@ -6,8 +6,10 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.0-beta.1:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
-> (Volks- und Raiffeisenbanken) verhält. Gegen eine echte Bank liefen sie noch nicht. Siehe [Grenzen](#grenzen).
+> **Stand 0.2.0-beta.2:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
+> (Volks- und Raiffeisenbanken) verhält. Ein erster Lauf gegen eine echte VR-Bank am 29.11.2026 war erfolgreich:
+> Umsatzabruf und Freigabe mit VR SecureGo plus funktionieren. Die Bank verlangte dabei für jeden Abruf eine
+> neue Freigabe; siehe [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und [Grenzen](#grenzen).
 
 ## Voraussetzungen
 
@@ -129,6 +131,8 @@ Beim Umsatzabruf je Konto eine Nachricht:
 
 Beim Abruf *Kontostand* ist `payload` ein Objekt wie `{ "iban": "…", "amount": 1675.01, "currency": "EUR", "date": "2026-11-18" }`,
 beim Abruf *Konten* die Liste der Konten; `msg.tanMethods` nennt dann die TAN-Verfahren mit ihren Nummern.
+`msg.bank` enthält Name, Bankleitzahl und die tatsächlich verwendete FinTS-Adresse (`url`). `msg.bank.hasSystemId`
+sagt, ob die Bank dieser Installation eine Kundensystem-ID zugeteilt hat; an ihr erkennt sie sie wieder.
 
 ### Ausgang 2: Status und Freigabe-Anforderungen
 
@@ -137,8 +141,8 @@ beim Abruf *Konten* die Liste der Konten; `msg.tanMethods` nennt dann die TAN-Ve
 | Wert | Bedeutung |
 | --- | --- |
 | `synchronizing` | erste Anmeldung bei der Bank läuft |
-| `approval-required` | bitte in der Banking-App freigeben; `payload.challenge` enthält den Text der Bank |
-| `tan-required` | die Bank erwartet eine TAN in `msg.tan` (nur bei Verfahren ohne App-Freigabe) |
+| `approval-required` | bitte in der Banking-App freigeben; `payload.challenge` enthält den Text der Bank, `payload.step` den Anlass: `login` für die Anmeldung, `order` für den Auftrag selbst. `payload.bankAnswers` nennt die Rückmeldungen der Bank mit Code und Text. |
+| `tan-required` | die Bank erwartet eine TAN in `msg.tan` (nur bei Verfahren ohne App-Freigabe); `payload.step` und `payload.bankAnswers` wie oben |
 | `approved` | freigegeben |
 | `done` | Abruf beendet; `payload.accounts` nennt je Konto die Zahl der abgerufenen und ausgegebenen Buchungen |
 
@@ -164,9 +168,18 @@ Fehler meldet der Node an Catch-Nodes. `msg.fintsError.code` nennt die Art:
 
 ## Freigaben und Abrufhäufigkeit
 
-- Die erste Anmeldung braucht eine Freigabe in der App. Danach verlangt die Bank sie in größeren Abständen
-  erneut. Der Node wartet darauf so lange, wie im Bankzugang unter *Freigabe* eingestellt ist (Vorgabe 300 s).
-- Umsätze, die länger zurückliegen (meist mehr als 90 Tage), geben Banken oft nur mit Freigabe heraus.
+- Die erste Anmeldung braucht eine Freigabe in der App. Der Node wartet darauf so lange, wie im Bankzugang
+  unter *Freigabe* eingestellt ist (Vorgabe 300 s).
+- Wie oft die Bank danach eine Freigabe verlangt, entscheidet sie selbst. Viele verzichten für 90 oder 180
+  Tage darauf, manche verlangen sie bei jeder Anmeldung. Der Node meldet sich für jeden Abruf und jedes Konto
+  neu an; bei einer solchen Bank ist also jeder Abruf einzeln freizugeben, bei mehreren Konten je Konto einmal.
+  Ein zeitgesteuerter Abruf ohne Zutun ist dann nicht möglich. Ob die Bank die Ausnahme für den FinTS-Zugang
+  einrichten kann, weiß nur sie.
+- Am zweiten Ausgang zeigt `payload.step`, wofür die Freigabe verlangt wird: `login` für die Anmeldung,
+  `order` für den Auftrag. Die App der Bank nennt den Anlass nicht immer; bei VR-Banken steht dort für eine
+  Anmeldung „Kundenauthentifizierung 2FA“.
+- Umsätze, die länger zurückliegen (meist mehr als 90 Tage), geben Banken nur mit Freigabe heraus, dann für
+  den Auftrag (`order`).
 - Ein Abruf alle paar Stunden genügt in der Regel.
 
 ## Schutz vor einer Zugangssperre
@@ -223,8 +236,11 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 
 ## Grenzen
 
-- Noch nicht gegen eine echte Bank erprobt. lib-fints nennt als getestete Banken comdirect, DKB, ING und
-  Renault Bank; Atruvia-Banken stehen dort nicht.
+- Erprobt ist bisher ein einziger Lauf gegen eine VR-Bank (Atruvia, Verfahren 946): Konten, Umsätze und
+  App-Freigabe. lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken
+  stehen dort nicht.
+- Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto
+  eine. Der Node ruft jedes Konto in einem eigenen Dialog ab.
 - Nur lesende Abrufe für Giro-, Spar- und ähnliche Konten. Keine Überweisungen, keine Depots, keine
   Kreditkartenumsätze, keine elektronischen Kontoauszüge.
 - TAN-Verfahren mit TAN-Eingabe werden über `msg.tan` bedient. Verfahren, die ein Lesegerät mit Flickercode oder Foto brauchen, liefern die Rohdaten in

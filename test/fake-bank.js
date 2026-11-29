@@ -83,7 +83,9 @@ async function createFakeBank(options = {}) {
 		pin: '12345',
 		wrongPinAnswer: [9931, 'Anmeldename oder PIN ist falsch.'],
 		// Freigaben
-		loginNeedsApproval: true, // einmalig, bis in der "App" freigegeben wurde
+		// true: einmalig, bis in der "App" freigegeben wurde (Ausnahme für 90 oder 180 Tage);
+		// 'always': bei jeder Anmeldung – so verhielt sich die VR-Bank im ersten echten Lauf am 29.11.2026
+		loginNeedsApproval: true,
 		statementsNeedApproval: false,
 		pollsUntilApproved: 2, // so oft antwortet die Bank auf Statusabfragen mit "noch ausstehend"
 		rejectApproval: false,
@@ -93,6 +95,8 @@ async function createFakeBank(options = {}) {
 		tan: '123456',
 		// Version der Bankparameter. Erhöht die Bank sie, schickt sie die Parameter bei der nächsten Anmeldung neu.
 		bpdVersion: 78,
+		// Kundensystem-ID, unter der die Bank diese Installation wiedererkennt; null: Sie teilt keine zu.
+		systemId: 'SYSTEM-4711',
 		// Daten
 		accounts: [
 			{ iban: 'DE02700934000000123456', bic: 'GENODEF1ISV', number: '123456', holder: 'ERIKA MUSTERMANN', product: 'VR-Girokonto', type: 1 },
@@ -224,8 +228,10 @@ async function createFakeBank(options = {}) {
 	const isDecoupled = (secFunc) => bank.tanMethods.some((m) => m.id === secFunc && m.decoupled);
 	const challengeAnswer = (secFunc) =>
 		isDecoupled(secFunc) ? [3955, 'Sicherheitsfreigabe erfolgt über anderen Kanal.'] : [30, 'Auftrag empfangen - Sicherheitsfreigabe erforderlich.'];
+	// Der Text für die App-Freigabe ist der einer VR-Bank im ersten echten Lauf (29.11.2026). Er nennt
+	// nicht, wofür freigegeben wird; in der App stand dazu nur „Kundenauthentifizierung 2FA“.
 	const challengeText = (secFunc, what) =>
-		isDecoupled(secFunc) ? `Bitte geben Sie ${what} in der VR SecureGo plus App frei.` : `Bitte geben Sie die TAN für ${what} ein.`;
+		isDecoupled(secFunc) ? 'Bitte bestätigen Sie den Vorgang in Ihrer SecureGo plus App' : `Bitte geben Sie die TAN für ${what} ein.`;
 	const methodIds = () => bank.tanMethods.map((m) => String(m.id));
 
 	function statementSegment(hkcaz) {
@@ -321,8 +327,8 @@ async function createFakeBank(options = {}) {
 			if (hkvvb.bpdVersion !== bank.bpdVersion) {
 				segments.push(bpdSegments());
 			}
-			if (find('HKSYN')) {
-				segments.push(seg('HISYN', 4, { systemId: 'SYSTEM-4711' }, 5));
+			if (find('HKSYN') && bank.systemId) {
+				segments.push(seg('HISYN', 4, { systemId: bank.systemId }, 5));
 			}
 			const allowed = [3920, 'Zugelassene Zwei-Schritt-Verfahren für den Benutzer.', methodIds()];
 			if (record.secFunc === 999) {
@@ -335,12 +341,15 @@ async function createFakeBank(options = {}) {
 			if (!hktan || hktan.tanProcess !== '4' || hktan.segId !== 'HKIDN' || hktan.tanMedia) {
 				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9260, 'Eine Challenge-Anfrage wurde abgebrochen.'], [3070, 'Ungültige Challenge-Anforderung.']]));
 			}
-			if (bank.loginNeedsApproval && !bank.loginApproved) {
+			if (bank.loginNeedsApproval === 'always' || (bank.loginNeedsApproval && !bank.loginApproved)) {
 				const reference = `REF${++referenceCounter}`;
 				pending.set(reference, { kind: 'login', polls: bank.pollsUntilApproved });
+				// Bei der App-Freigabe so, wie die VR-Bank im echten Lauf antwortete: 3060 als Gesamtmeldung,
+				// dazu nur 3955 – auch wenn die Kundensystem-ID bekannt ist.
+				const viaApp = isDecoupled(record.secFunc);
 				return reply(
-					answers('HIRMG', undefined, [received]),
-					answers('HIRMS', 3, [challengeAnswer(record.secFunc), allowed]),
+					answers('HIRMG', undefined, [viaApp ? [3060, 'Bitte beachten Sie die enthaltenen Warnungen/Hinweise.'] : received]),
+					answers('HIRMS', 3, viaApp ? [challengeAnswer(record.secFunc)] : [challengeAnswer(record.secFunc), allowed]),
 					segments,
 					hitan('4', reference, challengeText(record.secFunc, 'die Anmeldung')),
 				);

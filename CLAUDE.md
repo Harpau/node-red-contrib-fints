@@ -8,10 +8,12 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Version 0.2.0-beta.1, die Testfassung für den ersten Lauf gegen eine echte Bank (0.1.0 war der erste Stand).
-Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank
-ist der Code noch nie gelaufen.** Was über das Verhalten der Atruvia-Server bekannt ist, stammt aus
-Erfahrungsberichten, nicht aus eigener Beobachtung. Meldet der Nutzer Ergebnisse vom ersten echten Lauf,
+Version 0.2.0-beta.2 (0.1.0 war der erste Stand, 0.2.0-beta.1 die Testfassung für den ersten echten Lauf).
+Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
+bisher einmal gelaufen:** am 29.11.2026 mit 0.2.0-beta.1 gegen eine VR-Bank, ausgelöst vom Nutzer. Konten,
+Umsatzabruf und App-Freigabe funktionierten; die Bank verlangte aber bei jedem Abruf eine neue Freigabe
+(Ursache offen, siehe „Offene Punkte“). Was darüber hinaus über die Atruvia-Server bekannt ist, stammt aus
+Erfahrungsberichten, nicht aus eigener Beobachtung. Meldet der Nutzer weitere Ergebnisse aus echten Läufen,
 gehören sie in die Testbank und in den Abschnitt „Wissen über FinTS und Atruvia“.
 
 ## Befehle
@@ -106,6 +108,30 @@ Nicht aus dem Code ableitbar und leicht falsch zu machen:
 - Rückmeldecodes: 3955 Freigabe angefordert, 3956 Freigabe steht noch aus, 3076 keine Freigabe nötig,
   3920 erlaubte TAN-Verfahren, 9xxx Fehler.
 
+Im ersten echten Lauf beobachtet (29.11.2026, VR-Bank, 0.2.0-beta.1, Angaben des Nutzers):
+
+- Umsatzabruf und App-Freigabe mit dem Verfahren 946 funktionieren.
+- Der Text der Bank zur Freigabe lautet „Bitte bestätigen Sie den Vorgang in Ihrer SecureGo plus App“ und
+  nennt den Anlass nicht. In der App steht „Kundenauthentifizierung 2FA“, darunter „-“ und der Name des
+  Kunden. So bezeichnen Atruvia-Banken die Freigabe einer Anmeldung. Der Node kann diese Texte nicht
+  beeinflussen; deshalb nennt die Statusmeldung den Anlass selbst (`payload.step`).
+- Die Bank verlangte bei jedem Abruf eine neue Freigabe, auch kurz hintereinander. Mit 0.2.0-beta.2 geklärt:
+  Die Freigabe gilt der Anmeldung (`payload.step` ist `login`). Auf HKTAN (Prozess 4, HKIDN) antwortet die
+  Bank jedes Mal mit 3060 und 3955, nie mit 3076, obwohl sie eine Kundensystem-ID zugeteilt hat
+  (`msg.bank.hasSystemId` ist `true`) und der Node sie mitschickt. Sie gewährt diesem Zugang die Ausnahme
+  für 90 oder 180 Tage also nicht. Daran kann der Node nichts ändern.
+- Die Bankparameter nennen dieselbe Adresse wie die eingestellte: `https://fints2.atruvia.de/cgi-bin/hbciservlet`.
+
+Aus Berichten, nicht selbst beobachtet:
+
+- Ob eine Bank nach einer Freigabe 90 oder 180 Tage lang darauf verzichtet, entscheidet jedes Institut
+  selbst; manche verlangen sie bei jeder Anmeldung. Ein Hibiscus-Nutzer beschreibt 2024 dasselbe Verhalten
+  bei einer Atruvia-Bank (homebanking-hilfe.de, Thema 26855), die VR Bank Lausitz nennt es für ihr
+  Online-Banking ausdrücklich.
+- Die Bank erkennt eine Installation an der Kundensystem-ID wieder. Fehlt sie oder wechselt sie, gilt die
+  Installation als neues Gerät und braucht eine Freigabe.
+- Umsätze, die mehr als 90 Tage zurückliegen, verlangen immer eine Freigabe, dann für den Auftrag.
+
 Eigenheiten von lib-fints (Stand 1.5.3):
 
 - Datumsfelder werden beim Senden in UTC gelesen. Deshalb erzeugt `dayToDate` 12 Uhr UTC.
@@ -126,13 +152,19 @@ Eigenheiten von lib-fints (Stand 1.5.3):
   Node.js 26 gegen einen lokalen Server, `UND_ERR_HEADERS_TIMEOUT`); länger hält eine einzelne verlassene
   Anfrage den Zugang nicht auf.
 - Nach der ersten Antwort verwendet die Bibliothek die Adresse aus den Bankparametern (Segment HIKOM) statt
-  der eingestellten URL, bei Bedarf mit vorangestelltem `https://`. `msg.bank.url` zeigt sie. Was Atruvia
-  dort einträgt, ist nicht bekannt.
+  der eingestellten URL, bei Bedarf mit vorangestelltem `https://`. `msg.bank.url` zeigt sie. Bei
+  `fints2.atruvia.de` ist es dieselbe Adresse (beobachtet am 29.11.2026).
 
 ## Offene Punkte
 
-- Erster Lauf gegen die echte Bank durch den Nutzer; dabei in der Ausgabe von „Konten und TAN-Verfahren“
-  `msg.bank.url` ansehen (siehe oben). Danach „Stand“ hier und in der README anpassen.
+- Die VR-Bank des Nutzers verlangt bei jeder Anmeldung eine Freigabe (siehe oben). Ein zeitgesteuerter Abruf
+  ohne Zutun ist damit bei dieser Bank nicht möglich. Ob sie die Ausnahme für den FinTS-Zugang einrichten
+  kann, muss der Nutzer bei der Bank erfragen.
+- Jedes Konto wird in einem eigenen Dialog abgerufen, bei einer solchen Bank also mit je einer Freigabe.
+  Mehrere Konten in einem Dialog würden das auf eine Freigabe je Abruf senken. Möglicher Weg: `FinTSClient`
+  ableiten und `startCustomerOrderInteraction` überschreiben, sodass die Aufträge in einem `Dialog` gesammelt
+  werden. `Dialog` ist exportiert, die Auftragsklassen sind es nicht, und `Dialog.responses` ist nach der
+  Segmentkennung geordnet, liefert also je Auftragsart nur die letzte Antwort.
 - Stille CAMT-Lesefehler sichtbar machen (siehe oben).
 - Grenzen der Anmeldesperre, die bleiben: Sie gilt je Konfigurationsknoten, zwei Bankzugänge mit derselben
   Benutzerkennung zählen getrennt. Wird Node-RED beendet, während eine Anfrage offen ist, geht eine Ablehnung

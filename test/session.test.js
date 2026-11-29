@@ -111,8 +111,15 @@ test('erste Anmeldung: wählt die App-Freigabe, wartet im Takt der Bank und legt
 		events.map((e) => e.state),
 		['synchronizing', 'approval-required', 'approved'],
 	);
-	assert.equal(events[1].challenge, 'Bitte geben Sie die Anmeldung in der VR SecureGo plus App frei.');
+	assert.equal(events[1].challenge, 'Bitte bestätigen Sie den Vorgang in Ihrer SecureGo plus App');
 	assert.deepEqual(events[1].tanMethod, { id: 946, name: 'SecureGo plus (Direktfreigabe)' });
+	// Der Text der Bank sagt nicht, wofür freigegeben wird – die Statusmeldung schon
+	assert.equal(events[1].step, 'login');
+	assert.deepEqual(events[1].bankAnswers.find((a) => a.code === 3955), {
+		code: 3955,
+		text: 'Sicherheitsfreigabe erfolgt über anderen Kanal.',
+	});
+	assert.equal(info.bank.hasSystemId, true);
 
 	// Ablage: Bankdaten ja, PIN und Benutzerkennung im Klartext nein
 	assert.equal(store.data.tanMethodId, 946);
@@ -210,8 +217,50 @@ test('Freigabe für den Umsatzabruf: wird gemeldet und abgewartet', async () => 
 			['approved', 'statements'],
 		],
 	);
-	assert.equal(events[1].challenge, 'Bitte geben Sie den Umsatzabruf in der VR SecureGo plus App frei.');
+	assert.equal(events[1].challenge, 'Bitte bestätigen Sie den Vorgang in Ihrer SecureGo plus App');
+	assert.equal(events[1].step, 'order', 'die Freigabe gilt dem Auftrag, nicht der Anmeldung');
 	assert.deepEqual(waits, [4000, 2000]);
+});
+
+test('Bank verlangt bei jeder Anmeldung eine Freigabe: jeder Abruf meldet das als Freigabe der Anmeldung', async () => {
+	// So verhielt sich die VR-Bank im ersten echten Lauf: Freigabe bei jedem Abruf, auch kurz hintereinander.
+	const { bank, session, events, ctx } = await setup({ loginNeedsApproval: 'always', pollsUntilApproved: 0 });
+	await session.accounts(ctx);
+	events.length = 0;
+
+	await session.statements(GIRO, '2026-11-01', undefined, ctx);
+	await session.balance(GIRO, ctx);
+	await session.statements(GIRO, '2026-11-01', undefined, ctx);
+	assert.deepEqual(
+		events.map((e) => [e.state, e.operation, e.step]),
+		[
+			['approval-required', 'statements', 'login'],
+			['approved', 'statements', undefined],
+			['approval-required', 'balance', 'login'],
+			['approved', 'balance', undefined],
+			['approval-required', 'statements', 'login'],
+			['approved', 'statements', undefined],
+		],
+	);
+	// Rückmeldungen wie im echten Lauf
+	assert.deepEqual(events[0].bankAnswers, [
+		{ code: 3060, text: 'Bitte beachten Sie die enthaltenen Warnungen/Hinweise.' },
+		{ code: 3955, text: 'Sicherheitsfreigabe erfolgt über anderen Kanal.' },
+	]);
+	// Die Kundensystem-ID wird dabei jedes Mal mitgeschickt; an ihr liegt es nicht
+	const logins = bank.requests.filter((r) => r.ids.includes('HKIDN') && r.secFunc === 946);
+	assert.equal(logins.length, 4);
+	for (const login of logins) {
+		assert.equal(login.segments.find((s) => s.header.segId === 'HKIDN').systemId, 'SYSTEM-4711');
+	}
+});
+
+test('Bank teilt keine Kundensystem-ID zu: Das steht im Log und in der Ausgabe', async () => {
+	const { session, logs, ctx } = await setup({ loginNeedsApproval: false, systemId: null });
+	const info = await session.accounts(ctx);
+	assert.equal(info.accounts.length, 2);
+	assert.equal(info.bank.hasSystemId, false);
+	assert.ok(logs.some((l) => l.level === 'warn' && /Kundensystem-ID/.test(l.text)));
 });
 
 test('Freigabe bei Anmeldung und Abruf nacheinander: beide werden einzeln gemeldet', async () => {
@@ -228,7 +277,11 @@ test('Freigabe bei Anmeldung und Abruf nacheinander: beide werden einzeln gemeld
 		second.events.map((e) => e.state),
 		['approval-required', 'approval-required', 'approved'],
 	);
-	assert.notEqual(second.events[0].challenge, second.events[1].challenge);
+	// Der Text der Bank ist beide Male derselbe; unterscheiden lassen sich die Freigaben an step
+	assert.deepEqual(
+		second.events.map((e) => e.step),
+		['login', 'order', undefined],
+	);
 });
 
 test('falsche PIN: nach der Ablehnung gibt es keine weiteren Anmeldeversuche', async () => {

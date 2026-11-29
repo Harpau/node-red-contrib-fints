@@ -135,6 +135,9 @@
                 <dd>Beim Umsatzabruf der Schlusssaldo des jüngsten Auszugs, sofern die Bank ihn mitliefert.</dd>
                 <dt>tanMethods <span class="property-type">array</span></dt>
                 <dd>Beim Abruf „Konten“ die TAN-Verfahren mit ihren Nummern.</dd>
+                <dt>bank <span class="property-type">object</span></dt>
+                <dd>Beim Abruf „Konten“ Name, Bankleitzahl und die verwendete FinTS-Adresse. <code>hasSystemId</code>
+                    sagt, ob die Bank dieser Installation eine Kundensystem-ID zugeteilt hat.</dd>
             </dl>
         </li>
         <li>Status und Freigabe-Anforderungen
@@ -144,6 +147,10 @@
                     <code>tan-required</code>: Die Bank erwartet eine TAN in <code>msg.tan</code>.
                     <code>approved</code>: freigegeben. <code>done</code>: Abruf beendet, mit Anzahl der Buchungen je Konto.
                     <code>synchronizing</code>: erste Anmeldung läuft.</dd>
+                <dt>payload.step <span class="property-type">string</span></dt>
+                <dd>Bei einer Freigabe- oder TAN-Anforderung der Anlass: <code>login</code> für die Anmeldung,
+                    <code>order</code> für den Auftrag selbst. <code>payload.bankAnswers</code> nennt die Rückmeldungen
+                    der Bank dazu.</dd>
             </dl>
         </li>
     </ol>
@@ -159,9 +166,11 @@
         berechnet und bleibt bei jedem Abruf gleich.</p>
 
     <h3>Freigabe in der App</h3>
-    <p>Bei der ersten Anmeldung und danach in größeren Abständen verlangt die Bank eine Freigabe. Der Node meldet
-        das am zweiten Ausgang und wartet, bis in der App freigegeben wurde. Auch Umsätze, die länger zurückliegen
-        (meist mehr als 90 Tage), geben Banken oft nur mit Freigabe heraus.</p>
+    <p>Bei der ersten Anmeldung verlangt die Bank eine Freigabe. Der Node meldet das am zweiten Ausgang und
+        wartet, bis in der App freigegeben wurde. Wie oft sie danach nötig ist, entscheidet die Bank: Viele
+        verzichten für 90 oder 180 Tage darauf, manche verlangen sie bei jeder Anmeldung, also für jeden Abruf
+        und bei mehreren Konten je Konto einmal. Umsätze, die länger zurückliegen (meist mehr als 90 Tage), geben
+        Banken nur mit Freigabe heraus.</p>
 
     <h3>Fehler</h3>
     <p>Fehler lassen sich mit einem Catch-Node abfangen. <code>msg.fintsError.code</code> nennt die Art,
