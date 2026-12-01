@@ -53,8 +53,8 @@ getauscht wird:
    npm install /pfad/zu/compeso-node-red-contrib-fints-<Version>.tgz
    ```
 
-3. Node-RED starten. Beim ersten Start steht einmal `Missing node modules: node-red-contrib-fints` im Log;
-   das ist nur der Hinweis, dass das alte Paket nicht mehr da ist.
+3. Node-RED starten. Beim ersten Start steht einmal `Missing node modules` mit dem Namen des alten Pakets im
+   Log; das ist nur der Hinweis, dass es nicht mehr da ist.
 
 In der Palette gelingt der Tausch nicht. Sie entfernt kein Paket, dessen Nodes in einem Flow stehen, und das
 neue Paket lässt sich neben dem alten zwar installieren, meldet dann aber `already registered`. Wer es so
@@ -178,7 +178,8 @@ Freigabe nicht unbemerkt bleibt.
 
 ### Fehler
 
-Fehler meldet der Node an Catch-Nodes. `msg.fintsError.code` nennt die Art:
+Fehler meldet der Node an Catch-Nodes. Werden mehrere Konten abgerufen, endet der Abruf beim ersten Fehler:
+Die Konten davor sind dann schon ausgegeben, die danach fehlen. `msg.fintsError.code` nennt die Art:
 
 | Code | Bedeutung |
 | --- | --- |
