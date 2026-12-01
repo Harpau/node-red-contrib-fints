@@ -20,6 +20,9 @@ Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.
 - eine **FinTS-Produkt-ID**. Die Deutsche Kreditwirtschaft vergibt sie kostenlos:
   <https://www.fints.org/de/hersteller/produktregistrierung>
 - ein Online-Banking-Zugang, den die Bank für FinTS freigeschaltet hat
+- ein dauerhaftes Benutzerverzeichnis von Node-RED. Dort liegen der Zähler der Anmeldesperre, die Kennung, an
+  der die Bank die Installation wiedererkennt, und die Liste der ausgegebenen Buchungen. In einem Container
+  gehört es deshalb auf ein Volume; sonst beginnt nach jedem Neustart alles von vorn.
 
 ## Installation
 
@@ -78,7 +81,8 @@ vorher aus den Flows zu löschen ist kein Ausweg: Damit gehen ihre Zugangsdaten 
 
 2. Beim ersten Mal den Abruf **Konten und TAN-Verfahren** wählen, einen Inject-Node davor und Debug-Nodes an
    beide Ausgänge hängen, deployen und auslösen. Die Bank verlangt jetzt eine Freigabe in der App. Danach
-   zeigt der Debug-Node die Konten.
+   zeigt der Debug-Node die Konten. Später fragt dieser Abruf die Bank nicht mehr, sondern zeigt den
+   gespeicherten Stand; mit `msg.resync = true` holt er ihn neu.
 
 3. Den Abruf auf **Umsätze** umstellen. Ein fertiges Beispiel liegt unter *Import → Beispiele →
    @compeso/node-red-contrib-fints*.
@@ -107,7 +111,7 @@ vorher aus den Flows zu löschen ist kein Ausweg: Damit gehen ihre Zugangsdaten 
 
 ### Eingang
 
-Jede Nachricht löst einen Abruf aus. Optional:
+Jede Nachricht löst einen Abruf aus. Läuft noch einer, wird sie mit einer Warnung verworfen. Optional:
 
 | Eigenschaft | Bedeutung |
 | --- | --- |
@@ -172,7 +176,7 @@ sagt, ob die Bank dieser Installation eine Kundensystem-ID zugeteilt hat; an ihr
 | `approval-required` | bitte in der Banking-App freigeben; `payload.challenge` enthält den Text der Bank, `payload.step` den Anlass: `login` für die Anmeldung, `order` für den Auftrag selbst. `payload.bankAnswers` nennt die Rückmeldungen der Bank mit Code und Text. |
 | `tan-required` | die Bank erwartet eine TAN in `msg.tan` (nur bei Verfahren ohne App-Freigabe); `payload.step` und `payload.bankAnswers` wie oben |
 | `approved` | freigegeben |
-| `done` | Abruf beendet; `payload.accounts` nennt je Konto die Zahl der abgerufenen und ausgegebenen Buchungen |
+| `done` | Abruf beendet; `payload.accounts` nennt beim Umsatzabruf je Konto die Zahl der abgerufenen und ausgegebenen Buchungen, beim Kontostand die Salden und beim Abruf *Konten* die Zahl der Konten |
 
 `approval-required` lässt sich an einen Benachrichtigungs-Node hängen (Telegram, Pushover, E-Mail), damit die
 Freigabe nicht unbemerkt bleibt.
@@ -190,7 +194,7 @@ Die Konten davor sind dann schon ausgegeben, die danach fehlen. `msg.fintsError.
 | `APPROVAL_TIMEOUT` | nicht rechtzeitig in der App freigegeben |
 | `TAN_TIMEOUT` | die TAN kam nicht rechtzeitig per `msg.tan` |
 | `REQUEST` | Bank nicht erreichbar oder Antwort nicht verständlich; auch Umsätze, die sich nicht lesen lassen |
-| `TIMEOUT` | Bank hat nicht geantwortet. Solange eine Anfrage unbeantwortet ist, beginnt keine neue; der nächste Abruf wartet darauf und meldet notfalls denselben Code. Node.js gibt eine Anfrage ohne Antwort nach fünf Minuten auf. |
+| `TIMEOUT` | Die Bank hat nicht innerhalb von 60 Sekunden geantwortet. Die Frist gilt je Schritt als Ganzes, also für Anmeldung, Auftrag und alle Teillieferungen zusammen, und lässt sich nicht einstellen; bei sehr langen Zeiträumen kann sie zu knapp sein, dann den Zeitraum teilen. Solange eine Anfrage unbeantwortet ist, beginnt keine neue; der nächste Abruf wartet darauf und meldet notfalls denselben Code. Node.js gibt eine Anfrage ohne Antwort nach fünf Minuten auf. |
 | `ACCOUNT` | Konto unbekannt oder für den Abruf nicht freigeschaltet |
 | `STORAGE` | der Stand des Bankzugangs lässt sich im Benutzerverzeichnis nicht lesen oder speichern, oder die Liste der bereits ausgegebenen Buchungen lässt sich nicht lesen; dann meldet sich der Node nicht bei der Bank an, siehe unten |
 | `ERROR` | jeder andere Fehler, etwa vom Dateisystem; die Meldung nennt die Ursache |
@@ -244,7 +248,10 @@ das nicht auslöst, gilt:
   würden getrennt zählen und sich auch gleichzeitig anmelden.
 
 Als Ablehnung zählt vorsichtshalber jeder Fehler, den die Bank schon bei der Anmeldung meldet, also auch eine
-falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben zählen nicht.
+falsche Produkt-ID oder eine Störungsmeldung der Bank. Ein zeitgesteuerter Flow ruft danach nicht mehr ab, bis
+der Bankzugang neu deployt oder die Sperre aufgehoben wird. Netzwerkfehler und abgelehnte oder ausgebliebene
+Freigaben zählen nicht. Kommt statt einer Antwort der Bank ein HTTP-Fehler oder etwas Unlesbares zurück, weiß
+der Node nicht, ob die Bank die Anmeldung gezählt hat; auch das zählt er nicht.
 
 ## Sicherheit und gespeicherte Daten
 
@@ -253,7 +260,7 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 - Im Ordner `fints` des Node-RED-Benutzerverzeichnisses liegen die Bankparameter mit der Kontenliste
   (`bank-<id>.json`) und die Liste der bereits ausgegebenen Buchungen (`seen-<id>.json`). Die PIN steht dort
   nicht. Die Dateien sind unter Linux und macOS nur für den Benutzer lesbar und werden gelöscht, wenn der
-  zugehörige Node gelöscht wird.
+  zugehörige Node gelöscht wird. War er dabei deaktiviert, bleiben sie liegen.
   Wird ein Node oder sein Tab nur deaktiviert, bleiben sie erhalten: Nach dem Wiedereinschalten gelten
   bereits ausgegebene Buchungen weiter als ausgegeben, und die Bank erkennt die Installation wieder. Die Liste
   eines FinTS-Nodes in einem Subflow bleibt auch nach dem Löschen liegen.
@@ -279,7 +286,7 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 | Fehler schon bei der ersten Anmeldung, ohne Hinweis auf die PIN | Produkt-ID, BLZ und FinTS-URL prüfen. Auch dieser Fehler zählt für die Anmeldesperre, und eine Korrektur der Angaben hebt sie nicht auf: Nach zwei Ablehnungen braucht es `msg.resetAuthBlock = true`. |
 | `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Tritt der Fehler schon bei der Anmeldung auf, greift die Anmeldesperre: erst mit `msg.resetAuthBlock = true` aufheben, dann mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
 | `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
-| `REQUEST` mit „ließen sich aber nicht lesen“ | Die Bank hat Umsätze geliefert, die die Bibliothek lib-fints nicht lesen kann, etwa einen Bericht ohne Saldo. Der Node gibt dann für dieses Konto nichts aus, auch keine leere Liste, und merkt sich nichts als ausgegeben. Die Meldung nennt den Grund so, wie die Bibliothek ihn meldet (englisch). Betrifft es nur einzelne Tage, lassen sie sich mit `msg.from` und `msg.to` aussparen. |
+| `REQUEST` mit „ließen sich aber nicht lesen“ | Die Bank hat Umsätze geliefert, die die Bibliothek lib-fints nicht lesen kann, etwa einen Bericht ohne Saldo. Der Node gibt dann für dieses Konto nichts aus, auch keine leere Liste, und merkt sich nichts als ausgegeben. Sind mehrere Konten abzurufen, endet der Abruf hier; die Konten danach lassen sich einzeln abrufen, mit `msg.account` oder einem eigenen FinTS-Node je Konto. Die Meldung nennt den Grund so, wie die Bibliothek ihn meldet (englisch). Betrifft es nur einzelne Tage, lassen sie sich mit `msg.from` und `msg.to` aussparen. |
 | `STORAGE` mit „ist beschädigt“ oder „hat nicht den erwarteten Aufbau“ | Die Datei `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr oder enthält nicht den Stand dieses Nodes. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
 | `STORAGE` mit „Liste der bereits ausgegebenen Buchungen“ | Die Datei `seen-<id>.json` im Ordner `fints` ist beschädigt oder hat einen unbekannten Aufbau. Mit „nur neue Buchungen“ ruft der Node dann nichts ab. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Der nächste Abruf gibt danach alle Buchungen des Zeitraums noch einmal aus; mit „beim ersten Abruf nur merken“ gibt er nichts aus und merkt sich nur den Bestand, sodass Buchungen seit dem letzten gelungenen Abruf fehlen. |
 
@@ -337,7 +344,8 @@ die Änderungen je Version.
 Die Bibliothek lib-fints ist in `package.json` auf eine genaue Fassung festgelegt. Der Node verlässt sich an
 zwei Stellen auf Einzelheiten der Bibliothek, die sich mit einer neuen Fassung ändern können; welche das sind,
 steht in `CLAUDE.md`. Eine neue Fassung der Bibliothek kommt deshalb erst mit einer neuen Fassung dieses
-Pakets, nachdem die Tests damit gelaufen sind.
+Pakets, nachdem die Tests damit gelaufen sind. Für die Abhängigkeiten der Bibliothek selbst, vor allem ihren
+XML-Parser, gilt das nicht: Sie kommen bei der Installation in der jeweils neuesten passenden Fassung.
 
 ## Lizenz
 

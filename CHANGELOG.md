@@ -7,7 +7,8 @@
   alte Paket `node-red-contrib-fints` auf der Kommandozeile gegen das neue getauscht wird. Die README
   beschreibt den Umstieg
 - Die Bibliothek lib-fints ist auf die Fassung 1.5.3 festgelegt, mit der die Tests laufen. Bisher hätte eine
-  Installation jede neuere 1.x-Fassung genommen, ohne dass sie hier ausprobiert wäre
+  Installation jede neuere 1.x-Fassung genommen, ohne dass sie hier ausprobiert wäre. Für ihre eigenen
+  Abhängigkeiten gilt das weiterhin
 - Die Tests laufen in der CI jetzt mit allen versprochenen Fassungen: Node.js 18 bis 26, Node-RED 3.1 bis 5.0
 - Anmeldesperre: Der Zähler der abgelehnten Anmeldungen bleibt, wenn im Bankzugang Bankleitzahl, FinTS-URL
   oder Benutzerkennung geändert werden. Bisher begann er dann bei null: Nach zwei Ablehnungen genügte ein
@@ -36,8 +37,8 @@
 - Umsätze, die sich nicht lesen lassen, sind ein Fehler (`REQUEST`) und keine leere Liste mehr. Die Bibliothek
   lib-fints meldet einen solchen Lesefehler nur als Warnung auf der Konsole und liefert dann keine Buchungen,
   als gäbe es keine; dafür genügt ein Bericht der Bank ohne Saldo. Bisher endete der Abruf dann grün mit
-  „0 Buchungen“. Jetzt meldet der Node den Fehler mit dem Grund aus der Bibliothek, gibt nichts aus und merkt
-  sich nichts als ausgegeben
+  „0 Buchungen“. Jetzt meldet der Node den Fehler mit dem Grund aus der Bibliothek, gibt für das Konto nichts aus
+  und merkt sich nichts als ausgegeben. Bei mehreren Konten endet der Abruf an dieser Stelle
 
 ## 0.2.0-beta.3 – 2026-11-29
 

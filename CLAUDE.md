@@ -96,7 +96,9 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
 - lib-fints steht in `package.json` mit genauer Versionsnummer, ohne `^`. Wer das Paket installiert, soll die
   Fassung bekommen, mit der die Tests gelaufen sind: Der Node liest ein internes Feld der Bibliothek und
   achtet auf den Wortlaut zweier Warnungen (siehe „Eigenheiten von lib-fints“). Eine neue Fassung der
-  Bibliothek wird hier eingetragen, getestet und mit einer neuen Fassung des Pakets ausgeliefert.
+  Bibliothek wird hier eingetragen, getestet und mit einer neuen Fassung des Pakets ausgeliefert. Die
+  Abhängigkeiten der Bibliothek selbst (`fast-xml-parser` und was daran hängt) legt das nicht fest;
+  `package-lock.json` gilt nur für die Entwicklung.
 - Fehler sind `FintsError` mit einem `code` aus der Liste in `lib/errors.js`. Ein neuer Code gehört auch in
   die README und in den Hilfetext von `nodes/fints-request.html`; `test/editor.test.js` prüft das.
 - Jede Eigenschaft in `defaults` oder `credentials` einer Editor-Datei braucht ein Eingabefeld mit passender
@@ -248,6 +250,25 @@ Eigenheiten von Node-RED:
   Dateien im Ordner `fints` sind dort nicht auf den Benutzer beschränkt.
 - Für TAN-Verfahren mit Lesegerät (Flickercode, Foto) gibt es nur die Rohdaten, keine Anzeige.
 - lib-fints kann auch Kreditkartenumsätze, Depots und elektronische Kontoauszüge; der Node bietet sie nicht an.
+- Aus der unabhängigen Durchsicht vom 01.12.2026, bewusst offen gelassen:
+  - Ein Fehler bei einem Konto beendet den Abruf aller folgenden Konten (`nodes/fints-request.js`). Seit
+    Lesefehler als Fehler gelten, blockiert ein Konto mit unlesbaren Umsätzen damit die Konten nach ihm, bis
+    der Nutzer sie einzeln abruft. Besser wäre, bei solchen Fehlern mit dem nächsten Konto weiterzumachen und
+    den Fehler je Konto zu melden.
+  - Eine Anmeldung mit unbekanntem Ausgang (HTTP-Fehler, nicht dekodierbare Antwort) zählt für die
+    Anmeldesperre nicht. Hat die Bank dabei abgelehnt, bleibt das unbemerkt, und jeder Auslöser versucht es
+    erneut. Eine Obergrenze für solche Versuche in Folge gibt es nicht.
+  - Die Frist von 60 s gilt für einen ganzen Aufruf von lib-fints (Anmeldung, Auftrag, alle Fortsetzungen)
+    und ist im Editor nicht einstellbar (`requestTimeout` wird nicht durchgereicht).
+  - lib-fints nimmt als Adresse den ersten Eintrag aus HIKOM, ohne auf die Zugangsart zu sehen. Nennt eine
+    Bank dort zuerst eine andere Adresse als die eingestellte, gehen die weiteren Anfragen samt PIN dorthin.
+    Ob der Node die eingestellte URL erzwingen soll, ist nicht entschieden.
+  - Zwei Konten mit derselben IBAN (Unterkonten) haben denselben Schlüssel und lassen sich nicht einzeln
+    ansprechen (`accountKey`, `_resolveAccount`). Ob eine Bank solche Konten liefert, ist nicht bekannt.
+  - Die Dateien eines Nodes, der deaktiviert und danach gelöscht wird, bleiben liegen: Ein deaktivierter
+    Node läuft nicht und erfährt von seinem Löschen nichts.
+  - Ohne Test: `TAN_TIMEOUT`, nicht dekodierbare Antworten, der MT940-Lesefehler (nur der Wortlaut der
+    Warnung wird geprüft).
 - Schwärzung und Lesefehler-Erkennung hängen an einem Eingriff in die Konsole, den anderer Code im selben
   Prozess verdrängen kann. Sauberer wäre, die Debug-Ausgabe der Bibliothek gar nicht zu nutzen und selbst zu
   protokollieren; lib-fints exportiert `HttpClient` und `Dialog`, über die das gehen könnte (nicht ausprobiert).
