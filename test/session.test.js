@@ -411,7 +411,7 @@ test('falsche PIN: nach der Ablehnung gibt es keine weiteren Anmeldeversuche', a
 	const third = await setup(bank, {}, store);
 	await assert.rejects(third.session.accounts(third.ctx), (err) => {
 		assert.equal(err.code, 'AUTH_BLOCKED');
-		assert.match(err.message, /msg\.reset = true/);
+		assert.match(err.message, /msg\.resetAuthBlock = true/);
 		return true;
 	});
 	assert.equal(bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
@@ -596,7 +596,7 @@ test('Speichern fällt während der ersten Anmeldung aus: sie gelingt trotzdem, 
 	assert.equal(store.data.tanMethodId, 946);
 });
 
-test('msg.reset, das sich nicht speichern lässt, hebt die Sperre nicht auf', async () => {
+test('msg.resetAuthBlock, das sich nicht speichern lässt, hebt die Sperre nicht auf', async () => {
 	const store = new FailingStore();
 	const first = await setup({ loginNeedsApproval: false }, {}, store);
 	await first.session.accounts(first.ctx);
@@ -613,7 +613,7 @@ test('msg.reset, das sich nicht speichern lässt, hebt die Sperre nicht auf', as
 	assert.equal(first.bank.failedLogins, 1);
 	assert.equal(store.data.authFailures, 1);
 
-	// Das Speichern geht wieder: Die Sperre gilt weiter, bis msg.reset gelingt
+	// Das Speichern geht wieder: Die Sperre gilt weiter, bis msg.resetAuthBlock gelingt
 	store.failing = false;
 	await rejectsWithCode(second.session.balance(GIRO, second.ctx), 'AUTH_BLOCKED');
 	assert.equal(first.bank.failedLogins, 1);
@@ -810,7 +810,7 @@ test('Deploy während einer laufenden Anmeldung: die neue Sitzung wartet auf die
 	assert.equal(first.bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
 });
 
-test('msg.reset vor der verspäteten Ablehnung: sie zählt trotzdem', async () => {
+test('msg.resetAuthBlock vor der verspäteten Ablehnung: sie zählt trotzdem', async () => {
 	const first = await setup({}, { pin: 'falsch' });
 	const release = first.bank.hold();
 	const pending = first.session.accounts(first.ctx);
@@ -818,7 +818,7 @@ test('msg.reset vor der verspäteten Ablehnung: sie zählt trotzdem', async () =
 	first.session.close(); // Deploy
 	await rejectsWithCode(pending, 'ABORTED');
 
-	// msg.reset erreicht den neuen Bankzugang, bevor die Bank geantwortet hat
+	// msg.resetAuthBlock erreicht den neuen Bankzugang, bevor die Bank geantwortet hat
 	const second = await setup(first.bank, { pin: 'auch falsch' }, first.store);
 	second.session.resetAuthBlock();
 	release();
@@ -833,7 +833,7 @@ test('msg.reset vor der verspäteten Ablehnung: sie zählt trotzdem', async () =
 	assert.equal(first.bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
 });
 
-test('msg.reset, während die zweite Anmeldung noch offen ist: nach deren Ablehnung gibt es keinen dritten Versuch', async () => {
+test('msg.resetAuthBlock, während die zweite Anmeldung noch offen ist: nach deren Ablehnung gibt es keinen dritten Versuch', async () => {
 	// Eine Ablehnung ist schon abgelegt
 	const first = await setup({ loginNeedsApproval: false });
 	await first.session.accounts(first.ctx);
@@ -851,7 +851,7 @@ test('msg.reset, während die zweite Anmeldung noch offen ist: nach deren Ablehn
 	s2.session.close();
 	await rejectsWithCode(pending, 'ABORTED');
 
-	// msg.reset erreicht den neuen Bankzugang, bevor die Bank geantwortet hat
+	// msg.resetAuthBlock erreicht den neuen Bankzugang, bevor die Bank geantwortet hat
 	const s3 = await setup(bank, {}, store);
 	s3.session.resetAuthBlock();
 	assert.equal(store.data.authFailures, 0);
@@ -862,15 +862,15 @@ test('msg.reset, während die zweite Anmeldung noch offen ist: nach deren Ablehn
 	await rejectsWithCode(s3.session.balance(GIRO, s3.ctx), 'AUTH_BLOCKED');
 	assert.equal(bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
 
-	// Ein erneutes msg.reset hebt die Sperre auf, auch wenn die Sitzung den Zähler nicht selbst erhöht hat
+	// Ein erneutes msg.resetAuthBlock hebt die Sperre auf, auch wenn die Sitzung den Zähler nicht selbst erhöht hat
 	bank.pin = '12345';
 	s3.session.resetAuthBlock();
 	assert.equal(store.data.authFailures, 0);
 	assert.equal((await s3.session.balance(GIRO, s3.ctx)).balance.amount, 1675.01);
 });
 
-test('msg.reset, während die eigene zweite Anmeldung noch unterwegs ist: ihre Ablehnung zählt vom alten Stand weiter', async () => {
-	// Wie der Test davor, nur ohne Deploy dazwischen: msg.reset erreicht dieselbe Sitzung, die die Anmeldung
+test('msg.resetAuthBlock, während die eigene zweite Anmeldung noch unterwegs ist: ihre Ablehnung zählt vom alten Stand weiter', async () => {
+	// Wie der Test davor, nur ohne Deploy dazwischen: msg.resetAuthBlock erreicht dieselbe Sitzung, die die Anmeldung
 	// abgeschickt hat. Aufheben lässt sich nur, was die Bank schon beantwortet hat.
 	for (const abandoned of [false, true]) {
 		const first = await setup({ loginNeedsApproval: false });
@@ -912,7 +912,7 @@ test('msg.reset, während die eigene zweite Anmeldung noch unterwegs ist: ihre A
 		await rejectsWithCode(s3.session.balance(GIRO, s3.ctx), 'AUTH_BLOCKED');
 		assert.equal(bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
 
-		// Ein erneutes msg.reset, jetzt ohne offene Anfrage, hebt die Sperre auf
+		// Ein erneutes msg.resetAuthBlock, jetzt ohne offene Anfrage, hebt die Sperre auf
 		bank.pin = '12345';
 		s3.session.resetAuthBlock();
 		assert.equal((await s3.session.balance(GIRO, s3.ctx)).balance.amount, 1675.01);

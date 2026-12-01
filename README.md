@@ -114,7 +114,7 @@ Jede Nachricht löst einen Abruf aus. Optional:
 | `msg.account` | IBAN; überschreibt das Konto aus den Einstellungen |
 | `msg.from`, `msg.to` | erster und letzter Tag, z. B. `"2026-01-01"`; überschreibt den Zeitraum |
 | `msg.resync = true` | gespeicherte Bankdaten verwerfen und neu anmelden (nach neuem Konto oder geändertem TAN-Verfahren). Solange die Anmeldesperre greift, bleibt alles unverändert. |
-| `msg.reset = true` | Anmeldesperre aufheben, siehe [Schutz vor einer Zugangssperre](#schutz-vor-einer-zugangssperre). Löst selbst keinen Abruf aus. |
+| `msg.resetAuthBlock = true` | Anmeldesperre aufheben, siehe [Schutz vor einer Zugangssperre](#schutz-vor-einer-zugangssperre). Löst selbst keinen Abruf aus. Der Name ist mit Absicht kein allgemeiner: `msg.reset` steuert in Node-RED schon die Nodes Delay, Trigger und Join und hat hier keine besondere Bedeutung. |
 | `msg.tan` | TAN als Antwort auf eine TAN-Anforderung; bei App-Freigabe nicht nötig |
 
 ### Ausgang 1: Ergebnis
@@ -218,19 +218,19 @@ das nicht auslöst, gilt:
 
 - Lehnt die Bank eine Anmeldung ab, meldet sich der Bankzugang nicht noch einmal an, bis er neu deployt wurde.
 - Nach zwei Ablehnungen in Folge bleibt er gesperrt, auch über Neustarts hinweg, bis ein FinTS-Node eine
-  Nachricht mit `msg.reset = true` erhält. Vorher die Zugangsdaten prüfen, am besten durch eine Anmeldung im
+  Nachricht mit `msg.resetAuthBlock = true` erhält. Vorher die Zugangsdaten prüfen, am besten durch eine Anmeldung im
   Online-Banking der Bank.
 - Der Zähler gehört zum Bankzugang, nicht zu den eingetragenen Angaben. Er bleibt, wenn Bankleitzahl,
   FinTS-URL oder Benutzerkennung geändert werden; zurückgesetzt wird er nur durch eine gelungene Anmeldung
-  oder durch `msg.reset = true`.
+  oder durch `msg.resetAuthBlock = true`.
 - Antwortet die Bank erst nach einer Zeitüberschreitung oder einem Deploy, wartet der nächste Abruf auf diese
   Antwort, statt sich parallel anzumelden. Lehnt sie darin die Anmeldung ab, zählt das ebenfalls, auch wenn
-  inzwischen `msg.reset = true` eingetroffen ist: Aufheben lässt sich nur, was die Bank schon beantwortet hat.
+  inzwischen `msg.resetAuthBlock = true` eingetroffen ist: Aufheben lässt sich nur, was die Bank schon beantwortet hat.
   Über einen Neustart von Node-RED hinweg gilt das nicht: Eine Antwort, die dann noch aussteht, geht verloren.
 - Ohne speicherbaren Stand meldet sich der Node nicht an. Lässt sich im Benutzerverzeichnis nicht lesen oder
   schreiben, etwa weil es voll oder schreibgeschützt ist, endet jeder Abruf mit `STORAGE`, ohne die Bank zu
   kontaktieren. Sonst ließe sich eine Ablehnung nicht über einen Neustart hinweg zählen. Auch
-  `msg.reset = true` wirkt nur, wenn es sich speichern lässt.
+  `msg.resetAuthBlock = true` wirkt nur, wenn es sich speichern lässt.
 - Dasselbe gilt, wenn die Datei mit dem Stand des Bankzugangs beschädigt ist, etwa nach einem Stromausfall,
   oder etwas anderes enthält als den Stand dieses Nodes.
   Der Node beginnt dann nicht stillschweigend von vorn, denn damit wären die gezählten Ablehnungen vergessen.
@@ -273,8 +273,8 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 | Meldung | Hinweis |
 | --- | --- |
 | `[9931]`, `[9942]`, `[9340]` oder „PIN“ im Text | Benutzerkennung oder PIN stimmen nicht. Erst im Online-Banking der Bank prüfen, dann korrigieren. |
-| Fehler schon bei der ersten Anmeldung, ohne Hinweis auf die PIN | Produkt-ID, BLZ und FinTS-URL prüfen. Auch dieser Fehler zählt für die Anmeldesperre, und eine Korrektur der Angaben hebt sie nicht auf: Nach zwei Ablehnungen braucht es `msg.reset = true`. |
-| `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Tritt der Fehler schon bei der Anmeldung auf, greift die Anmeldesperre: erst mit `msg.reset = true` aufheben, dann mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
+| Fehler schon bei der ersten Anmeldung, ohne Hinweis auf die PIN | Produkt-ID, BLZ und FinTS-URL prüfen. Auch dieser Fehler zählt für die Anmeldesperre, und eine Korrektur der Angaben hebt sie nicht auf: Nach zwei Ablehnungen braucht es `msg.resetAuthBlock = true`. |
+| `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Tritt der Fehler schon bei der Anmeldung auf, greift die Anmeldesperre: erst mit `msg.resetAuthBlock = true` aufheben, dann mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
 | `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
 | `REQUEST` mit „ließen sich aber nicht lesen“ | Die Bank hat Umsätze geliefert, die die Bibliothek lib-fints nicht lesen kann, etwa einen Bericht ohne Saldo. Der Node gibt dann für dieses Konto nichts aus, auch keine leere Liste, und merkt sich nichts als ausgegeben. Die Meldung nennt den Grund so, wie die Bibliothek ihn meldet (englisch). Betrifft es nur einzelne Tage, lassen sie sich mit `msg.from` und `msg.to` aussparen. |
 | `STORAGE` mit „ist beschädigt“ oder „hat nicht den erwarteten Aufbau“ | Die Datei `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr oder enthält nicht den Stand dieses Nodes. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |

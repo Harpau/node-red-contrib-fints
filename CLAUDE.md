@@ -49,10 +49,10 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
 3. **`.node-red-dev/` nicht lesen, nicht committen.** Dort können echte Zugangsdaten und Kontodaten des
    Nutzers liegen. `.claude/settings.json` sperrt das Lesen; das gilt sinngemäß auch für `cat`, `grep` und Ähnliches.
 4. **Die Anmeldesperre nicht aufweichen.** Nach einer von der Bank abgelehnten Anmeldung gibt es keinen
-   automatischen weiteren Versuch, nach zwei Ablehnungen in Folge nur noch nach `msg.reset = true`
+   automatischen weiteren Versuch, nach zwei Ablehnungen in Folge nur noch nach `msg.resetAuthBlock = true`
    (`lib/session.js`: `_checkBlocked`, `_looksLikeAuthFailure`, `_registerAuthFailure`). Das gilt auch für
    eine Ablehnung, die erst nach einer Zeitüberschreitung oder einem Deploy eintrifft (`_waitForAbandoned`,
-   `_lateResponse`), und zwar vom Zählerstand beim Absenden aus, auch wenn inzwischen ein `msg.reset`
+   `_lateResponse`), und zwar vom Zählerstand beim Absenden aus, auch wenn inzwischen ein `msg.resetAuthBlock`
    eingetroffen ist (`sentWith`): Aufheben lässt sich nur, was die Bank schon beantwortet hat. Ohne speicherbaren Stand gibt es keinen Kontakt zur Bank: `_requireStorage` speichert
    vor jedem Aufruf und meldet sonst `STORAGE`, weil sich eine Ablehnung nicht über einen Neustart hinweg
    zählen ließe. Fällt das Speichern erst während eines Aufrufs aus, wird die Antwort der Bank trotzdem

@@ -47,7 +47,7 @@ module.exports = function (RED) {
 		function derive(msg, properties) {
 			const out = RED.util.cloneMessage(msg);
 			out._msgid = RED.util.generateId();
-			for (const key of ['tan', 'reset', 'resync']) {
+			for (const key of ['tan', 'resetAuthBlock', 'resync']) {
 				delete out[key];
 			}
 			for (const [key, value] of Object.entries(properties)) {
@@ -241,7 +241,7 @@ module.exports = function (RED) {
 			}
 
 			// Hebt nur die Anmeldesperre auf; der nächste normale Auslöser ruft wieder ab.
-			if (msg.reset === true) {
+			if (msg.resetAuthBlock === true) {
 				try {
 					node.bank.session.resetAuthBlock();
 					node.status({ fill: 'grey', shape: 'dot', text: `Anmeldesperre aufgehoben · ${clock()}` });

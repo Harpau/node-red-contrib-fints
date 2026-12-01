@@ -107,7 +107,7 @@
     </dl>
     <h3>Schutz vor einer Zugangssperre</h3>
     <p>Lehnt die Bank eine Anmeldung ab, versucht dieser Zugang es nicht noch einmal, bis er neu deployt
-        wurde. Nach zwei Ablehnungen in Folge ist zusätzlich eine Nachricht mit <code>msg.reset = true</code>
+        wurde. Nach zwei Ablehnungen in Folge ist zusätzlich eine Nachricht mit <code>msg.resetAuthBlock = true</code>
         an einen FinTS-Node nötig. So führt eine falsche PIN nicht zur Sperre des Online-Bankings.</p>
     <p>Antwortet die Bank erst nach einer Zeitüberschreitung oder einem Deploy, wartet der nächste Abruf auf
         diese Antwort, statt sich parallel anzumelden. Lehnt sie darin die Anmeldung ab, zählt das ebenfalls.</p>

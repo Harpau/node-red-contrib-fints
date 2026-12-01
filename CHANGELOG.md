@@ -17,6 +17,10 @@
   erlaubte einen Versuch zu viel
 - Ein abgelegter Stand, der gültiges JSON ist, aber nicht der Stand dieses Nodes, ist wie eine beschädigte
   Datei ein Fehler (`STORAGE`) und kein Neuanfang
+- Die Anmeldesperre wird mit `msg.resetAuthBlock = true` aufgehoben, nicht mehr mit `msg.reset = true`.
+  `msg.reset` steuert in Node-RED schon die Nodes Delay, Trigger und Join; eine Nachricht aus einem anderen
+  Zweig des Flows hätte die Sperre sonst unbeabsichtigt aufheben können. **Wer `msg.reset` in einem Flow
+  verwendet, muss es umstellen:** Eine Nachricht mit `msg.reset` ist jetzt ein Auslöser wie jeder andere
 - Eine beschädigte Liste der bereits ausgegebenen Buchungen ist ein Fehler (`STORAGE`), und zwar bevor die
   Bank gefragt wird. Bisher galt sie als leer: Mit „nur neue Buchungen“ kamen dann alle Buchungen des
   Zeitraums noch einmal, mit „beim ersten Abruf nur merken“ wurden die seit dem letzten Abruf verschluckt

@@ -291,7 +291,7 @@ test('Konten und TAN-Verfahren', async () => {
 	assert.ok(require('../package.json').version.startsWith(hkvvb.productVersion));
 });
 
-test('Fehler der Bank: Catch-Node bekommt alle Rückmeldungen; danach greift die Anmeldesperre bis msg.reset', async () => {
+test('Fehler der Bank: Catch-Node bekommt alle Rückmeldungen; danach greift die Anmeldesperre bis msg.resetAuthBlock', async () => {
 	const t = await start({}, {}, { bank: { productId: 'PRODUCT123', userId: 'vrnetkey1', pin: 'falsch' } });
 	await t.run({ payload: 'Auslöser' });
 	assert.equal(t.errors.length, 1);
@@ -309,18 +309,25 @@ test('Fehler der Bank: Catch-Node bekommt alle Rückmeldungen; danach greift die
 	assert.equal(t.errors[1].fintsError.code, 'AUTH_BLOCKED');
 	assert.equal(t.bank.failedLogins, 1, 'kein zweiter Anmeldeversuch');
 
-	// reset hebt nur die Sperre auf und ruft selbst nichts ab
+	// msg.reset gehört den Delay-, Trigger- und Join-Nodes von Node-RED. Eine solche Nachricht hebt die Sperre
+	// nicht auf; sie ist ein Auslöser wie jeder andere.
+	await t.run({ reset: true });
+	assert.equal(t.errors[2].fintsError.code, 'AUTH_BLOCKED');
+	assert.equal(t.bank.failedLogins, 1);
+
+	// msg.resetAuthBlock hebt nur die Sperre auf und ruft selbst nichts ab
 	const requests = t.bank.requests.length;
-	t.node.receive({ reset: true });
+	t.node.receive({ resetAuthBlock: true });
 	await tick(50);
 	assert.equal(t.bank.requests.length, requests);
 	assert.match(t.nodeStatus.at(-1).text, /Anmeldesperre aufgehoben/);
-	assert.equal(t.errors.length, 2);
+	assert.equal(t.errors.length, 3);
 
 	t.bank.pin = 'falsch'; // jetzt stimmt die PIN
 	await t.run();
-	assert.equal(t.errors.length, 2);
+	assert.equal(t.errors.length, 3);
 	assert.equal(t.out.length, 2);
+	assert.equal(t.out[0].resetAuthBlock, undefined, 'die Steuerangabe wandert nicht in die Ausgangsnachricht');
 });
 
 test('läuft schon ein Abruf, wird ein weiterer Auslöser verworfen', async () => {
@@ -400,7 +407,7 @@ test('Stand des Bankzugangs nicht benutzbar: Fehler STORAGE, kein Kontakt zur Ba
 	assert.equal(t.nodeStatus.at(-1).fill, 'red');
 });
 
-test('msg.reset bei unbenutzbarem Stand: Fehler STORAGE, die Sperre bleibt', async () => {
+test('msg.resetAuthBlock bei unbenutzbarem Stand: Fehler STORAGE, die Sperre bleibt', async () => {
 	const t = await start({}, { account: GIRO }, { bank: { productId: 'PRODUCT123', userId: 'vrnetkey1', pin: 'falsch' } });
 	await t.run();
 	assert.equal(t.errors[0].fintsError.code, 'BANK');
@@ -408,7 +415,7 @@ test('msg.reset bei unbenutzbarem Stand: Fehler STORAGE, die Sperre bleibt', asy
 	// Das Aufheben der Sperre ließe sich nicht speichern
 	fs.rmSync(stateDir, { recursive: true, force: true });
 	fs.writeFileSync(stateDir, 'hier müsste ein Ordner sein');
-	t.node.receive({ reset: true });
+	t.node.receive({ resetAuthBlock: true });
 	await until(() => t.errors.length === 2);
 	assert.equal(t.errors[1].fintsError.code, 'STORAGE');
 	assert.match(t.errors[1].error.message, /Anmeldesperre bleibt/);
@@ -440,8 +447,8 @@ test('beschädigter Stand des Bankzugangs: Fehler STORAGE statt Neuanfang – di
 	assert.equal(again.bank.failedLogins, 1, 'keine weitere Anmeldung mit vergessenem Zähler');
 	assert.equal(fs.readFileSync(file, 'utf8'), damaged, 'die Datei bleibt unverändert');
 
-	// Auch msg.reset beginnt nicht stillschweigend von vorn.
-	again.node.receive({ reset: true });
+	// Auch msg.resetAuthBlock beginnt nicht stillschweigend von vorn.
+	again.node.receive({ resetAuthBlock: true });
 	await until(() => again.errors.length === 2);
 	assert.equal(again.errors[1].fintsError.code, 'STORAGE');
 	assert.equal(fs.readFileSync(file, 'utf8'), damaged);
