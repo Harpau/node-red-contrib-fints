@@ -9,14 +9,18 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Version 0.2.0-beta.3 (0.1.0 war der erste Stand, 0.2.0-beta.1 die Testfassung für den ersten echten Lauf,
-0.2.0-beta.3 behebt zwei Fehler um das Deaktivieren von Nodes und um beschädigte Dateien).
+Version 0.2.0, die erste Fassung zur Veröffentlichung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3
+waren Testfassungen unter dem Namen `node-red-contrib-fints`).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-bisher einmal gelaufen:** am 29.11.2026 mit 0.2.0-beta.1 gegen eine VR-Bank, ausgelöst vom Nutzer. Konten,
-Umsatzabruf und App-Freigabe funktionierten; die Bank verlangte aber bei jedem Abruf eine neue Freigabe
-(Ursache offen, siehe „Offene Punkte“). Was darüber hinaus über die Atruvia-Server bekannt ist, stammt aus
-Erfahrungsberichten, nicht aus eigener Beobachtung. Meldet der Nutzer weitere Ergebnisse aus echten Läufen,
-gehören sie in die Testbank und in den Abschnitt „Wissen über FinTS und Atruvia“.
+zweimal gelaufen,** beide Male ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
+(Konten, Umsatzabruf, App-Freigabe) und am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
+Kontostand, „nur neue Buchungen“). Alles funktionierte; die Bank verlangt aber für jede Anmeldung eine
+Freigabe (siehe „Offene Punkte“). **Was 0.2.0 gegenüber beta.3 ändert, ist nur gegen die Testbank gelaufen:**
+die Korrekturen an der Anmeldesperre, die Erkennung unlesbarer Umsätze, die strenge Liste der gesehenen
+Buchungen, `msg.resetAuthBlock`, der engere Eingriff in die Konsole. Was darüber hinaus über die
+Atruvia-Server bekannt ist, stammt aus Erfahrungsberichten, nicht aus eigener Beobachtung. Meldet der Nutzer
+weitere Ergebnisse aus echten Läufen, gehören sie in die Testbank und in den Abschnitt „Wissen über FinTS und
+Atruvia“.
 
 ## Befehle
 
@@ -123,6 +127,32 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
   (`npm version <neu> --no-git-tag-version`). Dieselbe Version nimmt Node-RED nicht noch einmal an
   („Module already loaded“), und nach einem Upgrade verlangt es einen Neustart.
 
+## Veröffentlichung
+
+Wie die drei Schwesterpakete (`@compeso/node-red-contrib-imap-queue`, `-imap-email`, `-smtp-email`): Das
+Repository liegt unter `Harpau/node-red-contrib-fints` auf GitHub, das Paket unter dem Scope `@compeso` auf
+npmjs.com (npm-Konto `harpau`), dazu der Eintrag in der Flow Library von Node-RED. GitHub Packages wird
+nicht benutzt: Von dort kann die Palette nicht installieren, und jeder bräuchte ein Zugriffstoken.
+
+Jeder Schritt, der nach außen wirkt, geschieht erst auf ausdrückliches Ja des Nutzers. Anmeldungen und
+Zugriffstokens für GitHub und npm erledigt er selbst.
+
+1. `npm version <neu> --no-git-tag-version`, Abschnitt in `CHANGELOG.md` mit Datum, „Stand“ in der README und
+   hier. `npm test`, Commit.
+2. Paket bauen (`npm pack`) und so prüfen, wie es jemand bekäme: Inhalt (`npm pack --dry-run`), Installation
+   per Upload in ein leeres Node-RED, ein Abruf gegen die Testbank. Nach Änderungen am Abruf oder an der
+   Anmeldesperre installiert der Nutzer das Paket bei sich und löst einen Abruf gegen seine Bank aus.
+3. `git push origin main`; abwarten, bis die CI in allen Kombinationen grün ist.
+4. Tag `v<Version>` setzen und pushen, Release auf GitHub mit dem `.tgz` als Anhang.
+5. `npm publish` durch den Nutzer. Das lässt sich praktisch nicht zurücknehmen: Zurückziehen geht nur in den
+   ersten 72 Stunden und nur ohne abhängige Pakete, und die Versionsnummer ist für immer verbraucht
+   (docs.npmjs.com, „Unpublish“, gelesen am 01.12.2026).
+6. Flow Library: beim ersten Mal auf flows.nodered.org/add/node anmelden (mit GitHub-Anmeldung), später auf
+   der Seite des Nodes „request refresh“. Erst danach findet die Palette die neue Fassung.
+
+`package.json` hat kein `private` mehr: `npm publish` in diesem Verzeichnis veröffentlicht wirklich. Claude
+führt es nicht aus.
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
@@ -151,6 +181,13 @@ Im ersten echten Lauf beobachtet (29.11.2026, VR-Bank, 0.2.0-beta.1, Angaben des
   (`msg.bank.hasSystemId` ist `true`) und der Node sie mitschickt. Sie gewährt diesem Zugang die Ausnahme
   für 90 oder 180 Tage also nicht. Daran kann der Node nichts ändern.
 - Die Bankparameter nennen dieselbe Adresse wie die eingestellte: `https://fints2.atruvia.de/cgi-bin/hbciservlet`.
+
+Im zweiten echten Lauf (01.12.2026, dieselbe VR-Bank, 0.2.0-beta.3, Angaben des Nutzers):
+
+- Die Abrufe „Konten und TAN-Verfahren“, „Umsätze“, „Kontostand“ und „nur neue Buchungen“ funktionieren.
+- Die Bank verlangte weiterhin für jede Anmeldung eine Freigabe, also je Abruf und Konto eine. Die Testbank
+  bildet das mit `loginNeedsApproval: 'always'` nach; ein anderes Verhalten als dort hat der Nutzer nicht
+  gemeldet.
 
 Aus Berichten, nicht selbst beobachtet:
 

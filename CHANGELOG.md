@@ -2,43 +2,62 @@
 
 ## 0.2.0 – noch nicht veröffentlicht
 
+Erste veröffentlichte Fassung, als `@compeso/node-red-contrib-fints` auf npmjs.com. Die Vorabfassung
+0.2.0-beta.3 lief am 01.12.2026 gegen eine echte VR-Bank: Konten und TAN-Verfahren, Umsätze, Kontostand und
+„nur neue Buchungen“, mit Freigabe über VR SecureGo plus. Die Änderungen unten stammen aus der Vorbereitung der
+Veröffentlichung und aus einer unabhängigen Durchsicht des Codes; sie sind bisher nur gegen die simulierte
+Bank gelaufen.
+
+**Wer von einer Vorabfassung kommt,** tauscht das Paket auf der Kommandozeile (siehe README, „Umstieg“) und
+stellt `msg.reset` auf `msg.resetAuthBlock` um.
+
+### Paket
+
 - Das Paket heißt jetzt `@compeso/node-red-contrib-fints`. Die Node-Typen und der Ordner `fints` im
   Benutzerverzeichnis heißen wie bisher; Flows, Zugangsdaten und gespeicherter Stand bleiben erhalten, wenn das
-  alte Paket `node-red-contrib-fints` auf der Kommandozeile gegen das neue getauscht wird. Die README
-  beschreibt den Umstieg
+  alte Paket `node-red-contrib-fints` auf der Kommandozeile gegen das neue getauscht wird
 - Die Bibliothek lib-fints ist auf die Fassung 1.5.3 festgelegt, mit der die Tests laufen. Bisher hätte eine
   Installation jede neuere 1.x-Fassung genommen, ohne dass sie hier ausprobiert wäre. Für ihre eigenen
   Abhängigkeiten gilt das weiterhin
-- Die Tests laufen in der CI jetzt mit allen versprochenen Fassungen: Node.js 18 bis 26, Node-RED 3.1 bis 5.0
-- Anmeldesperre: Der Zähler der abgelehnten Anmeldungen bleibt, wenn im Bankzugang Bankleitzahl, FinTS-URL
-  oder Benutzerkennung geändert werden. Bisher begann er dann bei null: Nach zwei Ablehnungen genügte ein
+- Die Tests laufen in der CI mit allen versprochenen Fassungen: Node.js 18 bis 26, Node-RED 3.1 bis 5.0
+- Der Beispiel-Flow ist nicht mehr auf eine bestimmte Bank vorbelegt. Bankleitzahl und FinTS-URL sind leer;
+  wer ihn importiert, trägt die seiner eigenen Bank ein
+
+### Anmeldesperre
+
+- Sie wird mit `msg.resetAuthBlock = true` aufgehoben, nicht mehr mit `msg.reset = true`. `msg.reset` steuert
+  in Node-RED schon die Nodes Delay, Trigger und Join; eine Nachricht aus einem anderen Zweig des Flows hätte
+  die Sperre sonst unbeabsichtigt aufheben können. Eine Nachricht mit `msg.reset` ist jetzt ein Auslöser wie
+  jeder andere
+- Der Zähler der abgelehnten Anmeldungen bleibt, wenn im Bankzugang Bankleitzahl, FinTS-URL oder
+  Benutzerkennung geändert werden. Bisher begann er dann bei null: Nach zwei Ablehnungen genügte ein
   Schrägstrich hinter der URL, und die Bank bekam mit derselben falschen PIN einen dritten Versuch
-- Anmeldesperre: Eine Ablehnung zählt vom Stand beim Absenden weiter, auch wenn die Sperre aufgehoben wird,
-  während die Anmeldung noch unterwegs ist. Bisher war danach eine Ablehnung vergessen, und der nächste Deploy
-  erlaubte einen Versuch zu viel
+- Eine Ablehnung zählt vom Stand beim Absenden weiter, auch wenn die Sperre aufgehoben wird, während die
+  Anmeldung noch unterwegs ist. Bisher war danach eine Ablehnung vergessen, und der nächste Deploy erlaubte
+  einen Versuch zu viel
 - Ein abgelegter Stand, der gültiges JSON ist, aber nicht der Stand dieses Nodes, ist wie eine beschädigte
   Datei ein Fehler (`STORAGE`) und kein Neuanfang
-- Die Anmeldesperre wird mit `msg.resetAuthBlock = true` aufgehoben, nicht mehr mit `msg.reset = true`.
-  `msg.reset` steuert in Node-RED schon die Nodes Delay, Trigger und Join; eine Nachricht aus einem anderen
-  Zweig des Flows hätte die Sperre sonst unbeabsichtigt aufheben können. **Wer `msg.reset` in einem Flow
-  verwendet, muss es umstellen:** Eine Nachricht mit `msg.reset` ist jetzt ein Auslöser wie jeder andere
+
+### Abruf und Ausgabe
+
+- Umsätze, die sich nicht lesen lassen, sind ein Fehler (`REQUEST`) und keine leere Liste mehr. Die Bibliothek
+  lib-fints meldet einen solchen Lesefehler nur als Warnung auf der Konsole und liefert dann keine Buchungen,
+  als gäbe es keine; dafür genügt ein Bericht der Bank ohne Saldo. Bisher endete der Abruf dann grün mit
+  „0 Buchungen“. Jetzt meldet der Node den Fehler mit dem Grund aus der Bibliothek, gibt für das Konto nichts
+  aus und merkt sich nichts als ausgegeben. Bei mehreren Konten endet der Abruf an dieser Stelle
+- Eine beschädigte Liste der bereits ausgegebenen Buchungen ist ein Fehler (`STORAGE`), und zwar bevor die
+  Bank gefragt wird. Bisher galt sie als leer: Mit „nur neue Buchungen“ kamen dann alle Buchungen des
+  Zeitraums noch einmal, mit „beim ersten Abruf nur merken“ wurden die seit dem letzten Abruf verschluckt
 - Debug-Ausgabe: Neben PIN und TAN werden auch Benutzerkennung, Kunden-ID und Produkt-ID geschwärzt, damit
   ein weitergegebenes Log sie nicht verrät. Ersetzt anderer Code die Konsole, während der Node sie filtert,
   steht eine Warnung im Log, und der Node nimmt beim Zurücksetzen nichts Fremdes mehr mit
-- Der Beispiel-Flow ist nicht mehr auf eine bestimmte Bank vorbelegt. Bankleitzahl und FinTS-URL sind leer;
-  wer ihn importiert, trägt die seiner eigenen Bank ein
 - Kleinigkeiten: Bei einem HTTP-Fehler ist die Fehlermeldung gekürzt, statt die ganze Antwort eines Proxys zu
   enthalten. Das Feld *Freigabe* im Bankzugang verlangt mindestens 10 Sekunden, wie die Laufzeit es immer
   schon tat. Ergebnisnachrichten tragen kein `msg.fintsError` eines früheren Fehlers mehr, wenn ein Catch-Node
   den Abruf wiederholt
-- Eine beschädigte Liste der bereits ausgegebenen Buchungen ist ein Fehler (`STORAGE`), und zwar bevor die
-  Bank gefragt wird. Bisher galt sie als leer: Mit „nur neue Buchungen“ kamen dann alle Buchungen des
-  Zeitraums noch einmal, mit „beim ersten Abruf nur merken“ wurden die seit dem letzten Abruf verschluckt
-- Umsätze, die sich nicht lesen lassen, sind ein Fehler (`REQUEST`) und keine leere Liste mehr. Die Bibliothek
-  lib-fints meldet einen solchen Lesefehler nur als Warnung auf der Konsole und liefert dann keine Buchungen,
-  als gäbe es keine; dafür genügt ein Bericht der Bank ohne Saldo. Bisher endete der Abruf dann grün mit
-  „0 Buchungen“. Jetzt meldet der Node den Fehler mit dem Grund aus der Bibliothek, gibt für das Konto nichts aus
-  und merkt sich nichts als ausgegeben. Bei mehreren Konten endet der Abruf an dieser Stelle
+- Die README nennt jetzt, was bisher fehlte: dass das Benutzerverzeichnis dauerhaft sein muss, was bei einem
+  Fehler mit mehreren Konten geschieht, wofür die Frist von 60 Sekunden gilt und dass auch eine Störungsmeldung
+  der Bank bei der Anmeldung für die Anmeldesperre zählt
 
 ## 0.2.0-beta.3 – 2026-11-29
 

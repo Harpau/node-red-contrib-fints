@@ -6,10 +6,14 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.0-beta.3:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
-> (Volks- und Raiffeisenbanken) verhält. Ein erster Lauf gegen eine echte VR-Bank am 29.11.2026 war erfolgreich:
-> Umsatzabruf und Freigabe mit VR SecureGo plus funktionieren. Die Bank verlangte dabei für jeden Abruf eine
-> neue Freigabe; siehe [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und [Grenzen](#grenzen).
+> **Stand 0.2.0:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
+> (Volks- und Raiffeisenbanken) verhält, und gegen eine echte VR-Bank erprobt. Dort liefen am 01.12.2026 mit der
+> Vorabfassung 0.2.0-beta.3 die Abrufe *Konten und TAN-Verfahren*, *Umsätze* (auch mit „nur neue Buchungen“) und
+> *Kontostand*, jeweils mit Freigabe über VR SecureGo plus. Was 0.2.0 gegenüber dieser Vorabfassung ändert,
+> steht im [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md) und ist bisher
+> nur gegen die simulierte Bank gelaufen. Die erprobte Bank verlangt für jede Anmeldung eine Freigabe, also je
+> Abruf und Konto eine; siehe [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und
+> [Grenzen](#grenzen).
 
 ## Voraussetzungen
 
@@ -26,20 +30,22 @@ Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.
 
 ## Installation
 
-Jede Fassung liegt als Datei `compeso-node-red-contrib-fints-<Version>.tgz` unter
-[Releases](https://github.com/Harpau/node-red-contrib-fints/releases). In Node-RED unter *Palette verwalten →
-Installieren* diese Datei hochladen (Upload-Symbol neben dem Suchfeld). Oder auf der Kommandozeile im
-Benutzerverzeichnis von Node-RED:
+In Node-RED unter *Palette verwalten → Installieren* nach `@compeso/node-red-contrib-fints` suchen und
+installieren. Oder auf der Kommandozeile im Benutzerverzeichnis von Node-RED:
 
 ```
 cd ~/.node-red
-npm install /pfad/zu/compeso-node-red-contrib-fints-<Version>.tgz
+npm install @compeso/node-red-contrib-fints
 ```
 
 und Node-RED neu starten. Die Nodes stehen danach in der Palette unter *Banking*.
 
-Bei der Installation lädt npm die Bibliothek lib-fints aus dem Internet nach. Wer eine neuere Fassung über
-eine vorhandene installiert, muss Node-RED danach neu starten.
+Jede Fassung liegt außerdem als Datei `compeso-node-red-contrib-fints-<Version>.tgz` unter
+[Releases](https://github.com/Harpau/node-red-contrib-fints/releases), etwa um eine bestimmte Fassung über den
+Upload der Palette zu installieren (Upload-Symbol neben dem Suchfeld). Auch dann lädt npm die Bibliothek
+lib-fints aus dem Internet nach.
+
+Wer eine neuere Fassung über eine vorhandene installiert, muss Node-RED danach neu starten.
 
 ### Umstieg von `node-red-contrib-fints`
 
@@ -53,7 +59,7 @@ getauscht wird:
 
    ```
    npm uninstall node-red-contrib-fints
-   npm install /pfad/zu/compeso-node-red-contrib-fints-<Version>.tgz
+   npm install @compeso/node-red-contrib-fints
    ```
 
 3. Node-RED starten. Beim ersten Start steht einmal `Missing node modules` mit dem Namen des alten Pakets im
@@ -64,6 +70,9 @@ neue Paket lässt sich neben dem alten zwar installieren, meldet dann aber `alre
 installiert hat, entfernt das alte Paket wie in Schritt 1 bis 3, nur ohne die zweite Zeile. Die FinTS-Nodes
 vorher aus den Flows zu löschen ist kein Ausweg: Damit gehen ihre Zugangsdaten und ihre Dateien im Ordner
 `fints` verloren.
+
+Mit dem Umstieg auf 0.2.0 ändert sich eine Nachrichteneigenschaft: Die Anmeldesperre hebt jetzt
+`msg.resetAuthBlock = true` auf, nicht mehr `msg.reset = true`.
 
 ## Einrichtung
 
@@ -294,9 +303,10 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 
 ## Grenzen
 
-- Erprobt ist bisher ein einziger Lauf gegen eine VR-Bank (Atruvia, Verfahren 946): Konten, Umsätze und
-  App-Freigabe. lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken
-  stehen dort nicht.
+- Erprobt ist eine einzige Bank: eine VR-Bank (Atruvia) mit dem Verfahren 946 „SecureGo plus
+  (Direktfreigabe)“ und Umsätzen im Format CAMT, in zwei Läufen am 29.11. und 01.12.2026. Andere Banken,
+  TAN-Verfahren mit TAN-Eingabe und das Format MT940 sind gegen keine echte Bank gelaufen. lib-fints nennt als
+  getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken stehen dort nicht.
 - Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto
   eine. Der Node ruft jedes Konto in einem eigenen Dialog ab.
 - Nur lesende Abrufe für Giro-, Spar- und ähnliche Konten. Keine Überweisungen, keine Depots, keine
@@ -346,6 +356,9 @@ zwei Stellen auf Einzelheiten der Bibliothek, die sich mit einer neuen Fassung �
 steht in `CLAUDE.md`. Eine neue Fassung der Bibliothek kommt deshalb erst mit einer neuen Fassung dieses
 Pakets, nachdem die Tests damit gelaufen sind. Für die Abhängigkeiten der Bibliothek selbst, vor allem ihren
 XML-Parser, gilt das nicht: Sie kommen bei der Installation in der jeweils neuesten passenden Fassung.
+
+Eine Fassung wird von Hand veröffentlicht: Versionsnummer und `CHANGELOG.md`, Tag `v<Version>`, Release auf
+GitHub mit dem Paket aus `npm pack`, dann `npm publish`. Die Schritte stehen in `CLAUDE.md`.
 
 ## Lizenz
 

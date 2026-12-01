@@ -93,7 +93,7 @@ async function createFakeBank(options = {}) {
 		wrongPinAnswer: [9931, 'Anmeldename oder PIN ist falsch.'],
 		// Freigaben
 		// true: einmalig, bis in der "App" freigegeben wurde (Ausnahme für 90 oder 180 Tage);
-		// 'always': bei jeder Anmeldung – so verhielt sich die VR-Bank im ersten echten Lauf am 29.11.2026
+		// 'always': bei jeder Anmeldung – so verhielt sich die VR-Bank in den echten Läufen am 29.11. und 01.12.2026
 		loginNeedsApproval: true,
 		statementsNeedApproval: false,
 		pollsUntilApproved: 2, // so oft antwortet die Bank auf Statusabfragen mit "noch ausstehend"
