@@ -10,15 +10,44 @@ permissions:
 
 jobs:
   test:
+    name: Node.js ${{ matrix.node }}, Node-RED ${{ matrix.node-red }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Die Kombinationen, die das Paket verspricht (engines und node-red.version in package.json).
+        # Node-RED 4 braucht Node.js ab 18.5, Node-RED 5 ab 22.9.
+        include:
+          - { node: 18, node-red: '3.1' }
+          - { node: 18, node-red: '4.1' }
+          - { node: 20, node-red: '4.1' }
+          - { node: 22, node-red: '4.1' }
+          - { node: 22, node-red: '5.0' }
+          - { node: 24, node-red: '5.0' }
+          - { node: 26, node-red: '5.0' }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          # Node-RED 5, gegen das die Tests laufen, braucht Node.js ab 22.9
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      # package-lock.json hält Node-RED 5.0 fest. Für ältere Fassungen wird es nach der Installation ersetzt.
+      - name: Node-RED ${{ matrix.node-red }} einsetzen
+        if: matrix.node-red != '5.0'
+        run: npm install --no-save node-red@${{ matrix.node-red }}
+      # Bricht ab, wenn nicht die gewünschte Fassung installiert ist: Sonst liefe die Zeile grün durch,
+      # ohne zu prüfen, was sie verspricht.
+      - name: Versionen prüfen
+        run: |
+          node -e "
+            const version = require('node-red/package.json').version;
+            console.log('Node.js', process.version, '- Node-RED', version);
+            if (!process.version.startsWith('v${{ matrix.node }}.') || !version.startsWith('${{ matrix.node-red }}.')) {
+              console.error('Erwartet: Node.js ${{ matrix.node }}, Node-RED ${{ matrix.node-red }}');
+              process.exit(1);
+            }
+          "
       # Die Tests sprechen nur mit der simulierten Bank aus test/fake-bank.js
       - run: npm test
       - name: Paketinhalt prüfen

@@ -13,8 +13,10 @@ Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.
 
 ## Voraussetzungen
 
-- Node-RED und Node.js: entwickelt und getestet mit Node-RED 5.0 und Node.js 22. Die Tests laufen auch mit
-  Node-RED 3.1 und 4.1. Der Code nutzt nichts, was Node.js 18 nicht auch hätte; ausprobiert ist das nicht.
+- Node-RED ab 3.1 und Node.js ab 18. Die Tests laufen bei jeder Änderung in diesen Kombinationen: Node-RED 3.1
+  und 4.1 mit Node.js 18, Node-RED 4.1 mit Node.js 20 und 22, Node-RED 5.0 mit Node.js 22, 24 und 26.
+  Ausprobiert unter Linux und macOS, unter Windows nicht. Node.js 18 und 20 erhalten keine Sicherheitsupdates
+  mehr; für die Verbindung zu einer Bank ist eine gepflegte Fassung die bessere Wahl.
 - eine **FinTS-Produkt-ID**. Die Deutsche Kreditwirtschaft vergibt sie kostenlos:
   <https://www.fints.org/de/hersteller/produktregistrierung>
 - ein Online-Banking-Zugang, den die Bank für FinTS freigeschaltet hat
@@ -218,7 +220,8 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
   Installation verschlüsselt und nicht mit Flows exportiert.
 - Im Ordner `fints` des Node-RED-Benutzerverzeichnisses liegen die Bankparameter mit der Kontenliste
   (`bank-<id>.json`) und die Liste der bereits ausgegebenen Buchungen (`seen-<id>.json`). Die PIN steht dort
-  nicht. Die Dateien sind nur für den Benutzer lesbar und werden gelöscht, wenn der zugehörige Node gelöscht wird.
+  nicht. Die Dateien sind unter Linux und macOS nur für den Benutzer lesbar und werden gelöscht, wenn der
+  zugehörige Node gelöscht wird.
   Wird ein Node oder sein Tab nur deaktiviert, bleiben sie erhalten: Nach dem Wiedereinschalten gelten
   bereits ausgegebene Buchungen weiter als ausgegeben, und die Bank erkennt die Installation wieder. Die Liste
   eines FinTS-Nodes in einem Subflow bleibt auch nach dem Löschen liegen.
@@ -260,7 +263,8 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 
 ## Entwicklung
 
-Für Entwicklung und Tests ist Node.js ab 22.9 nötig, weil die Tests gegen Node-RED 5 laufen.
+Für die Entwicklung ist Node.js ab 22.9 nötig: `npm ci` installiert Node-RED 5, gegen das die Tests
+normalerweise laufen.
 
 ```
 git clone <Adresse des Repositorys>
@@ -282,7 +286,14 @@ Bank, die echte FinTS-Nachrichten versteht und beantwortet.
 `.gitignore` und gehört nicht ins Repository. Den Beispiel-Flow lädt man dort über *Import* aus der Datei
 `examples/Konten und Umsaetze abrufen.json`.
 
-Bei jedem Push und Pull Request auf GitHub laufen die Tests automatisch (`.github/workflows/test.yml`).
+Bei jedem Push und Pull Request auf GitHub laufen die Tests automatisch in den oben genannten Kombinationen
+von Node.js und Node-RED (`.github/workflows/test.yml`). Für eine ältere Fassung von Node-RED ersetzt der
+Workflow sie nach `npm ci`; lokal geht das genauso:
+
+```
+npm install --no-save node-red@4.1
+npm test
+```
 
 `CLAUDE.md` beschreibt Aufbau, Regeln und offene Punkte für die Arbeit mit Claude Code; `CHANGELOG.md` führt
 die Änderungen je Version.

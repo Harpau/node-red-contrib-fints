@@ -29,6 +29,14 @@ gehören sie in die Testbank und in den Abschnitt „Wissen über FinTS und Atru
 
 Vor jedem Commit muss `npm test` fehlerfrei sein.
 
+`package.json` verspricht Node.js ab 18 und Node-RED ab 3.1.0. Die CI (`.github/workflows/test.yml`) prüft
+das bei jedem Push als Matrix: Node-RED 3.1 und 4.1 mit Node.js 18, Node-RED 4.1 mit Node.js 20 und 22,
+Node-RED 5.0 mit Node.js 22, 24 und 26. `package-lock.json` hält Node-RED 5.0 fest; für eine ältere Fassung
+ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), lokal geht es genauso. Wer
+`engines` oder `node-red.version` ändert, ändert die Matrix und die README mit. Lokal ausprobiert am
+01.12.2026 unter macOS mit Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und 26.12.1 gegen Node-RED 3.1.0,
+3.1.15, 4.1.18 und 5.0.10 (nicht jede Kombination): überall alle Tests bestanden.
+
 ## Regeln ohne Ausnahme
 
 1. **Kein Kontakt zu einer echten Bank.** Tests, Skripte und Claude-Sitzungen sprechen nur mit der Testbank,
@@ -203,8 +211,8 @@ Eigenheiten von Node-RED:
   Zähler aus der Datei, wenn sich sein Zurücksetzen nach einer gelungenen Anmeldung nicht speichern ließ; das
   führt höchstens zu einer Sperre zu früh. Wer die Datei mit dem Stand löscht oder den Bankzugang löscht und
   neu anlegt, beginnt mit dem Zähler bei null.
-- Die Tests laufen auch mit Node-RED 3.1.15 und 4.1.18 (ausprobiert am 29.11.2026 mit Node.js 26, nicht Teil
-  der CI). Unter Node.js 18/20 noch ausprobieren oder die Angaben in `package.json` anheben.
+- Unter Windows ist nichts ausprobiert. Die Tests prüfen Dateirechte (0600), die es dort so nicht gibt; die
+  Dateien im Ordner `fints` sind dort nicht auf den Benutzer beschränkt.
 - Für TAN-Verfahren mit Lesegerät (Flickercode, Foto) gibt es nur die Rohdaten, keine Anzeige.
 - lib-fints kann auch Kreditkartenumsätze, Depots und elektronische Kontoauszüge; der Node bietet sie nicht an.
 - Vor einer Veröffentlichung auf npm: eigener Paketname mit Scope, `private` entfernen, `repository` in
