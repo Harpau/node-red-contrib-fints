@@ -20,7 +20,7 @@ test.afterEach(() => {
 });
 
 /** Bank, Sitzung und Protokolle für einen Test. */
-async function setup(bankOptions = {}, settings = {}, store = new MemoryStore()) {
+async function setup(bankOptions = {}, settings = {}, store = new MemoryStore(), extra = {}) {
 	const bank = bankOptions.fetch ? bankOptions : await createFakeBank(bankOptions);
 	globalThis.fetch = bank.fetch;
 	const waits = [];
@@ -41,6 +41,7 @@ async function setup(bankOptions = {}, settings = {}, store = new MemoryStore())
 			pin: '12345',
 			...settings,
 		},
+		...extra,
 	});
 	const ctx = { notify: (event) => events.push(event) };
 	return { bank, session, store, waits, logs, events, ctx };
@@ -257,20 +258,22 @@ test('Lesefehler bei gleichzeitigen Abrufen zweier Bankzugänge: nur der betroff
 
 test('Lesefehler abfangen: nur die Warnung der Bibliothek, nur für den eigenen Abruf', async () => {
 	const printed = await capturingConsole(['warn'], async () => {
+		const failuresA = [];
+		const failuresB = [];
 		const [a, b] = await Promise.all([
-			withParseFailures(async () => {
+			withParseFailures(failuresA, async () => {
 				await tick(5);
 				console.warn('MT940 parsing failed:', new Error('Zeile 3'));
 				console.warn('etwas anderes', 1);
 				return 'a';
 			}),
-			withParseFailures(async () => {
+			withParseFailures(failuresB, async () => {
 				await tick(10);
 				return 'b';
 			}),
 		]);
-		assert.deepEqual(a, { value: 'a', failures: ['Zeile 3'] });
-		assert.deepEqual(b, { value: 'b', failures: [] });
+		assert.deepEqual([a, failuresA], ['a', ['Zeile 3']]);
+		assert.deepEqual([b, failuresB], ['b', []]);
 		console.warn('CAMT parsing failed:', new Error('außerhalb eines Abrufs'));
 	});
 	assert.deepEqual(printed, ['etwas anderes 1', 'CAMT parsing failed: außerhalb eines Abrufs'], 'alles andere bleibt, wie es ist');
@@ -1261,6 +1264,79 @@ test('Debug-Ausgabe und Lesefehler zugleich: Der Fehler wird erkannt, die PIN bl
 	assert.match(output, /\*\*\*/);
 	assert.ok(!output.includes('Geheim'), 'PIN im Log gefunden');
 	assert.ok(!output.includes('parsing failed'), 'die Warnung der Bibliothek erscheint nicht zusätzlich');
+});
+
+test('Debug-Ausgabe: auch Benutzerkennung, Kunden-ID und Produkt-ID stehen nicht im Log', async () => {
+	// Sie sind keine Geheimnisse wie die PIN, aber wer ein Debug-Log weitergibt, etwa in einer Fehlermeldung,
+	// soll damit nicht seinen Anmeldenamen und seine Registrierungsnummer veröffentlichen.
+	const { session, ctx } = await setup({ loginNeedsApproval: false }, { debug: true, customerId: 'KUNDE-0815' });
+	const lines = await capturingConsole(['log', 'warn', 'error'], async () => {
+		await session.statements(GIRO, '2026-11-01', undefined, ctx);
+	});
+	const output = lines.join('\n');
+	assert.match(output, /HKCAZ/);
+	for (const value of ['vrnetkey1', 'PRODUCT123', 'KUNDE-0815']) {
+		assert.ok(!output.includes(value), `„${value}“ im Log gefunden`);
+	}
+	assert.match(output, /MUSTERMANN/, 'der übrige Nachrichtenverkehr bleibt lesbar');
+});
+
+test('der Eingriff in die Konsole besteht nur während der Bankaufrufe, nicht beim Warten auf die Freigabe', async () => {
+	const original = console.warn;
+	const duringWait = [];
+	const { session, ctx } = await setup(
+		{ loginNeedsApproval: false, statementsNeedApproval: true, pollsUntilApproved: 2 },
+		{},
+		new MemoryStore(),
+		{
+			sleep: async () => {
+				duringWait.push(console.warn === original);
+			},
+		},
+	);
+	const result = await session.statements(GIRO, '2026-11-01', undefined, ctx);
+	assert.equal(result.transactions.length, 4);
+	assert.deepEqual(duringWait, [true, true, true], 'während des Wartens ist die Konsole unberührt');
+	assert.equal(console.warn, original);
+});
+
+test('fremder Eingriff in die Konsole während eines Aufrufs: er bleibt erhalten, und die Debug-Ausgabe warnt', async () => {
+	const original = console.log;
+	try {
+		// Anderer Code ersetzt console.log, während die Bank antwortet, und lässt es so.
+		let t = await setup({ loginNeedsApproval: false }, { debug: true });
+		const foreign = () => {};
+		t.bank.onAnswer = () => {
+			console.log = foreign;
+		};
+		await t.session.accounts(t.ctx);
+		assert.equal(console.log, foreign, 'der fremde Eingriff wird nicht zurückgenommen');
+		assert.ok(
+			t.logs.some((l) => l.level === 'warn' && /anderer Code die Konsole/.test(l.text)),
+			'die Schwärzung war nicht mehr sicher: Das steht im Log des Nodes',
+		);
+		console.log = original;
+
+		// Anderer Code hatte console.log schon vorher ersetzt und nimmt das während des Aufrufs zurück.
+		t = await setup({ loginNeedsApproval: false }, { debug: true });
+		const earlier = () => {};
+		console.log = earlier;
+		t.bank.onAnswer = () => {
+			console.log = original;
+		};
+		await t.session.accounts(t.ctx);
+		assert.equal(console.log, original, 'der schon entfernte fremde Eingriff lebt nicht wieder auf');
+
+		// Ohne fremden Eingriff während des Aufrufs gibt es keine Warnung.
+		t = await setup({ loginNeedsApproval: false }, { debug: true });
+		const quiet = () => {};
+		console.log = quiet;
+		await t.session.accounts(t.ctx);
+		assert.equal(console.log, quiet);
+		assert.ok(!t.logs.some((l) => /anderer Code die Konsole/.test(l.text)));
+	} finally {
+		console.log = original;
+	}
 });
 
 test('TAN-Verfahren mit Eingabe: TAN wird angefordert, eingereicht und der Abruf fortgesetzt', async () => {

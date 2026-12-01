@@ -169,10 +169,15 @@ Eigenheiten von lib-fints (Stand 1.5.3):
 - Scheitert das Lesen eines Umsatzdokuments, schreibt die Bibliothek nur `CAMT parsing failed:` (oder
   `MT940 parsing failed:`) per `console.warn` und liefert eine leere Liste – für den ganzen Abruf, auch wenn
   nur eines von mehreren Dokumenten betroffen ist. Dafür genügt ein Bericht ohne Saldo. `lib/redact.js`
-  fängt diese Warnung während eines Umsatzabrufs ab (`withParseFailures`; welcher Abruf gemeint ist, sagt
-  `AsyncLocalStorage`), und `statements` meldet dann `REQUEST`. Die Erkennung hängt am Wortlaut der Warnung;
+  fängt diese Warnung ab, solange ein Bankaufruf eines Umsatzabrufs läuft (`withParseFailures` in
+  `_bankCall`; welcher Abruf gemeint ist, sagt `AsyncLocalStorage`), und `statements` meldet dann `REQUEST`. Die Erkennung hängt am Wortlaut der Warnung;
   `test/session.test.js` prüft ihn in der installierten Bibliothek. Liest die Bibliothek ein Dokument falsch,
   ohne zu scheitern, fällt das nicht auf.
+- Die Debug-Ausgabe der Bibliothek geht nur über `console.log`. `lib/redact.js` ersetzt deshalb die
+  Methoden der Konsole, solange ein Bankaufruf läuft, und schwärzt darin PIN, TAN, Benutzerkennung, Kunden-ID
+  und Produkt-ID. Ersetzt anderer Code die Konsole in dieser Zeit selbst, kann er den Eingriff verdrängen;
+  dann warnt der Node im Log (`onDisplaced`), verhindern kann er es nicht. Beim Zurücksetzen nimmt er nur
+  zurück, was noch sein eigener Eingriff ist.
 - Kann die Bibliothek eine Antwort der Bank nicht dekodieren, schreibt sie die ganze Antwort per
   `console.error` auf die Konsole, auch ohne Debug-Option (`httpClient.js`). PIN und TAN stehen in Antworten
   der Bank nicht, Kontodaten schon. Der Node greift dort bisher nicht ein.
@@ -243,6 +248,9 @@ Eigenheiten von Node-RED:
   Dateien im Ordner `fints` sind dort nicht auf den Benutzer beschränkt.
 - Für TAN-Verfahren mit Lesegerät (Flickercode, Foto) gibt es nur die Rohdaten, keine Anzeige.
 - lib-fints kann auch Kreditkartenumsätze, Depots und elektronische Kontoauszüge; der Node bietet sie nicht an.
+- Schwärzung und Lesefehler-Erkennung hängen an einem Eingriff in die Konsole, den anderer Code im selben
+  Prozess verdrängen kann. Sauberer wäre, die Debug-Ausgabe der Bibliothek gar nicht zu nutzen und selbst zu
+  protokollieren; lib-fints exportiert `HttpClient` und `Dialog`, über die das gehen könnte (nicht ausprobiert).
 - Die Texte der Oberfläche stehen fest in den HTML- und JS-Dateien und sind deutsch. Über `locales/`
   übersetzbar wären sie erst mit einer englischen Grundfassung, weil Node-RED auf `en-US` zurückfällt. Ob
   das kommen soll, ist nicht entschieden.

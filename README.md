@@ -261,8 +261,11 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
   und wird vor jedem Abruf neu geschrieben. So fällt ein volles oder schreibgeschütztes Verzeichnis auf, bevor
   die Bank gefragt wird.
 - Die Option *FinTS-Nachrichten ins Log schreiben* gibt den vollständigen Nachrichtenverkehr im Node-RED-Log
-  aus, also auch Kontonummern, Namen und Umsätze. PIN und TAN werden durch `***` ersetzt. Nur zur Fehlersuche
-  einschalten.
+  aus, also auch Kontonummern, Namen und Umsätze. PIN, TAN, Benutzerkennung, Kunden-ID und Produkt-ID werden
+  durch `***` ersetzt. Dafür filtert der Node die Konsolenausgabe von Node-RED, solange ein Aufruf an die Bank
+  läuft. Ersetzt anderer Code im selben Node-RED die Konsole in dieser Zeit ebenfalls, ist das Schwärzen nicht
+  mehr sicher; der Node schreibt dann eine Warnung ins Log. Die Option nur zur Fehlersuche und nur
+  vorübergehend einschalten, und ein Log vor dem Weitergeben durchsehen.
 - Kann die Bibliothek lib-fints eine Antwort der Bank gar nicht entschlüsseln, schreibt sie diese Antwort auch
   ohne die Option auf die Konsole von Node-RED und damit in der Regel ins Log. Darin können Kontodaten stehen,
   PIN und TAN nicht.

@@ -21,6 +21,9 @@
   `msg.reset` steuert in Node-RED schon die Nodes Delay, Trigger und Join; eine Nachricht aus einem anderen
   Zweig des Flows hätte die Sperre sonst unbeabsichtigt aufheben können. **Wer `msg.reset` in einem Flow
   verwendet, muss es umstellen:** Eine Nachricht mit `msg.reset` ist jetzt ein Auslöser wie jeder andere
+- Debug-Ausgabe: Neben PIN und TAN werden auch Benutzerkennung, Kunden-ID und Produkt-ID geschwärzt, damit
+  ein weitergegebenes Log sie nicht verrät. Ersetzt anderer Code die Konsole, während der Node sie filtert,
+  steht eine Warnung im Log, und der Node nimmt beim Zurücksetzen nichts Fremdes mehr mit
 - Eine beschädigte Liste der bereits ausgegebenen Buchungen ist ein Fehler (`STORAGE`), und zwar bevor die
   Bank gefragt wird. Bisher galt sie als leer: Mit „nur neue Buchungen“ kamen dann alle Buchungen des
   Zeitraums noch einmal, mit „beim ersten Abruf nur merken“ wurden die seit dem letzten Abruf verschluckt
