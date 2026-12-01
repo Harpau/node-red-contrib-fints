@@ -160,7 +160,7 @@ Fehler meldet der Node an Catch-Nodes. `msg.fintsError.code` nennt die Art:
 | `AUTH_BLOCKED` | Anmeldesperre des Nodes, siehe unten |
 | `APPROVAL_TIMEOUT` | nicht rechtzeitig in der App freigegeben |
 | `TAN_TIMEOUT` | die TAN kam nicht rechtzeitig per `msg.tan` |
-| `REQUEST` | Bank nicht erreichbar oder Antwort nicht verständlich |
+| `REQUEST` | Bank nicht erreichbar oder Antwort nicht verständlich; auch Umsätze, die sich nicht lesen lassen |
 | `TIMEOUT` | Bank hat nicht geantwortet. Solange eine Anfrage unbeantwortet ist, beginnt keine neue; der nächste Abruf wartet darauf und meldet notfalls denselben Code. Node.js gibt eine Anfrage ohne Antwort nach fünf Minuten auf. |
 | `ACCOUNT` | Konto unbekannt oder für den Abruf nicht freigeschaltet |
 | `STORAGE` | der Stand des Bankzugangs lässt sich im Benutzerverzeichnis nicht lesen oder speichern; dann meldet sich der Node nicht bei der Bank an, siehe unten |
@@ -228,6 +228,9 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 - Die Option *FinTS-Nachrichten ins Log schreiben* gibt den vollständigen Nachrichtenverkehr im Node-RED-Log
   aus, also auch Kontonummern, Namen und Umsätze. PIN und TAN werden durch `***` ersetzt. Nur zur Fehlersuche
   einschalten.
+- Kann die Bibliothek lib-fints eine Antwort der Bank gar nicht entschlüsseln, schreibt sie diese Antwort auch
+  ohne die Option auf die Konsole von Node-RED und damit in der Regel ins Log. Darin können Kontodaten stehen,
+  PIN und TAN nicht.
 - Die Verbindung geht direkt von Node-RED zur Bank, ohne Dienstleister dazwischen.
 
 ## Fehlersuche
@@ -238,7 +241,7 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 | Fehler schon bei der ersten Anmeldung, ohne Hinweis auf die PIN | Produkt-ID, BLZ und FinTS-URL prüfen. |
 | `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Tritt der Fehler schon bei der Anmeldung auf, greift die Anmeldesperre: erst mit `msg.reset = true` aufheben, dann mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
 | `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
-| Abruf endet ohne Buchungen, obwohl es welche gibt | Debug-Option einschalten und im Log nach `CAMT parsing failed` suchen. |
+| `REQUEST` mit „ließen sich aber nicht lesen“ | Die Bank hat Umsätze geliefert, die die Bibliothek lib-fints nicht lesen kann, etwa einen Bericht ohne Saldo. Der Node gibt dann für dieses Konto nichts aus, auch keine leere Liste, und merkt sich nichts als ausgegeben. Die Meldung nennt den Grund so, wie die Bibliothek ihn meldet (englisch). Betrifft es nur einzelne Tage, lassen sie sich mit `msg.from` und `msg.to` aussparen. |
 | `STORAGE` mit „ist beschädigt“ | Die Datei `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
 
 Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.

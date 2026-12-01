@@ -2,13 +2,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const { createFakeBank } = require('./fake-bank');
 const { BankSession, sleep, finTsProductVersion } = require('../lib/session');
 const { MemoryStore } = require('../lib/store');
+const { withParseFailures } = require('../lib/redact');
 const loader = require('../lib/loader');
 
 const GIRO = 'DE02700934000000123456';
+const SPAR = 'DE29700934000000654321';
 const realFetch = globalThis.fetch;
 
 test.afterEach(() => {
@@ -186,6 +190,100 @@ test('Umsätze: kommen als CAMT über HKCAZ, mit Zeitraum, Umlauten und eigenen 
 		narrow.transactions.map((t) => t.purpose),
 		['Miete November'],
 	);
+});
+
+/** Ersetzt die genannten Konsolenmethoden, solange fn läuft, und sammelt, was dort ausgegeben wird. */
+async function capturingConsole(methods, fn) {
+	const lines = [];
+	const capture = (...args) => lines.push(args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '));
+	const originals = methods.map((method) => console[method]);
+	for (const method of methods) {
+		console[method] = capture;
+	}
+	try {
+		await fn();
+		for (const method of methods) {
+			assert.equal(console[method], capture, `der Eingriff in console.${method} ist nach dem Aufruf wieder entfernt`);
+		}
+	} finally {
+		methods.forEach((method, index) => {
+			console[method] = originals[index];
+		});
+	}
+	return lines;
+}
+
+test('Umsätze, die sich nicht lesen lassen: Fehler statt leerer Liste', async () => {
+	// lib-fints meldet einen Lesefehler nur auf der Konsole und liefert dann eine leere Liste, als gäbe es
+	// keine Buchungen. Dafür genügt ein Bericht ohne Saldo.
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false, camtDefects: { [GIRO]: 'no-balance' } });
+	const warnings = await capturingConsole(['warn'], async () => {
+		await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
+			assert.equal(err.code, 'REQUEST');
+			assert.match(err.message, /Konto DE02700934000000123456 geliefert, sie ließen sich aber nicht lesen/);
+			assert.match(err.message, /No balance information found/, 'der Grund aus der Bibliothek steht dabei');
+			return true;
+		});
+
+		// Ein abgeschnittenes Dokument ebenso
+		bank.camtDefects[GIRO] = 'truncated';
+		await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
+			assert.equal(err.code, 'REQUEST');
+			assert.match(err.message, /Invalid CAMT XML structure/);
+			return true;
+		});
+
+		// Das andere Konto ist nicht betroffen, und es gibt keine Anmeldesperre: Die Anmeldung war in Ordnung.
+		assert.equal((await session.statements(SPAR, '2026-11-01', undefined, ctx)).transactions.length, 1);
+		delete bank.camtDefects[GIRO];
+		assert.equal((await session.statements(GIRO, '2026-11-01', undefined, ctx)).transactions.length, 4);
+	});
+	assert.deepEqual(warnings, [], 'die Warnung der Bibliothek erscheint nicht zusätzlich auf der Konsole');
+	assert.equal(bank.failedLogins, 0);
+});
+
+test('Lesefehler bei gleichzeitigen Abrufen zweier Bankzugänge: nur der betroffene scheitert', async () => {
+	const first = await setup({ loginNeedsApproval: false, camtDefects: { [GIRO]: 'no-balance' } });
+	const second = await setup(first.bank); // eigene Sitzung mit eigenem Stand, dieselbe Bank
+	const [broken, fine] = await Promise.allSettled([
+		first.session.statements(GIRO, '2026-11-01', undefined, first.ctx),
+		second.session.statements(SPAR, '2026-11-01', undefined, second.ctx),
+	]);
+	assert.equal(broken.status, 'rejected');
+	assert.equal(broken.reason.code, 'REQUEST');
+	assert.equal(fine.status, 'fulfilled', fine.reason && fine.reason.message);
+	assert.equal(fine.value.transactions.length, 1);
+});
+
+test('Lesefehler abfangen: nur die Warnung der Bibliothek, nur für den eigenen Abruf', async () => {
+	const printed = await capturingConsole(['warn'], async () => {
+		const [a, b] = await Promise.all([
+			withParseFailures(async () => {
+				await tick(5);
+				console.warn('MT940 parsing failed:', new Error('Zeile 3'));
+				console.warn('etwas anderes', 1);
+				return 'a';
+			}),
+			withParseFailures(async () => {
+				await tick(10);
+				return 'b';
+			}),
+		]);
+		assert.deepEqual(a, { value: 'a', failures: ['Zeile 3'] });
+		assert.deepEqual(b, { value: 'b', failures: [] });
+		console.warn('CAMT parsing failed:', new Error('außerhalb eines Abrufs'));
+	});
+	assert.deepEqual(printed, ['etwas anderes 1', 'CAMT parsing failed: außerhalb eines Abrufs'], 'alles andere bleibt, wie es ist');
+});
+
+test('lib-fints meldet Lesefehler noch mit den Texten, auf die der Node achtet', () => {
+	// Nur so erfährt der Node von einem Lesefehler (lib/redact.js). Die MT940-Variante lässt sich mit der
+	// Testbank nicht auslösen, weil sie wie Atruvia nur CAMT liefert; deshalb der Blick in die Bibliothek.
+	const dir = path.join(__dirname, '..', 'node_modules', 'lib-fints', 'dist', 'interactions');
+	const camt = fs.readFileSync(path.join(dir, 'statementInteractionCAMT.js'), 'utf8');
+	const mt940 = fs.readFileSync(path.join(dir, 'statementInteractionMT940.js'), 'utf8');
+	assert.ok(camt.includes("console.warn('CAMT parsing failed:', error)"), 'CAMT: Die Warnung hat sich geändert');
+	assert.ok(mt940.includes("console.warn('MT940 parsing failed:', error)"), 'MT940: Die Warnung hat sich geändert');
 });
 
 test('Neustart: gespeicherte Bankdaten werden weiterverwendet, ohne neue Synchronisation', async () => {
@@ -1012,6 +1110,22 @@ test('Debug-Ausgabe: FinTS-Nachrichten landen im Log, die PIN nicht', async () =
 const SMART_TAN = { id: 962, name: 'Smart-TAN plus manuell', decoupled: false };
 const SMART_TAN_OPTISCH = { id: 972, name: 'Smart-TAN plus optisch', decoupled: false };
 const SECUREGO = { id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true };
+
+test('Debug-Ausgabe und Lesefehler zugleich: Der Fehler wird erkannt, die PIN bleibt geschwärzt', async () => {
+	const pin = 'Geheim+99';
+	const { session, ctx } = await setup(
+		{ loginNeedsApproval: false, pin, camtDefects: { [GIRO]: 'truncated' } },
+		{ debug: true, pin },
+	);
+	const lines = await capturingConsole(['log', 'warn', 'error'], async () => {
+		await rejectsWithCode(session.statements(GIRO, '2026-11-01', undefined, ctx), 'REQUEST');
+	});
+	const output = lines.join('\n');
+	assert.match(output, /HKCAZ/);
+	assert.match(output, /\*\*\*/);
+	assert.ok(!output.includes('Geheim'), 'PIN im Log gefunden');
+	assert.ok(!output.includes('parsing failed'), 'die Warnung der Bibliothek erscheint nicht zusätzlich');
+});
 
 test('TAN-Verfahren mit Eingabe: TAN wird angefordert, eingereicht und der Abruf fortgesetzt', async () => {
 	const { bank, session, events, waits, ctx } = await setup({ tanMethods: [SMART_TAN] });

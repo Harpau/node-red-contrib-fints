@@ -458,6 +458,24 @@ test('Fehler ohne eigenen Code, etwa vom Dateisystem, kommen als ERROR an', asyn
 	assert.deepEqual(t.out, []);
 });
 
+test('Umsätze, die sich nicht lesen lassen: Fehler statt „0 Buchungen“, und nichts gilt als ausgegeben', async () => {
+	// Ohne die Erkennung in lib/redact.js endete der Abruf grün mit einer leeren Liste.
+	const t = await start({ camtDefects: { [GIRO]: 'no-balance' } }, { account: GIRO, onlyNew: true, sendEmpty: true });
+	await t.run();
+	assert.equal(t.errors.length, 1);
+	assert.equal(t.errors[0].fintsError.code, 'REQUEST');
+	assert.match(t.errors[0].error.message, /ließen sich aber nicht lesen/);
+	assert.deepEqual(t.out, [], 'auch keine leere Liste');
+	assert.equal(t.nodeStatus.at(-1).fill, 'red');
+	assert.ok(!t.states().includes('done'));
+
+	// Liefert die Bank wieder lesbare Umsätze, kommen alle Buchungen: Gemerkt wurde nichts.
+	delete t.bank.camtDefects[GIRO];
+	await t.run();
+	assert.equal(t.out.length, 1);
+	assert.equal(t.out[0].payload.length, 4);
+});
+
 test('Node ohne Bankzugang meldet einen Fehler', async () => {
 	globalThis.fetch = () => {
 		throw new Error('darf nicht aufgerufen werden');

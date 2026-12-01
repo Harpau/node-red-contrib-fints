@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.2.0 – noch nicht veröffentlicht
+
+- Umsätze, die sich nicht lesen lassen, sind ein Fehler (`REQUEST`) und keine leere Liste mehr. Die Bibliothek
+  lib-fints meldet einen solchen Lesefehler nur als Warnung auf der Konsole und liefert dann keine Buchungen,
+  als gäbe es keine; dafür genügt ein Bericht der Bank ohne Saldo. Bisher endete der Abruf dann grün mit
+  „0 Buchungen“. Jetzt meldet der Node den Fehler mit dem Grund aus der Bibliothek, gibt nichts aus und merkt
+  sich nichts als ausgegeben
+
 ## 0.2.0-beta.3 – 2026-11-29
 
 Zwei Fehler, die beim Bau des Schwesterprojekts node-red-contrib-ebics aufgefallen sind. Beide konnten die

@@ -20,7 +20,11 @@ function xmlEscape(text) {
 	return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function camtDocument(account, entries, closing) {
+/**
+ * @param {string} [defect] Dokument, an dem lib-fints scheitert: 'no-balance' ohne jeden Saldo (die
+ *   Bibliothek verlangt mindestens einen), 'truncated' mitten im Dokument abgeschnitten
+ */
+function camtDocument(account, entries, closing, defect) {
 	const items = entries
 		.map((e) => {
 			const debit = e.amount < 0;
@@ -49,7 +53,17 @@ function camtDocument(account, entries, closing) {
       </Ntry>`;
 		})
 		.join('');
-	return `<?xml version="1.0" encoding="UTF-8"?>
+	const balance =
+		defect === 'no-balance'
+			? ''
+			: `
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">${Math.abs(closing.amount).toFixed(2)}</Amt>
+        <CdtDbtInd>${closing.amount < 0 ? 'DBIT' : 'CRDT'}</CdtDbtInd>
+        <Dt><Dt>${closing.date}</Dt></Dt>
+      </Bal>`;
+	const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <Document xmlns="${CAMT_FORMAT}">
   <BkToCstmrAcctRpt>
     <GrpHdr><MsgId>camt52_test</MsgId><CreDtTm>2026-11-19T10:00:00+01:00</CreDtTm></GrpHdr>
@@ -57,16 +71,11 @@ function camtDocument(account, entries, closing) {
       <Id>camt052_test</Id>
       <ElctrncSeqNb>1</ElctrncSeqNb>
       <CreDtTm>2026-11-19T10:00:00+01:00</CreDtTm>
-      <Acct><Id><IBAN>${account.iban}</IBAN></Id><Ccy>EUR</Ccy></Acct>
-      <Bal>
-        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
-        <Amt Ccy="EUR">${Math.abs(closing.amount).toFixed(2)}</Amt>
-        <CdtDbtInd>${closing.amount < 0 ? 'DBIT' : 'CRDT'}</CdtDbtInd>
-        <Dt><Dt>${closing.date}</Dt></Dt>
-      </Bal>${items}
+      <Acct><Id><IBAN>${account.iban}</IBAN></Id><Ccy>EUR</Ccy></Acct>${balance}${items}
     </Rpt>
   </BkToCstmrAcctRpt>
 </Document>`;
+	return defect === 'truncated' ? xml.slice(0, xml.indexOf('</Rpt>')) : xml;
 }
 
 function isoDay(value) {
@@ -114,6 +123,8 @@ async function createFakeBank(options = {}) {
 			],
 		},
 		balances: { DE02700934000000123456: 1675.01, DE29700934000000654321: 5100 },
+		// Umsätze, die lib-fints nicht lesen kann: IBAN -> 'no-balance' oder 'truncated' (siehe camtDocument)
+		camtDefects: {},
 		// Protokoll
 		requests: [],
 		urls: [],
@@ -239,7 +250,7 @@ async function createFakeBank(options = {}) {
 		const from = isoDay(hkcaz.from) || '0000-00-00';
 		const to = isoDay(hkcaz.to) || '9999-99-99';
 		const entries = (bank.entries[account.iban] || []).filter((e) => e.date >= from && e.date <= to);
-		const xml = camtDocument(account, entries, { amount: bank.balances[account.iban], date: '2026-11-18' });
+		const xml = camtDocument(account, entries, { amount: bank.balances[account.iban], date: '2026-11-18' }, bank.camtDefects[account.iban]);
 		// CAMT ist UTF-8, FinTS transportiert Bytes als Latin-1-Zeichen
 		const binary = Buffer.from(xml, 'utf8').toString('latin1');
 		return seg('HICAZ', 1, { account: kti(account), camtDescriptor: CAMT_FORMAT, bookedTransactions: [binary] }, 3);

@@ -69,8 +69,8 @@ Vor jedem Commit muss `npm test` fehlerfrei sein.
   nacheinander, auch über eine Zeitüberschreitung oder ein Deploy hinweg.
 - `lib/normalize.js` – Buchungen in flache JSON-Objekte umformen, stabile IDs berechnen, Datumsumrechnung,
   `SeenTracker` für „nur neue Buchungen“.
-- `lib/store.js`, `lib/redact.js`, `lib/errors.js`, `lib/loader.js` – Ablage, Schwärzen von PIN und TAN,
-  Fehlerklassen, Laden von lib-fints.
+- `lib/store.js`, `lib/redact.js`, `lib/errors.js`, `lib/loader.js` – Ablage, Eingriff in die Konsole
+  (Schwärzen von PIN und TAN, Abfangen von Lesefehlern der Bibliothek), Fehlerklassen, Laden von lib-fints.
 - `lib/red.js` – `stillConfigured`: ob ein Node noch in der Konfiguration von Node-RED steht.
 - `test/fake-bank.js` – simulierte Bank. Dekodiert und erzeugt echte FinTS-Nachrichten mit lib-fints.
 
@@ -147,8 +147,16 @@ Eigenheiten von lib-fints (Stand 1.5.3):
 - Empfangene Daten haben je nach Quelle ein anderes Raster (Mitternacht UTC, Mitternacht oder 12 Uhr Ortszeit,
   exakter Zeitpunkt). `toDateString` kennt alle vier. Nach Änderungen daran die Tests auch in anderen
   Zeitzonen laufen lassen, z. B. `TZ=Asia/Tokyo npm test` und `TZ=America/New_York npm test`.
-- Scheitert das Lesen eines CAMT-Dokuments, schreibt die Bibliothek nur `CAMT parsing failed` auf die
-  Konsole und liefert eine leere Liste. Der Node kann das bisher nicht erkennen.
+- Scheitert das Lesen eines Umsatzdokuments, schreibt die Bibliothek nur `CAMT parsing failed:` (oder
+  `MT940 parsing failed:`) per `console.warn` und liefert eine leere Liste – für den ganzen Abruf, auch wenn
+  nur eines von mehreren Dokumenten betroffen ist. Dafür genügt ein Bericht ohne Saldo. `lib/redact.js`
+  fängt diese Warnung während eines Umsatzabrufs ab (`withParseFailures`; welcher Abruf gemeint ist, sagt
+  `AsyncLocalStorage`), und `statements` meldet dann `REQUEST`. Die Erkennung hängt am Wortlaut der Warnung;
+  `test/session.test.js` prüft ihn in der installierten Bibliothek. Liest die Bibliothek ein Dokument falsch,
+  ohne zu scheitern, fällt das nicht auf.
+- Kann die Bibliothek eine Antwort der Bank nicht dekodieren, schreibt sie die ganze Antwort per
+  `console.error` auf die Konsole, auch ohne Debug-Option (`httpClient.js`). PIN und TAN stehen in Antworten
+  der Bank nicht, Kontodaten schon. Der Node greift dort bisher nicht ein.
 - Vorgemerkte Umsätze wertet die Bibliothek nicht aus.
 - `lib/session.js` liest ein internes Feld, `client.currentDialog.isInitialized`. Bei einem Update von
   lib-fints prüfen, ob es noch existiert; fehlt es, greift nur noch die Liste der Rückmeldecodes.
@@ -183,7 +191,6 @@ Eigenheiten von Node-RED:
   ableiten und `startCustomerOrderInteraction` überschreiben, sodass die Aufträge in einem `Dialog` gesammelt
   werden. `Dialog` ist exportiert, die Auftragsklassen sind es nicht, und `Dialog.responses` ist nach der
   Segmentkennung geordnet, liefert also je Auftragsart nur die letzte Antwort.
-- Stille CAMT-Lesefehler sichtbar machen (siehe oben).
 - Eine beschädigte Liste der gesehenen Buchungen (`seen-<id>.json`) gilt weiterhin als leer und wird
   ersetzt. Mit „nur neue Buchungen“ werden dann alle Buchungen des Zeitraums noch einmal ausgegeben, mit
   „beim ersten Abruf nur merken“ die seit dem letzten Abruf verschluckt. Das Schwesterprojekt
