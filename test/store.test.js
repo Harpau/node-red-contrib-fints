@@ -34,21 +34,20 @@ test('JsonFileStore: scheitert das Schreiben, bleibt kein Rest und die alte Fass
 	assert.deepEqual(fs.readdirSync(sub), ['ordner.json']);
 });
 
-test('JsonFileStore: eine beschädigte Datei gilt als nicht vorhanden – außer mit strict', () => {
+test('JsonFileStore: eine beschädigte Datei ist ein Fehler, kein Neuanfang', () => {
 	for (const damaged of ['{"version": 1, ', '', 'kein JSON']) {
 		const file = path.join(dir, 'kaputt.json');
 		fs.writeFileSync(file, damaged);
-		// So für die Liste der gesehenen Buchungen: Sie wird beim nächsten Speichern ersetzt.
-		assert.equal(new JsonFileStore(file).load(), undefined);
-		// Für den Stand des Bankzugangs wäre das ein stiller Neuanfang, mit dem die Anmeldesperre verloren ginge.
-		const strict = new JsonFileStore(file, { strict: true });
-		assert.throws(() => strict.load(), (err) => err.message.includes(file) && /beschädigt/.test(err.message));
+		// Als „nicht vorhanden“ behandelt, wäre das ein stiller Neuanfang: Beim Stand des Bankzugangs ginge die
+		// Anmeldesperre verloren, bei der Liste der gesehenen Buchungen gälte alles wieder als neu.
+		const store = new JsonFileStore(file);
+		assert.throws(() => store.load(), (err) => err.message.includes(file) && /beschädigt/.test(err.message));
 		assert.equal(fs.readFileSync(file, 'utf8'), damaged, 'sie bleibt unverändert');
 	}
-	// Eine fehlende Datei ist auch mit strict der normale Anfang, gültiges JSON kein Fehler.
-	assert.equal(new JsonFileStore(path.join(dir, 'fehlt.json'), { strict: true }).load(), undefined);
+	// Eine fehlende Datei ist der normale Anfang, gültiges JSON kein Fehler.
+	assert.equal(new JsonFileStore(path.join(dir, 'fehlt.json')).load(), undefined);
 	fs.writeFileSync(path.join(dir, 'gut.json'), '{"version":1}');
-	assert.deepEqual(new JsonFileStore(path.join(dir, 'gut.json'), { strict: true }).load(), { version: 1 });
+	assert.deepEqual(new JsonFileStore(path.join(dir, 'gut.json')).load(), { version: 1 });
 });
 
 test('JsonFileStore: andere Fehler des Dateisystems werden nicht verschluckt; Löschen ist wiederholbar', () => {

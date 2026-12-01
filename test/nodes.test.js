@@ -448,14 +448,59 @@ test('beschädigter Stand des Bankzugangs: Fehler STORAGE statt Neuanfang – di
 });
 
 test('Fehler ohne eigenen Code, etwa vom Dateisystem, kommen als ERROR an', async () => {
-	// Die Liste der gesehenen Buchungen lässt sich nicht lesen: An ihrer Stelle liegt ein Ordner.
-	fs.mkdirSync(path.join(stateDir, 'seen-req.json'), { recursive: true });
+	// Die Liste der gesehenen Buchungen wird unlesbar, während die Bank antwortet: An ihrer Stelle liegt
+	// dann ein Ordner. Vor dem Abruf war sie noch in Ordnung.
 	const t = await start({}, { account: GIRO, onlyNew: true });
+	t.bank.onAnswer = () => fs.mkdirSync(path.join(stateDir, 'seen-req.json'), { recursive: true });
 	await t.run();
 	assert.equal(t.errors.length, 1);
 	assert.match(t.errors[0].error.message, /EISDIR/);
 	assert.equal(t.errors[0].fintsError.code, 'ERROR', 'fremde Codes wie EISDIR gehören nicht in msg.fintsError.code');
 	assert.deepEqual(t.out, []);
+});
+
+test('beschädigte Liste der gesehenen Buchungen: Fehler STORAGE vor dem Kontakt zur Bank, kein stiller Neuanfang', async () => {
+	let t = await start({}, { account: GIRO, onlyNew: true, skipFirst: true });
+	await t.run();
+	assert.deepEqual(t.out, [], 'erster Abruf merkt sich nur den Bestand');
+	const bank = t.bank;
+	bank.entries[GIRO].push({ date: '2026-11-15', amount: 9.99, name: 'Erstattung', iban: 'DE44500105175407324931', purpose: 'Gutschrift', ref: 'R-1005' });
+	const file = path.join(stateDir, 'seen-req.json');
+
+	for (const damaged of ['{"version":1,"accounts":{"DE0270', '{"version":2,"konten":{}}']) {
+		// Die Datei wird beschädigt (oder stammt von einer Fassung mit anderem Aufbau); Node-RED startet neu.
+		const intact = fs.readFileSync(file, 'utf8');
+		fs.writeFileSync(file, damaged);
+		await helper.unload();
+		t = await start(bank, { account: GIRO, onlyNew: true, skipFirst: true });
+		const requests = bank.requests.length;
+		await t.run();
+		assert.equal(t.errors.length, 1);
+		assert.equal(t.errors[0].fintsError.code, 'STORAGE');
+		assert.match(t.errors[0].error.message, /Liste der bereits ausgegebenen Buchungen lässt sich nicht lesen/);
+		assert.match(t.errors[0].error.message, /seen-req\.json/);
+		assert.equal(bank.requests.length, requests, 'kein Kontakt zur Bank');
+		assert.equal(fs.readFileSync(file, 'utf8'), damaged, 'die Datei bleibt unverändert');
+		assert.deepEqual(t.out, []);
+		assert.equal(t.nodeStatus.at(-1).fill, 'red');
+		fs.writeFileSync(file, intact); // aus der Sicherung wiederhergestellt
+	}
+
+	// Mit der wiederhergestellten Liste kommt genau die neue Buchung – sie wurde weder verschluckt noch
+	// kommen die alten noch einmal.
+	await helper.unload();
+	t = await start(bank, { account: GIRO, onlyNew: true, skipFirst: true });
+	await t.run();
+	assert.equal(t.out.length, 1);
+	assert.deepEqual(t.out[0].payload.map((p) => p.purpose), ['Gutschrift']);
+
+	// Ohne „nur neue Buchungen“ braucht der Node die Liste nicht: Dann stört auch eine beschädigte nicht.
+	fs.writeFileSync(file, 'kein JSON');
+	await helper.unload();
+	t = await start(bank, { account: GIRO });
+	await t.run();
+	assert.deepEqual(t.errors, []);
+	assert.equal(t.out[0].payload.length, 5);
 });
 
 test('Umsätze, die sich nicht lesen lassen: Fehler statt „0 Buchungen“, und nichts gilt als ausgegeben', async () => {

@@ -100,8 +100,9 @@ vorher aus den Flows zu löschen ist kein Ausweg: Damit gehen ihre Zugangsdaten 
 - **Konto:** IBAN. Leer bedeutet: alle Konten des Zugangs.
 - **Zeitraum:** die letzten *n* Tage (Vorgabe 30)
 - **Nur Buchungen ausgeben, die noch nicht ausgegeben wurden:** Der Node merkt sich jede ausgegebene Buchung
-  dauerhaft. Sinnvoll für Benachrichtigungen oder das Fortschreiben einer Datenbank. Mit der Zusatzoption
-  gibt der allererste Abruf nichts aus, sondern merkt sich nur den Bestand.
+  in einer Datei, 800 Tage lang ab dem Buchungstag. Sinnvoll für Benachrichtigungen oder das Fortschreiben
+  einer Datenbank. Mit der Zusatzoption gibt der allererste Abruf nichts aus, sondern merkt sich nur den
+  Bestand. Lässt sich die Datei nicht lesen, ruft der Node nichts ab, statt von vorn zu beginnen.
 - **Ausgabe:** eine Nachricht je Konto mit einer Liste der Buchungen oder eine Nachricht je Buchung
 
 ### Eingang
@@ -191,7 +192,7 @@ Die Konten davor sind dann schon ausgegeben, die danach fehlen. `msg.fintsError.
 | `REQUEST` | Bank nicht erreichbar oder Antwort nicht verständlich; auch Umsätze, die sich nicht lesen lassen |
 | `TIMEOUT` | Bank hat nicht geantwortet. Solange eine Anfrage unbeantwortet ist, beginnt keine neue; der nächste Abruf wartet darauf und meldet notfalls denselben Code. Node.js gibt eine Anfrage ohne Antwort nach fünf Minuten auf. |
 | `ACCOUNT` | Konto unbekannt oder für den Abruf nicht freigeschaltet |
-| `STORAGE` | der Stand des Bankzugangs lässt sich im Benutzerverzeichnis nicht lesen oder speichern; dann meldet sich der Node nicht bei der Bank an, siehe unten |
+| `STORAGE` | der Stand des Bankzugangs lässt sich im Benutzerverzeichnis nicht lesen oder speichern, oder die Liste der bereits ausgegebenen Buchungen lässt sich nicht lesen; dann meldet sich der Node nicht bei der Bank an, siehe unten |
 | `ERROR` | jeder andere Fehler, etwa vom Dateisystem; die Meldung nennt die Ursache |
 
 ## Freigaben und Abrufhäufigkeit
@@ -277,6 +278,7 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 | `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
 | `REQUEST` mit „ließen sich aber nicht lesen“ | Die Bank hat Umsätze geliefert, die die Bibliothek lib-fints nicht lesen kann, etwa einen Bericht ohne Saldo. Der Node gibt dann für dieses Konto nichts aus, auch keine leere Liste, und merkt sich nichts als ausgegeben. Die Meldung nennt den Grund so, wie die Bibliothek ihn meldet (englisch). Betrifft es nur einzelne Tage, lassen sie sich mit `msg.from` und `msg.to` aussparen. |
 | `STORAGE` mit „ist beschädigt“ oder „hat nicht den erwarteten Aufbau“ | Die Datei `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr oder enthält nicht den Stand dieses Nodes. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
+| `STORAGE` mit „Liste der bereits ausgegebenen Buchungen“ | Die Datei `seen-<id>.json` im Ordner `fints` ist beschädigt oder hat einen unbekannten Aufbau. Mit „nur neue Buchungen“ ruft der Node dann nichts ab. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Der nächste Abruf gibt danach alle Buchungen des Zeitraums noch einmal aus; mit „beim ersten Abruf nur merken“ gibt er nichts aus und merkt sich nur den Bestand, sodass Buchungen seit dem letzten gelungenen Abruf fehlen. |
 
 Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 

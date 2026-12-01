@@ -110,6 +110,21 @@ module.exports = function (RED) {
 
 			// Validieren, bevor die Bank kontaktiert wird.
 			const range = node.operation === 'transactions' ? resolveRange(msg) : null;
+			if (range && node.onlyNew) {
+				// Auch das vor dem Kontakt zur Bank: Mit einer unlesbaren Liste gälten alle Buchungen wieder als
+				// neu, oder sie würden mit „beim ersten Abruf nur merken“ verschluckt. Und wer in der App
+				// freigeben muss, soll das nicht für einen Abruf tun, der dann doch scheitert.
+				try {
+					seen.verify();
+				} catch (err) {
+					throw new FintsError(
+						'STORAGE',
+						`Die Liste der bereits ausgegebenen Buchungen lässt sich nicht lesen (${err && err.message ? err.message : err}). ` +
+							'Deshalb wird nichts abgerufen: Buchungen würden sonst doppelt ausgegeben oder verschluckt.',
+						{ cause: err },
+					);
+				}
+			}
 
 			const info = await session.accounts(ctx, { resync: msg.resync === true });
 

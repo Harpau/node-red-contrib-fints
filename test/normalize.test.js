@@ -162,7 +162,18 @@ test('SeenTracker: vergisst sehr alte Buchungen, damit die Datei nicht endlos w�
 	assert.deepEqual(Object.keys(store.data.accounts.K.ids), ['neu']);
 });
 
-test('SeenTracker: beschädigte Datei wird wie eine leere behandelt', () => {
-	const tracker = new SeenTracker(new MemoryStore({ version: 99, quatsch: true }));
-	assert.equal(tracker.check('K', [{ id: 'a', bookingDate: daysAgo(0) }]).fresh.length, 1);
+test('SeenTracker: eine Liste mit unbekanntem Aufbau ist ein Fehler, kein Neuanfang', () => {
+	// Als leere Liste behandelt, gälten alle Buchungen wieder als neu – oder sie würden mit „beim ersten
+	// Abruf nur merken“ verschluckt.
+	for (const content of [{ version: 99, quatsch: true }, { version: 1 }, { version: 1, accounts: [] }, [], null, 'text']) {
+		const store = new MemoryStore(content);
+		const tracker = new SeenTracker(store);
+		assert.throws(() => tracker.verify(), /nicht den erwarteten Aufbau/, JSON.stringify(content));
+		assert.throws(() => tracker.check('K', [{ id: 'a', bookingDate: daysAgo(0) }]), /nicht den erwarteten Aufbau/);
+		assert.deepEqual(store.data, content, 'die Liste bleibt unverändert');
+	}
+	// Noch nichts gemerkt ist der normale Anfang.
+	const fresh = new SeenTracker(new MemoryStore());
+	fresh.verify();
+	assert.equal(fresh.check('K', [{ id: 'a', bookingDate: daysAgo(0) }]).fresh.length, 1);
 });

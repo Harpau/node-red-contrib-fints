@@ -27,9 +27,9 @@ module.exports = function (RED) {
 			// eine Anfrage an die Bank offen hat.
 			id: node.id,
 			loadLib: loader.load,
-			// strict: Eine beschädigte Datei ist ein Fehler, kein Neuanfang. Mit ihr ginge sonst der Zähler der
+			// Eine beschädigte Datei ist dort ein Fehler, kein Neuanfang: Mit ihr ginge sonst der Zähler der
 			// Anmeldesperre stillschweigend verloren.
-			store: new JsonFileStore(path.join(node.stateDir, `bank-${safeFileId(node.id)}.json`), { strict: true }),
+			store: new JsonFileStore(path.join(node.stateDir, `bank-${safeFileId(node.id)}.json`)),
 			log: (level, text) => node[level](text),
 			settings: {
 				blz: String(n.blz || '').replace(/\s+/g, ''),

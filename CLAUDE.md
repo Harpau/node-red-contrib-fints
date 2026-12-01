@@ -60,7 +60,7 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
    (`unsavedAuthFailures`). Vor und nach einem Deploy legen zwei Sitzungen denselben Zugang ab; deshalb wird
    der Zähler vor jedem Aufruf und vor dem Weiterzählen abgeglichen, und es gilt der höhere Wert
    (`_adoptKnownAuthFailures`). Eine beschädigte Datei mit dem Stand ist ein Fehler (`STORAGE`), kein
-   Neuanfang (`JsonFileStore` mit `strict`), ebenso ein Inhalt mit unbekanntem Aufbau (`_readStored`), und
+   Neuanfang (`JsonFileStore`), ebenso ein Inhalt mit unbekanntem Aufbau (`_readStored`), und
    das Deaktivieren eines Bankzugangs löscht seinen Stand nicht (`stillConfigured`): Das alles hätte den
    Zähler sonst stillschweigend auf null gesetzt. Der Zähler gehört zum Konfigurationsknoten, nicht zu den
    eingetragenen Angaben: Er bleibt, wenn Bankleitzahl, Adresse oder Benutzerkennung geändert werden
@@ -81,7 +81,9 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
   TAN-Verfahrens, Warten auf Freigabe, Anmeldesperre, dauerhafte Ablage der Bankdaten. Alle Aufrufe laufen
   nacheinander, auch über eine Zeitüberschreitung oder ein Deploy hinweg.
 - `lib/normalize.js` – Buchungen in flache JSON-Objekte umformen, stabile IDs berechnen, Datumsumrechnung,
-  `SeenTracker` für „nur neue Buchungen“.
+  `SeenTracker` für „nur neue Buchungen“. Eine beschädigte Liste oder eine mit unbekanntem Aufbau ist ein
+  Fehler; der Node prüft das vor dem Kontakt zur Bank (`verify`) und meldet `STORAGE`. Als leer behandelt,
+  kämen alle Buchungen noch einmal oder würden mit „beim ersten Abruf nur merken“ verschluckt.
 - `lib/store.js`, `lib/redact.js`, `lib/errors.js`, `lib/loader.js` – Ablage, Eingriff in die Konsole
   (Schwärzen von PIN und TAN, Abfangen von Lesefehlern der Bibliothek), Fehlerklassen, Laden von lib-fints.
 - `lib/red.js` – `stillConfigured`: ob ein Node noch in der Konfiguration von Node-RED steht.
@@ -230,11 +232,6 @@ Eigenheiten von Node-RED:
   ableiten und `startCustomerOrderInteraction` überschreiben, sodass die Aufträge in einem `Dialog` gesammelt
   werden. `Dialog` ist exportiert, die Auftragsklassen sind es nicht, und `Dialog.responses` ist nach der
   Segmentkennung geordnet, liefert also je Auftragsart nur die letzte Antwort.
-- Eine beschädigte Liste der gesehenen Buchungen (`seen-<id>.json`) gilt weiterhin als leer und wird
-  ersetzt. Mit „nur neue Buchungen“ werden dann alle Buchungen des Zeitraums noch einmal ausgegeben, mit
-  „beim ersten Abruf nur merken“ die seit dem letzten Abruf verschluckt. Das Schwesterprojekt
-  node-red-contrib-ebics meldet in diesem Fall einen Fehler; ob das hier auch so sein soll, ist nicht
-  entschieden.
 - Grenzen der Anmeldesperre, die bleiben: Sie gilt je Konfigurationsknoten, zwei Bankzugänge mit derselben
   Benutzerkennung zählen getrennt. Wird Node-RED beendet, während eine Anfrage offen ist, geht eine Ablehnung
   in deren Antwort verloren. Dasselbe gilt für eine Ablehnung, die sich nicht speichern ließ, wenn Node-RED
