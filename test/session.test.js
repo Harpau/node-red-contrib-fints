@@ -243,6 +243,32 @@ test('Umsätze, die sich nicht lesen lassen: Fehler statt leerer Liste', async (
 	assert.equal(bank.failedLogins, 0);
 });
 
+test('Umsätze, die erst nach einer Freigabe oder TAN kommen und sich nicht lesen lassen: ebenfalls ein Fehler', async () => {
+	// Verlangt die Bank eine Freigabe, liest lib-fints das Dokument erst in einer Statusabfrage oder beim
+	// Einreichen der TAN. Die Erkennung muss auch dort greifen – bei einer Bank, die jede Anmeldung freigeben
+	// lässt, ist das der einzige Weg.
+	const defect = { camtDefects: { [GIRO]: 'no-balance' } };
+	const cases = {
+		'Freigabe bei jeder Anmeldung': { loginNeedsApproval: 'always', pollsUntilApproved: 1, ...defect },
+		'Freigabe für den Auftrag': { loginNeedsApproval: false, statementsNeedApproval: true, pollsUntilApproved: 1, ...defect },
+		'TAN für den Auftrag': { loginNeedsApproval: false, statementsNeedApproval: true, tanMethods: [SMART_TAN], ...defect },
+	};
+	for (const [name, bankOptions] of Object.entries(cases)) {
+		const { bank, session, events, ctx } = await setup(bankOptions);
+		ctx.waitForTan = async () => '123456';
+		const warnings = await capturingConsole(['warn'], async () => {
+			await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
+				assert.equal(err.code, 'REQUEST', `${name}: ${err.message}`);
+				assert.match(err.message, /ließen sich aber nicht lesen: .*No balance information found/);
+				return true;
+			});
+		});
+		assert.deepEqual(warnings, [], name);
+		assert.ok(events.some((e) => e.state === 'approval-required' || e.state === 'tan-required'), `${name}: es gab eine Freigabe`);
+		assert.equal(bank.failedLogins, 0);
+	}
+});
+
 test('Lesefehler bei gleichzeitigen Abrufen zweier Bankzugänge: nur der betroffene scheitert', async () => {
 	const first = await setup({ loginNeedsApproval: false, camtDefects: { [GIRO]: 'no-balance' } });
 	const second = await setup(first.bank); // eigene Sitzung mit eigenem Stand, dieselbe Bank
@@ -502,6 +528,13 @@ test('nicht gespeicherte Ablehnung übersteht einen Deploy: kein dritter Versuch
 	const third = await setup(bank, {}, store);
 	await rejectsWithCode(third.session.balance(GIRO, third.ctx), 'AUTH_BLOCKED');
 	assert.equal(bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
+
+	// Der Zähler, den die erste Sitzung im Arbeitsspeicher weitergereicht hat, ist mit dem Speichern erledigt.
+	// Nach dem Aufheben der Sperre darf er nicht wieder aufleben.
+	third.session.resetAuthBlock();
+	assert.equal(store.data.authFailures, 0);
+	await third.session.accounts(third.ctx); // gleicht den Stand ab, ohne die Bank zu fragen
+	assert.equal(store.data.authFailures, 0, 'der weitergereichte Zähler lebt nicht wieder auf');
 });
 
 test('gelungene Anmeldung, deren Zähler sich nicht zurückgesetzt speichern ließ: der alte Wert lebt nicht wieder auf', async () => {
@@ -940,6 +973,49 @@ test('msg.resetAuthBlock, während die eigene zweite Anmeldung noch unterwegs is
 	}
 });
 
+test('verlassene Statusabfrage, deren Ablehnung nach dem Aufheben der Sperre eintrifft: zählt vom alten Stand weiter', async () => {
+	// Wie oben, nur trifft die Ablehnung nicht die Anmeldung selbst, sondern eine Statusabfrage danach: Die
+	// PIN wird bei der Bank geändert, während der Node auf die Freigabe wartet.
+	const first = await setup({ loginNeedsApproval: false });
+	await first.session.accounts(first.ctx);
+	const { bank, store } = first;
+	bank.pin = 'inzwischen-geaendert';
+	const s1 = await setup(bank, {}, store);
+	await assert.rejects(s1.session.balance(GIRO, s1.ctx), (err) => err.authFailure === true);
+	assert.equal(store.data.authFailures, 1);
+	bank.pin = '12345';
+	bank.loginNeedsApproval = 'always';
+	bank.pollsUntilApproved = 5;
+
+	let release = null;
+	const s2 = await setup(bank, {}, store, {
+		sleep: async () => {
+			if (!release) {
+				bank.pin = 'wieder-geaendert';
+				release = bank.hold(); // die Antwort auf die Statusabfrage lässt auf sich warten
+			}
+		},
+	});
+	const trigger = new AbortController();
+	try {
+		const pending = s2.session.balance(GIRO, { ...s2.ctx, signal: trigger.signal });
+		await until(() => bank.failedLogins === 2);
+		trigger.abort(); // der Aufruf wird verlassen, die Statusabfrage läuft weiter
+		await rejectsWithCode(pending, 'ABORTED');
+		s2.session.resetAuthBlock();
+		assert.equal(store.data.authFailures, 0);
+	} finally {
+		if (release) {
+			release();
+		}
+	}
+	await tick();
+	assert.equal(store.data.authFailures, 2, 'die verspätete Ablehnung zählt vom Stand beim Absenden weiter');
+	const s3 = await setup(bank, {}, store);
+	await rejectsWithCode(s3.session.balance(GIRO, s3.ctx), 'AUTH_BLOCKED');
+	assert.equal(bank.failedLogins, 2, 'kein dritter Versuch bei der Bank');
+});
+
 test('gelöschter Bankzugang: eine verspätete Antwort legt nichts mehr ab', async () => {
 	const first = await setup({}, { pin: 'falsch' });
 	const release = first.bank.hold();
@@ -1319,7 +1395,11 @@ test('der Eingriff in die Konsole besteht nur während der Bankaufrufe, nicht be
 });
 
 test('fremder Eingriff in die Konsole während eines Aufrufs: er bleibt erhalten, und die Debug-Ausgabe warnt', async () => {
-	const original = console.log;
+	const real = console.log;
+	// Steht für das, was vor allen Eingriffen in der Konsole stand. Nicht das echte console.log: Dieser Test
+	// lässt die Debug-Ausgabe absichtlich ungefiltert durch, und die soll nicht im Protokoll der Tests landen.
+	const original = () => {};
+	console.log = original;
 	try {
 		// Anderer Code ersetzt console.log, während die Bank antwortet, und lässt es so.
 		let t = await setup({ loginNeedsApproval: false }, { debug: true });
@@ -1353,7 +1433,7 @@ test('fremder Eingriff in die Konsole während eines Aufrufs: er bleibt erhalten
 		assert.equal(console.log, quiet);
 		assert.ok(!t.logs.some((l) => /anderer Code die Konsole/.test(l.text)));
 	} finally {
-		console.log = original;
+		console.log = real;
 	}
 });
 

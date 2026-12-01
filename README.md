@@ -280,8 +280,10 @@ der Node nicht, ob die Bank die Anmeldung gezählt hat; auch das zählt er nicht
   aus, also auch Kontonummern, Namen und Umsätze. PIN, TAN, Benutzerkennung, Kunden-ID und Produkt-ID werden
   durch `***` ersetzt. Dafür filtert der Node die Konsolenausgabe von Node-RED, solange ein Aufruf an die Bank
   läuft. Ersetzt anderer Code im selben Node-RED die Konsole in dieser Zeit ebenfalls, ist das Schwärzen nicht
-  mehr sicher; der Node schreibt dann eine Warnung ins Log. Die Option nur zur Fehlersuche und nur
-  vorübergehend einschalten, und ein Log vor dem Weitergeben durchsehen.
+  mehr sicher; der Node schreibt dann eine Warnung ins Log. Geschwärzt wird jede Stelle, an der die Zeichenfolge
+  vorkommt: Steht eine kurze PIN zufällig auch in einer Kontonummer, verrät die geschwärzte Stelle sie dem,
+  der die Kontonummer kennt. Die Option nur zur Fehlersuche und nur vorübergehend einschalten, und ein Log vor
+  dem Weitergeben durchsehen.
 - Kann die Bibliothek lib-fints eine Antwort der Bank gar nicht entschlüsseln, schreibt sie diese Antwort auch
   ohne die Option auf die Konsole von Node-RED und damit in der Regel ins Log. Darin können Kontodaten stehen,
   PIN und TAN nicht.
@@ -296,8 +298,8 @@ der Node nicht, ob die Bank die Anmeldung gezählt hat; auch das zählt er nicht
 | `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Tritt der Fehler schon bei der Anmeldung auf, greift die Anmeldesperre: erst mit `msg.resetAuthBlock = true` aufheben, dann mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
 | `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
 | `REQUEST` mit „ließen sich aber nicht lesen“ | Die Bank hat Umsätze geliefert, die die Bibliothek lib-fints nicht lesen kann, etwa einen Bericht ohne Saldo. Der Node gibt dann für dieses Konto nichts aus, auch keine leere Liste, und merkt sich nichts als ausgegeben. Sind mehrere Konten abzurufen, endet der Abruf hier; die Konten danach lassen sich einzeln abrufen, mit `msg.account` oder einem eigenen FinTS-Node je Konto. Die Meldung nennt den Grund so, wie die Bibliothek ihn meldet (englisch). Betrifft es nur einzelne Tage, lassen sie sich mit `msg.from` und `msg.to` aussparen. |
-| `STORAGE` mit „ist beschädigt“ oder „hat nicht den erwarteten Aufbau“ | Die Datei `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr oder enthält nicht den Stand dieses Nodes. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
-| `STORAGE` mit „Liste der bereits ausgegebenen Buchungen“ | Die Datei `seen-<id>.json` im Ordner `fints` ist beschädigt oder hat einen unbekannten Aufbau. Mit „nur neue Buchungen“ ruft der Node dann nichts ab. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Der nächste Abruf gibt danach alle Buchungen des Zeitraums noch einmal aus; mit „beim ersten Abruf nur merken“ gibt er nichts aus und merkt sich nur den Bestand, sodass Buchungen seit dem letzten gelungenen Abruf fehlen. |
+| `STORAGE` mit „Der Stand des Bankzugangs lässt sich nicht lesen“ und „ist beschädigt“ oder „hat nicht den erwarteten Aufbau“ | Die Meldung nennt die Datei: `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr oder enthält nicht den Stand dieses Nodes. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
+| `STORAGE` mit „Die Liste der bereits ausgegebenen Buchungen lässt sich nicht lesen“ | Hier geht es um eine andere Datei, `seen-<id>.json` im Ordner `fints`; sie ist beschädigt oder hat einen unbekannten Aufbau. Die Datei `bank-<id>.json` dabei nicht anrühren. Mit „nur neue Buchungen“ ruft der Node dann nichts ab. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Der nächste Abruf gibt danach alle Buchungen des Zeitraums noch einmal aus; mit „beim ersten Abruf nur merken“ gibt er nichts aus und merkt sich nur den Bestand, sodass Buchungen seit dem letzten gelungenen Abruf fehlen. |
 
 Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 
