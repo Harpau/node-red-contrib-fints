@@ -219,14 +219,19 @@ das nicht auslöst, gilt:
 - Nach zwei Ablehnungen in Folge bleibt er gesperrt, auch über Neustarts hinweg, bis ein FinTS-Node eine
   Nachricht mit `msg.reset = true` erhält. Vorher die Zugangsdaten prüfen, am besten durch eine Anmeldung im
   Online-Banking der Bank.
+- Der Zähler gehört zum Bankzugang, nicht zu den eingetragenen Angaben. Er bleibt, wenn Bankleitzahl,
+  FinTS-URL oder Benutzerkennung geändert werden; zurückgesetzt wird er nur durch eine gelungene Anmeldung
+  oder durch `msg.reset = true`.
 - Antwortet die Bank erst nach einer Zeitüberschreitung oder einem Deploy, wartet der nächste Abruf auf diese
-  Antwort, statt sich parallel anzumelden. Lehnt sie darin die Anmeldung ab, zählt das ebenfalls. Über einen
-  Neustart von Node-RED hinweg gilt das nicht: Eine Antwort, die dann noch aussteht, geht verloren.
+  Antwort, statt sich parallel anzumelden. Lehnt sie darin die Anmeldung ab, zählt das ebenfalls, auch wenn
+  inzwischen `msg.reset = true` eingetroffen ist: Aufheben lässt sich nur, was die Bank schon beantwortet hat.
+  Über einen Neustart von Node-RED hinweg gilt das nicht: Eine Antwort, die dann noch aussteht, geht verloren.
 - Ohne speicherbaren Stand meldet sich der Node nicht an. Lässt sich im Benutzerverzeichnis nicht lesen oder
   schreiben, etwa weil es voll oder schreibgeschützt ist, endet jeder Abruf mit `STORAGE`, ohne die Bank zu
   kontaktieren. Sonst ließe sich eine Ablehnung nicht über einen Neustart hinweg zählen. Auch
   `msg.reset = true` wirkt nur, wenn es sich speichern lässt.
-- Dasselbe gilt, wenn die Datei mit dem Stand des Bankzugangs beschädigt ist, etwa nach einem Stromausfall.
+- Dasselbe gilt, wenn die Datei mit dem Stand des Bankzugangs beschädigt ist, etwa nach einem Stromausfall,
+  oder etwas anderes enthält als den Stand dieses Nodes.
   Der Node beginnt dann nicht stillschweigend von vorn, denn damit wären die gezählten Ablehnungen vergessen.
   Was zu tun ist, steht unter [Fehlersuche](#fehlersuche).
 - Die Sperre übersteht es, wenn der Bankzugang, ein FinTS-Node oder sein Tab deaktiviert und wieder
@@ -267,11 +272,11 @@ falsche Produkt-ID. Netzwerkfehler und abgelehnte oder ausgebliebene Freigaben z
 | Meldung | Hinweis |
 | --- | --- |
 | `[9931]`, `[9942]`, `[9340]` oder „PIN“ im Text | Benutzerkennung oder PIN stimmen nicht. Erst im Online-Banking der Bank prüfen, dann korrigieren. |
-| Fehler schon bei der ersten Anmeldung, ohne Hinweis auf die PIN | Produkt-ID, BLZ und FinTS-URL prüfen. |
+| Fehler schon bei der ersten Anmeldung, ohne Hinweis auf die PIN | Produkt-ID, BLZ und FinTS-URL prüfen. Auch dieser Fehler zählt für die Anmeldesperre, und eine Korrektur der Angaben hebt sie nicht auf: Nach zwei Ablehnungen braucht es `msg.reset = true`. |
 | `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Tritt der Fehler schon bei der Anmeldung auf, greift die Anmeldesperre: erst mit `msg.reset = true` aufheben, dann mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
 | `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
 | `REQUEST` mit „ließen sich aber nicht lesen“ | Die Bank hat Umsätze geliefert, die die Bibliothek lib-fints nicht lesen kann, etwa einen Bericht ohne Saldo. Der Node gibt dann für dieses Konto nichts aus, auch keine leere Liste, und merkt sich nichts als ausgegeben. Die Meldung nennt den Grund so, wie die Bibliothek ihn meldet (englisch). Betrifft es nur einzelne Tage, lassen sie sich mit `msg.from` und `msg.to` aussparen. |
-| `STORAGE` mit „ist beschädigt“ | Die Datei `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
+| `STORAGE` mit „ist beschädigt“ oder „hat nicht den erwarteten Aufbau“ | Die Datei `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr oder enthält nicht den Stand dieses Nodes. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
 
 Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 

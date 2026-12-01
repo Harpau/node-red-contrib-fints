@@ -9,6 +9,14 @@
 - Die Bibliothek lib-fints ist auf die Fassung 1.5.3 festgelegt, mit der die Tests laufen. Bisher hätte eine
   Installation jede neuere 1.x-Fassung genommen, ohne dass sie hier ausprobiert wäre
 - Die Tests laufen in der CI jetzt mit allen versprochenen Fassungen: Node.js 18 bis 26, Node-RED 3.1 bis 5.0
+- Anmeldesperre: Der Zähler der abgelehnten Anmeldungen bleibt, wenn im Bankzugang Bankleitzahl, FinTS-URL
+  oder Benutzerkennung geändert werden. Bisher begann er dann bei null: Nach zwei Ablehnungen genügte ein
+  Schrägstrich hinter der URL, und die Bank bekam mit derselben falschen PIN einen dritten Versuch
+- Anmeldesperre: Eine Ablehnung zählt vom Stand beim Absenden weiter, auch wenn die Sperre aufgehoben wird,
+  während die Anmeldung noch unterwegs ist. Bisher war danach eine Ablehnung vergessen, und der nächste Deploy
+  erlaubte einen Versuch zu viel
+- Ein abgelegter Stand, der gültiges JSON ist, aber nicht der Stand dieses Nodes, ist wie eine beschädigte
+  Datei ein Fehler (`STORAGE`) und kein Neuanfang
 - Umsätze, die sich nicht lesen lassen, sind ein Fehler (`REQUEST`) und keine leere Liste mehr. Die Bibliothek
   lib-fints meldet einen solchen Lesefehler nur als Warnung auf der Konsole und liefert dann keine Buchungen,
   als gäbe es keine; dafür genügt ein Bericht der Bank ohne Saldo. Bisher endete der Abruf dann grün mit

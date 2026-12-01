@@ -52,15 +52,19 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
    automatischen weiteren Versuch, nach zwei Ablehnungen in Folge nur noch nach `msg.reset = true`
    (`lib/session.js`: `_checkBlocked`, `_looksLikeAuthFailure`, `_registerAuthFailure`). Das gilt auch für
    eine Ablehnung, die erst nach einer Zeitüberschreitung oder einem Deploy eintrifft (`_waitForAbandoned`,
-   `_lateResponse`). Ohne speicherbaren Stand gibt es keinen Kontakt zur Bank: `_requireStorage` speichert
+   `_lateResponse`), und zwar vom Zählerstand beim Absenden aus, auch wenn inzwischen ein `msg.reset`
+   eingetroffen ist (`sentWith`): Aufheben lässt sich nur, was die Bank schon beantwortet hat. Ohne speicherbaren Stand gibt es keinen Kontakt zur Bank: `_requireStorage` speichert
    vor jedem Aufruf und meldet sonst `STORAGE`, weil sich eine Ablehnung nicht über einen Neustart hinweg
    zählen ließe. Fällt das Speichern erst während eines Aufrufs aus, wird die Antwort der Bank trotzdem
    ausgewertet (`_persist`), und eine Ablehnung bleibt für die nächste Sitzung im Arbeitsspeicher
    (`unsavedAuthFailures`). Vor und nach einem Deploy legen zwei Sitzungen denselben Zugang ab; deshalb wird
    der Zähler vor jedem Aufruf und vor dem Weiterzählen abgeglichen, und es gilt der höhere Wert
    (`_adoptKnownAuthFailures`). Eine beschädigte Datei mit dem Stand ist ein Fehler (`STORAGE`), kein
-   Neuanfang (`JsonFileStore` mit `strict`), und das Deaktivieren eines Bankzugangs löscht seinen Stand nicht
-   (`stillConfigured`): Beides hätte den Zähler sonst stillschweigend auf null gesetzt. Keine automatischen
+   Neuanfang (`JsonFileStore` mit `strict`), ebenso ein Inhalt mit unbekanntem Aufbau (`_readStored`), und
+   das Deaktivieren eines Bankzugangs löscht seinen Stand nicht (`stillConfigured`): Das alles hätte den
+   Zähler sonst stillschweigend auf null gesetzt. Der Zähler gehört zum Konfigurationsknoten, nicht zu den
+   eingetragenen Angaben: Er bleibt, wenn Bankleitzahl, Adresse oder Benutzerkennung geändert werden
+   (`_loadState`); nur die Bankdaten beginnen dann von vorn. Keine automatischen
    Wiederholungen einbauen, auch nicht „nur einmal“.
 5. **Nur lesen.** Überweisungen und andere Aufträge, die Geld bewegen, werden nicht eingebaut, solange der
    Nutzer das nicht ausdrücklich verlangt.
