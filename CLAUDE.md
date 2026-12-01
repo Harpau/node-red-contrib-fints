@@ -1,7 +1,8 @@
 # node-red-contrib-fints
 
 Node-RED-Nodes, die über FinTS 3.0 (PIN/TAN) Kontoumsätze, Kontostände und Kontenlisten deutscher Banken
-lesen. Erster Einsatzfall ist eine VR-Bank (Rechenzentrum Atruvia) mit VR SecureGo plus, also Freigabe in
+lesen. Das Paket heißt `@compeso/node-red-contrib-fints` (bis 0.2.0-beta.3 `node-red-contrib-fints`), das
+Repository liegt unter `Harpau/node-red-contrib-fints` auf GitHub. Erster Einsatzfall ist eine VR-Bank (Rechenzentrum Atruvia) mit VR SecureGo plus, also Freigabe in
 der Banking-App statt TAN-Eingabe.
 
 Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. Das bleibt so.
@@ -25,7 +26,7 @@ gehören sie in die Testbank und in den Abschnitt „Wissen über FinTS und Atru
 | `npm test` | Alle Tests. Ohne Netzwerk, dauert wenige Sekunden. |
 | `node --test --test-name-pattern="PIN" test/session.test.js` | Einzelne Tests. |
 | `npm run dev` | Lokales Node-RED auf Port 1880 (`PORT=…` ändert ihn), lädt `nodes/` aus dem Arbeitsverzeichnis. |
-| `npm pack` | Installierbares Paket `node-red-contrib-fints-<version>.tgz`. |
+| `npm pack` | Installierbares Paket `compeso-node-red-contrib-fints-<version>.tgz`. |
 
 Vor jedem Commit muss `npm test` fehlerfrei sein.
 
@@ -86,6 +87,10 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
 
 - CommonJS ohne Build-Schritt. JavaScript mit Tabs, HTML und JSON mit vier Leerzeichen (`.editorconfig`).
 - lib-fints ist ein reines ES-Modul und wird nur über `lib/loader.js` geladen (dynamischer Import).
+- lib-fints steht in `package.json` mit genauer Versionsnummer, ohne `^`. Wer das Paket installiert, soll die
+  Fassung bekommen, mit der die Tests gelaufen sind: Der Node liest ein internes Feld der Bibliothek und
+  achtet auf den Wortlaut zweier Warnungen (siehe „Eigenheiten von lib-fints“). Eine neue Fassung der
+  Bibliothek wird hier eingetragen, getestet und mit einer neuen Fassung des Pakets ausgeliefert.
 - Fehler sind `FintsError` mit einem `code` aus der Liste in `lib/errors.js`. Ein neuer Code gehört auch in
   die README und in den Hilfetext von `nodes/fints-request.html`; `test/editor.test.js` prüft das.
 - Jede Eigenschaft in `defaults` oder `credentials` einer Editor-Datei braucht ein Eingabefeld mit passender
@@ -188,6 +193,28 @@ Eigenheiten von Node-RED:
   3.1.15.
 - Für einen Node in einem Subflow wird nichts gelöscht, auch nicht, wenn die Instanz oder der ganze Subflow
   gelöscht wird (ausprobiert am 29.11.2026 mit Node-RED 5.0.10). Seine Liste bleibt dann liegen.
+- Paketwechsel bei gleichen Node-Typen, hier von `node-red-contrib-fints` zu `@compeso/node-red-contrib-fints`
+  (ausprobiert am 01.12.2026 mit Node-RED 5.0.10, 4.1.18 und 3.1.15 in einem echten Node-RED gegen die
+  Testbank):
+  - Die Palette entfernt kein Paket, dessen Typen in einem Flow stehen (`DELETE /nodes/…` → 400
+    `type_in_use`), auch nicht, wenn ein zweites Paket dieselben Typen mitbringt.
+  - Das neue Paket lässt sich neben dem alten installieren, seine Node-Sets melden aber `already registered`;
+    es bleibt beim alten. Nach einem Neustart war es umgekehrt (das neue Paket aktiv, das alte mit
+    `type_already_registered`); auf diese Reihenfolge ist kein Verlass.
+  - Der Tausch auf der Kommandozeile bei gestopptem Node-RED (`npm uninstall` alt, `npm install` neu) lässt
+    `flows.json`, `flows_cred.json` und den Ordner `fints` unberührt. Danach laufen die Flows weiter: keine neue
+    Synchronisation, dieselbe Kundensystem-ID, nichts gilt als neu, und der Zähler der Anmeldesperre zählt
+    weiter. Beim ersten Start steht einmal `Missing node modules` im Log.
+  - Wer die FinTS-Nodes löscht, um das alte Paket in der Palette entfernen zu können, verliert deren
+    Zugangsdaten und Dateien.
+- Die Palette installiert eine hochgeladene Datei über `POST /nodes` mit dem Feld `tarball`. Node-RED 5 legt
+  sie unter `<Benutzerverzeichnis>/nodes/` ab und trägt sie als `file:nodes/…tgz` in dessen `package.json` ein.
+- Im Import-Dialog steht das Beispiel unter dem Paketnamen samt Scope
+  (`GET /library/examples/flows/@compeso/node-red-contrib-fints/`).
+- Die Palette sucht nur im Katalog `https://catalogue.nodered.org/catalogue.json` (Vorgabe von
+  `editorTheme.palette.catalogues`, nachgesehen im Quelltext von 5.0.10). In den Katalog kommt ein Paket nur,
+  wenn es auf npmjs.com liegt und auf flows.nodered.org angemeldet wurde; von selbst geschieht das seit
+  April 2020 nicht mehr (nodered.org, „Packaging“).
 
 ## Offene Punkte
 
@@ -215,5 +242,6 @@ Eigenheiten von Node-RED:
   Dateien im Ordner `fints` sind dort nicht auf den Benutzer beschränkt.
 - Für TAN-Verfahren mit Lesegerät (Flickercode, Foto) gibt es nur die Rohdaten, keine Anzeige.
 - lib-fints kann auch Kreditkartenumsätze, Depots und elektronische Kontoauszüge; der Node bietet sie nicht an.
-- Vor einer Veröffentlichung auf npm: eigener Paketname mit Scope, `private` entfernen, `repository` in
-  `package.json` eintragen, Texte über `locales/` übersetzbar machen.
+- Die Texte der Oberfläche stehen fest in den HTML- und JS-Dateien und sind deutsch. Über `locales/`
+  übersetzbar wären sie erst mit einer englischen Grundfassung, weil Node-RED auf `en-US` zurückfällt. Ob
+  das kommen soll, ist nicht entschieden.

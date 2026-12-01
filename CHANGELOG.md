@@ -2,6 +2,13 @@
 
 ## 0.2.0 – noch nicht veröffentlicht
 
+- Das Paket heißt jetzt `@compeso/node-red-contrib-fints`. Die Node-Typen und der Ordner `fints` im
+  Benutzerverzeichnis heißen wie bisher; Flows, Zugangsdaten und gespeicherter Stand bleiben erhalten, wenn das
+  alte Paket `node-red-contrib-fints` auf der Kommandozeile gegen das neue getauscht wird. Die README
+  beschreibt den Umstieg
+- Die Bibliothek lib-fints ist auf die Fassung 1.5.3 festgelegt, mit der die Tests laufen. Bisher hätte eine
+  Installation jede neuere 1.x-Fassung genommen, ohne dass sie hier ausprobiert wäre
+- Die Tests laufen in der CI jetzt mit allen versprochenen Fassungen: Node.js 18 bis 26, Node-RED 3.1 bis 5.0
 - Umsätze, die sich nicht lesen lassen, sind ein Fehler (`REQUEST`) und keine leere Liste mehr. Die Bibliothek
   lib-fints meldet einen solchen Lesefehler nur als Warnung auf der Konsole und liefert dann keine Buchungen,
   als gäbe es keine; dafür genügt ein Bericht der Bank ohne Saldo. Bisher endete der Abruf dann grün mit

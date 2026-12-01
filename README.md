@@ -1,4 +1,4 @@
-# node-red-contrib-fints
+# @compeso/node-red-contrib-fints
 
 Node-RED-Nodes, die über FinTS 3.0 (früher HBCI) mit PIN/TAN Kontoumsätze, Kontostände und die Kontenliste
 einer Bank abrufen. Freigaben per Banking-App (entkoppelte TAN-Verfahren wie VR SecureGo plus) werden
@@ -23,19 +23,44 @@ Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.
 
 ## Installation
 
-In Node-RED unter *Palette verwalten → Installieren* die Datei `node-red-contrib-fints-<Version>.tgz` hochladen
-(Upload-Symbol neben dem Suchfeld). Oder auf der Kommandozeile:
+Jede Fassung liegt als Datei `compeso-node-red-contrib-fints-<Version>.tgz` unter
+[Releases](https://github.com/Harpau/node-red-contrib-fints/releases). In Node-RED unter *Palette verwalten →
+Installieren* diese Datei hochladen (Upload-Symbol neben dem Suchfeld). Oder auf der Kommandozeile im
+Benutzerverzeichnis von Node-RED:
 
 ```
 cd ~/.node-red
-npm install /pfad/zu/node-red-contrib-fints-<Version>.tgz
+npm install /pfad/zu/compeso-node-red-contrib-fints-<Version>.tgz
 ```
 
 und Node-RED neu starten. Die Nodes stehen danach in der Palette unter *Banking*.
 
 Bei der Installation lädt npm die Bibliothek lib-fints aus dem Internet nach. Wer eine neuere Fassung über
-eine vorhandene installiert, muss Node-RED danach neu starten. Dieselbe Versionsnummer nimmt die Palette kein
-zweites Mal an; dann die alte Fassung erst entfernen.
+eine vorhandene installiert, muss Node-RED danach neu starten.
+
+### Umstieg von `node-red-contrib-fints`
+
+Die Vorabfassungen bis 0.2.0-beta.3 hießen `node-red-contrib-fints`. Die Node-Typen und der Ordner `fints` im
+Benutzerverzeichnis heißen weiter wie bisher. Flows, Zugangsdaten, die Liste der ausgegebenen Buchungen und der
+Stand des Bankzugangs samt Anmeldesperre bleiben deshalb erhalten, wenn das Paket auf der Kommandozeile
+getauscht wird:
+
+1. Node-RED stoppen.
+2. Im Benutzerverzeichnis von Node-RED (meist `~/.node-red`):
+
+   ```
+   npm uninstall node-red-contrib-fints
+   npm install /pfad/zu/compeso-node-red-contrib-fints-<Version>.tgz
+   ```
+
+3. Node-RED starten. Beim ersten Start steht einmal `Missing node modules: node-red-contrib-fints` im Log;
+   das ist nur der Hinweis, dass das alte Paket nicht mehr da ist.
+
+In der Palette gelingt der Tausch nicht. Sie entfernt kein Paket, dessen Nodes in einem Flow stehen, und das
+neue Paket lässt sich neben dem alten zwar installieren, meldet dann aber `already registered`. Wer es so
+installiert hat, entfernt das alte Paket wie in Schritt 1 bis 3, nur ohne die zweite Zeile. Die FinTS-Nodes
+vorher aus den Flows zu löschen ist kein Ausweg: Damit gehen ihre Zugangsdaten und ihre Dateien im Ordner
+`fints` verloren.
 
 ## Einrichtung
 
@@ -56,7 +81,7 @@ zweites Mal an; dann die alte Fassung erst entfernen.
    zeigt der Debug-Node die Konten.
 
 3. Den Abruf auf **Umsätze** umstellen. Ein fertiges Beispiel liegt unter *Import → Beispiele →
-   node-red-contrib-fints*.
+   @compeso/node-red-contrib-fints*.
 
 ### Volks- und Raiffeisenbanken (Atruvia)
 
@@ -267,7 +292,7 @@ Für die Entwicklung ist Node.js ab 22.9 nötig: `npm ci` installiert Node-RED 5
 normalerweise laufen.
 
 ```
-git clone <Adresse des Repositorys>
+git clone https://github.com/Harpau/node-red-contrib-fints.git
 cd node-red-contrib-fints
 npm ci
 npm test
@@ -277,7 +302,7 @@ npm test
 | --- | --- |
 | `npm test` | alle Tests, ohne Netzwerk |
 | `npm run dev` | lokales Node-RED auf <http://127.0.0.1:1880/>, das die Nodes direkt aus `nodes/` lädt |
-| `npm pack` | installierbares Paket `node-red-contrib-fints-<version>.tgz` bauen |
+| `npm pack` | installierbares Paket `compeso-node-red-contrib-fints-<version>.tgz` bauen |
 
 Die Tests starten keine Verbindung zu einer Bank. `test/fake-bank.js` ersetzt `fetch()` durch eine simulierte
 Bank, die echte FinTS-Nachrichten versteht und beantwortet.
@@ -298,8 +323,10 @@ npm test
 `CLAUDE.md` beschreibt Aufbau, Regeln und offene Punkte für die Arbeit mit Claude Code; `CHANGELOG.md` führt
 die Änderungen je Version.
 
-Das Paket ist als `private` markiert, damit es nicht versehentlich veröffentlicht wird. Vor einer
-Veröffentlichung auf npm sollte es einen eigenen Namen mit Scope bekommen (`@name/node-red-fints`).
+Die Bibliothek lib-fints ist in `package.json` auf eine genaue Fassung festgelegt. Der Node verlässt sich an
+zwei Stellen auf Einzelheiten der Bibliothek, die sich mit einer neuen Fassung ändern können; welche das sind,
+steht in `CLAUDE.md`. Eine neue Fassung der Bibliothek kommt deshalb erst mit einer neuen Fassung dieses
+Pakets, nachdem die Tests damit gelaufen sind.
 
 ## Lizenz
 
