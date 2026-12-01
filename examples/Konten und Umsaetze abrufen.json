@@ -10,8 +10,8 @@
         "id": "f1a7c0de00000002",
         "type": "comment",
         "z": "f1a7c0de00000001",
-        "name": "1. Bankzugang öffnen: Produkt-ID, Benutzerkennung und PIN eintragen, FinTS-URL prüfen",
-        "info": "Doppelklick auf einen der FinTS-Nodes, dann den Stift neben „Bank“.\n\nBLZ und FinTS-URL sind für die VR-Bank Ismaning Hallbergmoos Neufahrn eG vorbelegt. Die URL gilt für Banken des früheren Rechenzentrums Fiducia; im Zweifel nennt die Bank die richtige Adresse.",
+        "name": "1. Bankzugang öffnen: Bankleitzahl, FinTS-URL, Produkt-ID, Benutzerkennung und PIN eintragen",
+        "info": "Doppelklick auf einen der FinTS-Nodes, dann den Stift neben „Bank“.\n\nBankleitzahl und FinTS-URL sind die der eigenen Bank; die URL nennt die Bank, meist unter „HBCI/FinTS“. Für Volks- und Raiffeisenbanken stehen die Adressen im Hilfetext des Bankzugangs und in der README.",
         "x": 380,
         "y": 60,
         "wires": []
@@ -172,9 +172,9 @@
     {
         "id": "f1a7c0de000000ff",
         "type": "fints-config",
-        "name": "VR-Bank Ismaning Hallbergmoos Neufahrn",
-        "blz": "70093400",
-        "url": "https://fints2.atruvia.de/cgi-bin/hbciservlet",
+        "name": "",
+        "blz": "",
+        "url": "",
         "customerId": "",
         "tanMethodId": "",
         "tanMediaName": "",

@@ -47,7 +47,9 @@ module.exports = function (RED) {
 		function derive(msg, properties) {
 			const out = RED.util.cloneMessage(msg);
 			out._msgid = RED.util.generateId();
-			for (const key of ['tan', 'resetAuthBlock', 'resync']) {
+			// Steuerangaben gehören nicht ins Ergebnis – und auch kein fintsError eines früheren Fehlers, den die
+			// Eingangsnachricht noch trägt, wenn ein Catch-Node den Abruf wiederholt.
+			for (const key of ['tan', 'resetAuthBlock', 'resync', 'fintsError']) {
 				delete out[key];
 			}
 			for (const [key, value] of Object.entries(properties)) {

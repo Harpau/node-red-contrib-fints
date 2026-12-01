@@ -125,6 +125,8 @@ async function createFakeBank(options = {}) {
 		balances: { DE02700934000000123456: 1675.01, DE29700934000000654321: 5100 },
 		// Umsätze, die lib-fints nicht lesen kann: IBAN -> 'no-balance' oder 'truncated' (siehe camtDocument)
 		camtDefects: {},
+		// { status, body }: Statt der Bank antwortet ein Proxy mit einem HTTP-Fehler; die Bank sieht die Anfrage nicht
+		httpError: null,
 		// Protokoll
 		requests: [],
 		urls: [],
@@ -459,6 +461,9 @@ async function createFakeBank(options = {}) {
 		if (bank.failNextRequests > 0) {
 			bank.failNextRequests -= 1;
 			throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+		}
+		if (bank.httpError) {
+			return { ok: false, status: bank.httpError.status, text: async () => bank.httpError.body };
 		}
 		const text = Buffer.from(String(init.body), 'base64').toString('latin1');
 		const response = handle(text);

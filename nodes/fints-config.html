@@ -8,7 +8,8 @@
             customerId: { value: '' },
             tanMethodId: { value: '', validate: RED.validators.regex(/^\s*\d*\s*$/) },
             tanMediaName: { value: '' },
-            approvalTimeout: { value: 300, validate: RED.validators.regex(/^\s*\d+\s*$/) },
+            // mindestens 10 Sekunden, wie die Laufzeit es verlangt
+            approvalTimeout: { value: 300, validate: function (v) { return /^\s*\d+\s*$/.test(v) && Number(v) >= 10; } },
             debug: { value: false }
         },
         credentials: {
@@ -103,7 +104,8 @@
         <dt>TAN-Medium</dt>
         <dd>Nur nötig, wenn die Bank bei mehreren Geräten die Angabe eines Geräts verlangt.</dd>
         <dt>Freigabe</dt>
-        <dd>So lange wartet ein Abruf auf die Freigabe in der Banking-App, bevor er mit einem Fehler endet.</dd>
+        <dd>So lange wartet ein Abruf auf die Freigabe in der Banking-App, bevor er mit einem Fehler endet.
+            Mindestens 10 Sekunden.</dd>
     </dl>
     <h3>Schutz vor einer Zugangssperre</h3>
     <p>Lehnt die Bank eine Anmeldung ab, versucht dieser Zugang es nicht noch einmal, bis er neu deployt

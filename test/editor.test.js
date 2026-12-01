@@ -77,6 +77,9 @@ test('fints-config: Eingabeprüfung für BLZ, URL und Zahlenfelder', () => {
 	assert.equal(defaults.tanMethodId.validate('946'), true);
 	assert.equal(defaults.tanMethodId.validate('SecureGo'), false);
 	assert.equal(defaults.approvalTimeout.validate('300'), true);
+	assert.equal(defaults.approvalTimeout.validate('10'), true);
+	assert.equal(defaults.approvalTimeout.validate('9'), false, 'die Laufzeit wartet mindestens 10 Sekunden');
+	assert.equal(defaults.approvalTimeout.validate('0'), false);
 	assert.equal(defaults.approvalTimeout.validate(''), false);
 });
 
@@ -142,6 +145,12 @@ test('Beispiel-Flow: gültiges JSON, nur bekannte Node-Typen, keine Zugangsdaten
 				assert.ok(ids.has(node.bank), 'Bankzugang fehlt im Beispiel');
 			}
 			assert.equal(node.credentials, undefined);
+			if (node.type === 'fints-config') {
+				// Kein Beispiel mit einer bestimmten Bank: Wer es importiert und nur seine Zugangsdaten einträgt,
+				// würde sich sonst dort anmelden.
+				assert.equal(node.blz, '', 'Bankleitzahl im Beispiel muss leer sein');
+				assert.equal(node.url, '', 'FinTS-URL im Beispiel muss leer sein');
+			}
 		}
 		assert.ok(!/"(pin|userId|productId)"/.test(text));
 	}

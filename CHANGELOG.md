@@ -24,6 +24,12 @@
 - Debug-Ausgabe: Neben PIN und TAN werden auch Benutzerkennung, Kunden-ID und Produkt-ID geschwärzt, damit
   ein weitergegebenes Log sie nicht verrät. Ersetzt anderer Code die Konsole, während der Node sie filtert,
   steht eine Warnung im Log, und der Node nimmt beim Zurücksetzen nichts Fremdes mehr mit
+- Der Beispiel-Flow ist nicht mehr auf eine bestimmte Bank vorbelegt. Bankleitzahl und FinTS-URL sind leer;
+  wer ihn importiert, trägt die seiner eigenen Bank ein
+- Kleinigkeiten: Bei einem HTTP-Fehler ist die Fehlermeldung gekürzt, statt die ganze Antwort eines Proxys zu
+  enthalten. Das Feld *Freigabe* im Bankzugang verlangt mindestens 10 Sekunden, wie die Laufzeit es immer
+  schon tat. Ergebnisnachrichten tragen kein `msg.fintsError` eines früheren Fehlers mehr, wenn ein Catch-Node
+  den Abruf wiederholt
 - Eine beschädigte Liste der bereits ausgegebenen Buchungen ist ein Fehler (`STORAGE`), und zwar bevor die
   Bank gefragt wird. Bisher galt sie als leer: Mit „nur neue Buchungen“ kamen dann alle Buchungen des
   Zeitraums noch einmal, mit „beim ersten Abruf nur merken“ wurden die seit dem letzten Abruf verschluckt

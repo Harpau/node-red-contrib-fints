@@ -144,7 +144,11 @@ test('Umsätze aller Konten: je Konto eine Nachricht, Freigabe und Abschluss am 
 	assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 	assert.ok(content.includes('SYSTEM-4711'));
 	assert.ok(!content.includes('"12345"'), 'PIN steht nicht in der Datei');
-	assert.ok(!content.includes('"vrnetkey1"') || content.includes('customerId'), 'Benutzerkennung nur als Teil der Bankdaten');
+	// Die Benutzerkennung legt der Node selbst nur als Hash ab; im Klartext steht sie höchstens in den Daten,
+	// die die Bank mitschickt (hier als customerId der Konten).
+	const saved = JSON.parse(content);
+	assert.match(saved.owner.userHash, /^[0-9a-f]{64}$/);
+	assert.ok(!JSON.stringify({ ...saved, bankingInformation: undefined }).includes('vrnetkey1'));
 	assert.ok(!/"pin"/.test(content));
 	assert.deepEqual(t.errors, []);
 });
@@ -215,6 +219,16 @@ test('nur neue Buchungen, erster Abruf nur merken', async () => {
 	await t.run();
 	assert.equal(t.out.length, 1);
 	assert.deepEqual(t.out[0].payload.map((p) => p.amount), [9.99]);
+});
+
+test('Wiederholung über einen Catch-Node: der frühere Fehler wandert nicht ins Ergebnis', async () => {
+	// Die Nachricht, die ein Catch-Node weitergibt, trägt noch msg.fintsError des gescheiterten Abrufs.
+	const t = await start({}, { account: GIRO });
+	await t.run({ fintsError: { code: 'TIMEOUT' }, eigenes: 'bleibt' });
+	assert.equal(t.out.length, 1);
+	assert.equal(t.out[0].fintsError, undefined);
+	assert.equal(t.out[0].eigenes, 'bleibt');
+	assert.equal(t.status.at(-1).fintsError, undefined);
 });
 
 test('eine Nachricht je Buchung', async () => {

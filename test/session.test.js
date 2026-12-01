@@ -705,6 +705,24 @@ test('Netzwerkfehler: verständliche Meldung, keine Sperre, nächster Versuch kl
 	assert.equal(bank.failedLogins, 0);
 });
 
+test('HTTP-Fehler statt einer Antwort der Bank: Fehler REQUEST mit gekürztem Text, keine Sperre', async () => {
+	// lib-fints hängt die ganze Antwort an ihre Fehlermeldung, etwa die HTML-Seite eines Proxys.
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
+	await session.accounts(ctx);
+	bank.httpError = { status: 502, body: `<html><body>${'Bad Gateway\n'.repeat(500)}</body></html>` };
+	await assert.rejects(session.balance(GIRO, ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(err.message, /Saldenabruf fehlgeschlagen: Request failed with status code 502/);
+		assert.match(err.message, /gekürzt, \d+ Zeichen/);
+		assert.ok(err.message.length < 450, `Meldung hat ${err.message.length} Zeichen`);
+		assert.ok(!err.message.includes('\n'));
+		return true;
+	});
+	assert.equal(store.data.authFailures, 0, 'ein HTTP-Fehler ist keine abgelehnte Anmeldung');
+	bank.httpError = null;
+	assert.equal((await session.balance(GIRO, ctx)).balance.amount, 1675.01);
+});
+
 test('Bank antwortet nicht: Zeitüberschreitung statt ewigem Warten', async () => {
 	const { session, ctx } = await setup({}, { requestTimeout: 1 });
 	globalThis.fetch = () => new Promise(() => {});
