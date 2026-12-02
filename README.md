@@ -7,13 +7,16 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
 > **Stand 0.2.0:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
-> (Volks- und Raiffeisenbanken) verhält, und gegen eine echte VR-Bank erprobt. Dort liefen am 01.12.2026 mit der
-> Vorabfassung 0.2.0-beta.3 die Abrufe *Konten und TAN-Verfahren*, *Umsätze* (auch mit „nur neue Buchungen“) und
-> *Kontostand*, jeweils mit Freigabe über VR SecureGo plus. Was 0.2.0 gegenüber dieser Vorabfassung ändert,
-> steht im [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md) und ist bisher
-> nur gegen die simulierte Bank gelaufen. Die erprobte Bank verlangt für jede Anmeldung eine Freigabe, also je
-> Abruf und Konto eine; siehe [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und
-> [Grenzen](#grenzen).
+> (Volks- und Raiffeisenbanken) verhält, und gegen eine echte VR-Bank erprobt. Dort liefen am 02.12.2026 mit
+> dieser Fassung die Abrufe *Umsätze* (auch mit „nur neue Buchungen“) und *Kontostand*, und zwar nach dem Umstieg
+> von der Vorabfassung 0.2.0-beta.3 ohne neue Erstanmeldung; *Konten und TAN-Verfahren* lief dort am 01.12.2026
+> mit der Vorabfassung. Nur gegen die simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht
+> vorkommt: die Anmeldesperre nach einer abgelehnten Anmeldung, die Meldung unlesbarer Umsätze oder einer
+> beschädigten Liste der ausgegebenen Buchungen, `msg.resetAuthBlock` und die erweiterte Schwärzung der
+> Debug-Ausgabe. Was 0.2.0 gegenüber der Vorabfassung ändert, steht im
+> [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die erprobte Bank verlangt
+> für jede Anmeldung eine Freigabe über VR SecureGo plus, also je Abruf und Konto eine; siehe
+> [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und [Grenzen](#grenzen).
 
 ## Voraussetzungen
 
@@ -306,7 +309,7 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 ## Grenzen
 
 - Erprobt ist eine einzige Bank: eine VR-Bank (Atruvia) mit dem Verfahren 946 „SecureGo plus
-  (Direktfreigabe)“ und Umsätzen im Format CAMT, in zwei Läufen am 29.11. und 01.12.2026. Andere Banken,
+  (Direktfreigabe)“ und Umsätzen im Format CAMT, in drei Läufen am 29.11., 01.12. und 02.12.2026. Andere Banken,
   TAN-Verfahren mit TAN-Eingabe und das Format MT940 sind gegen keine echte Bank gelaufen. lib-fints nennt als
   getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken stehen dort nicht.
 - Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto

@@ -1,12 +1,15 @@
 # Änderungen
 
-## 0.2.0 – noch nicht veröffentlicht
+## 0.2.0 – 2026-12-02
 
 Erste veröffentlichte Fassung, als `@compeso/node-red-contrib-fints` auf npmjs.com. Die Vorabfassung
 0.2.0-beta.3 lief am 01.12.2026 gegen eine echte VR-Bank: Konten und TAN-Verfahren, Umsätze, Kontostand und
 „nur neue Buchungen“, mit Freigabe über VR SecureGo plus. Die Änderungen unten stammen aus der Vorbereitung der
-Veröffentlichung und aus einer unabhängigen Durchsicht des Codes; sie sind bisher nur gegen die simulierte
-Bank gelaufen.
+Veröffentlichung und aus einer unabhängigen Durchsicht des Codes. Mit ihnen lief 0.2.0 am 02.12.2026 gegen
+dieselbe Bank: Umstieg vom alten Paket ohne neue Erstanmeldung, Umsätze, Kontostand und „nur neue Buchungen“.
+Was in einem gewöhnlichen Abruf nicht vorkommt, ist nur gegen die simulierte Bank gelaufen: die Anmeldesperre
+nach einer abgelehnten Anmeldung, unlesbare Umsätze, eine beschädigte Liste der ausgegebenen Buchungen,
+`msg.resetAuthBlock` und die erweiterte Schwärzung der Debug-Ausgabe.
 
 **Wer von einer Vorabfassung kommt,** tauscht das Paket auf der Kommandozeile (siehe README, „Umstieg“) und
 stellt `msg.reset` auf `msg.resetAuthBlock` um.

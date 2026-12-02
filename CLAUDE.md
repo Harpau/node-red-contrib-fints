@@ -12,15 +12,17 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 Version 0.2.0, die erste Fassung zur Veröffentlichung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3
 waren Testfassungen unter dem Namen `node-red-contrib-fints`).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-zweimal gelaufen,** beide Male ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
-(Konten, Umsatzabruf, App-Freigabe) und am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
-Kontostand, „nur neue Buchungen“). Alles funktionierte; die Bank verlangt aber für jede Anmeldung eine
-Freigabe (siehe „Offene Punkte“). **Was 0.2.0 gegenüber beta.3 ändert, ist nur gegen die Testbank gelaufen:**
-die Korrekturen an der Anmeldesperre, die Erkennung unlesbarer Umsätze, die strenge Liste der gesehenen
-Buchungen, `msg.resetAuthBlock`, der engere Eingriff in die Konsole. Was darüber hinaus über die
-Atruvia-Server bekannt ist, stammt aus Erfahrungsberichten, nicht aus eigener Beobachtung. Meldet der Nutzer
-weitere Ergebnisse aus echten Läufen, gehören sie in die Testbank und in den Abschnitt „Wissen über FinTS und
-Atruvia“.
+dreimal gelaufen,** jedes Mal ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
+(Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
+Kontostand, „nur neue Buchungen“) und am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
+Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“). Alles funktionierte; die Bank verlangt aber für
+jede Anmeldung eine Freigabe (siehe „Offene Punkte“). **Was in einem gewöhnlichen Abruf nicht vorkommt, ist
+nur gegen die Testbank gelaufen:** die Anmeldesperre nach einer abgelehnten Anmeldung samt den Korrekturen aus
+0.2.0, die Erkennung unlesbarer Umsätze, die strenge Liste der gesehenen Buchungen, `msg.resetAuthBlock`, die
+Schwärzung der Debug-Ausgabe (ob sie in einem echten Lauf eingeschaltet war, ist nicht bekannt). Was darüber
+hinaus über die Atruvia-Server bekannt ist, stammt aus Erfahrungsberichten, nicht aus eigener Beobachtung.
+Meldet der Nutzer weitere Ergebnisse aus echten Läufen, gehören sie in die Testbank und in den Abschnitt
+„Wissen über FinTS und Atruvia“.
 
 ## Befehle
 
@@ -189,6 +191,16 @@ Im zweiten echten Lauf (01.12.2026, dieselbe VR-Bank, 0.2.0-beta.3, Angaben des 
   bildet das mit `loginNeedsApproval: 'always'` nach; ein anderes Verhalten als dort hat der Nutzer nicht
   gemeldet.
 
+Im dritten echten Lauf (02.12.2026, dieselbe VR-Bank, 0.2.0, Angaben des Nutzers):
+
+- Umstieg vom Paket `node-red-contrib-fints` (0.2.0-beta.3) auf `@compeso/node-red-contrib-fints` 0.2.0 in
+  der eigenen Installation des Nutzers; vorgeschlagen war der Tausch auf der Kommandozeile. Der erste Abruf
+  danach lief ohne neue Erstanmeldung.
+- Die Abrufe „Umsätze“ und „Kontostand“ funktionieren; mit „nur neue Buchungen“ kam nichts Altes noch einmal.
+- Auffälliges hat der Nutzer nicht gemeldet; gefragt war nach Fehlermeldungen und Warnungen im Log. Zu den
+  Freigaben, zur Debug-Ausgabe und zu „Konten und TAN-Verfahren“ liegt aus diesem Lauf nichts Eigenes vor.
+  An der Testbank war deshalb nichts zu ändern.
+
 Aus Berichten, nicht selbst beobachtet:
 
 - Ob eine Bank nach einer Freigabe 90 oder 180 Tage lang darauf verzichtet, entscheidet jedes Institut
@@ -254,7 +266,8 @@ Eigenheiten von Node-RED:
   - Der Tausch auf der Kommandozeile bei gestopptem Node-RED (`npm uninstall` alt, `npm install` neu) lässt
     `flows.json`, `flows_cred.json` und den Ordner `fints` unberührt. Danach laufen die Flows weiter: keine neue
     Synchronisation, dieselbe Kundensystem-ID, nichts gilt als neu, und der Zähler der Anmeldesperre zählt
-    weiter. Beim ersten Start steht einmal `Missing node modules` im Log.
+    weiter. Beim ersten Start steht einmal `Missing node modules` im Log. Am 02.12.2026 ist der Nutzer so mit
+    seiner eigenen Installation und echtem Bankzugang umgestiegen (siehe „Im dritten echten Lauf“).
   - Wer die FinTS-Nodes löscht, um das alte Paket in der Palette entfernen zu können, verliert deren
     Zugangsdaten und Dateien.
 - Die Palette installiert eine hochgeladene Datei über `POST /nodes` mit dem Feld `tarball`. Node-RED 5 legt
