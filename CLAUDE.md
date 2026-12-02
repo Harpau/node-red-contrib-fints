@@ -9,8 +9,10 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Version 0.2.0, die erste Fassung zur Veröffentlichung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3
-waren Testfassungen unter dem Namen `node-red-contrib-fints`).
+Version 0.2.0, die erste veröffentlichte Fassung: seit dem 02.12.2026 mit Tag `v0.2.0` und Release auf GitHub
+und als `@compeso/node-red-contrib-fints` auf npmjs.com; in der Flow Library ist sie noch nicht angemeldet
+(0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren Testfassungen unter dem Namen
+`node-red-contrib-fints`).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 dreimal gelaufen,** jedes Mal ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
@@ -42,7 +44,9 @@ Node-RED 5.0 mit Node.js 22, 24 und 26. `package-lock.json` hält Node-RED 5.0 f
 ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), lokal geht es genauso. Wer
 `engines` oder `node-red.version` ändert, ändert die Matrix und die README mit. Lokal ausprobiert am
 01.12.2026 unter macOS mit Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und 26.12.1 gegen Node-RED 3.1.0,
-3.1.15, 4.1.18 und 5.0.10 (nicht jede Kombination): überall alle Tests bestanden.
+3.1.15, 4.1.18 und 5.0.10 (nicht jede Kombination): überall alle Tests bestanden. In der CI unter Ubuntu
+liefen am 02.12.2026 alle sieben Kombinationen mit je 116 Tests (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3
+und 26.13.1).
 
 ## Regeln ohne Ausnahme
 
@@ -144,16 +148,45 @@ Zugriffstokens für GitHub und npm erledigt er selbst.
 2. Paket bauen (`npm pack`) und so prüfen, wie es jemand bekäme: Inhalt (`npm pack --dry-run`), Installation
    per Upload in ein leeres Node-RED, ein Abruf gegen die Testbank. Nach Änderungen am Abruf oder an der
    Anmeldesperre installiert der Nutzer das Paket bei sich und löst einen Abruf gegen seine Bank aus.
-3. `git push origin main`; abwarten, bis die CI in allen Kombinationen grün ist.
-4. Tag `v<Version>` setzen und pushen, Release auf GitHub mit dem `.tgz` als Anhang.
-5. `npm publish` durch den Nutzer. Das lässt sich praktisch nicht zurücknehmen: Zurückziehen geht nur in den
-   ersten 72 Stunden und nur ohne abhängige Pakete, und die Versionsnummer ist für immer verbraucht
-   (docs.npmjs.com, „Unpublish“, gelesen am 01.12.2026).
+3. `git push origin main`; abwarten, bis die CI in allen Kombinationen grün ist. Im Log nachsehen, nicht nur
+   am grünen Haken: Der Schritt „Versionen prüfen“ nennt die Fassungen, der Testlauf die Zahl der Tests
+   (unter Node.js 18 bis 22 als `# tests …`, darüber als `ℹ tests …`).
+4. Tag `v<Version>` setzen und pushen (einfacher Tag wie bei den Schwesterprojekten), Release auf GitHub mit
+   dem `.tgz` als Anhang und dem Abschnitt aus dem CHANGELOG als Text, jeden Absatz und Listenpunkt in einer
+   Zeile. Vorher das Paket aus einem sauberen Export des Commits bauen (`git archive <Commit>` in ein leeres
+   Verzeichnis, dort `npm pack`) und mit der Datei vergleichen: `npm pack` liefert für denselben Stand
+   bytegleich dasselbe. Ein Tag löst keinen CI-Lauf aus. Release und Tag lassen sich wieder löschen, solange
+   das Repository keine unveränderlichen Releases erzwingt (`gh api repos/<Konto>/<Name>/immutable-releases`).
+5. `npm publish --access public` durch den Nutzer, nach `npm login`. Das lässt sich praktisch nicht
+   zurücknehmen: Zurückziehen geht nur in den ersten 72 Stunden und nur ohne abhängige Pakete, und die
+   Versionsnummer ist für immer verbraucht (docs.npmjs.com, „Unpublish“, gelesen am 01.12.2026). Danach die
+   Angaben der Registry ohne Anmeldung abrufen (`https://registry.npmjs.org/@compeso%2fnode-red-contrib-fints`),
+   `dist.integrity` mit der Datei aus dem Release vergleichen und das Paket mit seinem Namen in ein leeres
+   Node-RED installieren (`POST /nodes` mit `module` und `version`), mit einem Abruf gegen die Testbank.
 6. Flow Library: beim ersten Mal auf flows.nodered.org/add/node anmelden (mit GitHub-Anmeldung), später auf
    der Seite des Nodes „request refresh“. Erst danach findet die Palette die neue Fassung.
 
 `package.json` hat kein `private` mehr: `npm publish` in diesem Verzeichnis veröffentlicht wirklich. Claude
 führt es nicht aus.
+
+So lief 0.2.0 am 02.12.2026, und was daraus folgt:
+
+- Push `5f8af45..047d412`, CI grün, Tag und Release wie oben. Der Nutzer hat die Datei aus dem Release
+  veröffentlicht (`npm publish ./compeso-node-red-contrib-fints-0.2.0.tgz`). npm und GitHub enthalten deshalb
+  bytegleich dasselbe (`dist.integrity` verglichen).
+- **Der Preis dafür:** Wird eine Datei veröffentlicht, zeigt die Registry öffentlich deren lokalen Pfad
+  (`_resolved`, samt Benutzername des Rechners). So steht es bei 0.2.0 und bei vier Fassungen der
+  Schwesterpakete; ändern lässt es sich nachträglich nicht. Beim nächsten Mal deshalb aus dem Verzeichnis
+  veröffentlichen, auf dem sauberen Stand des Tags. Dann steht dort stattdessen der Commit (`gitHead`), und
+  `dist.integrity` sollte trotzdem der Datei aus dem Release gleichen (nicht ausprobiert; nachprüfen).
+- Neben 0.2.0 steht in der Registry eine Fassung `0.0.0-stage` („Temporary package placeholder for staged
+  publishing“). npm legt sie an, wenn ein Paket über „staged publishing“ eingereicht und dann mit
+  Zwei-Faktor-Bestätigung freigegeben wird (docs.npmjs.com/staged-publishing, gelesen am 02.12.2026). Ob sie
+  bleibt, steht dort nicht. Installationen stört sie nicht: `latest` zeigt auf 0.2.0.
+- Aus der Registry installiert und gegen die Testbank abgerufen mit Node-RED 5.0.10 (Node.js 26.12.1) und
+  3.1.15 (Node.js 18.20.8): ohne Abweichung.
+- Die Anmeldung der Kommandozeile bei npm war abgelaufen (`npm whoami` → E401); vor dem Veröffentlichen
+  `npm login`.
 
 ## Wissen über FinTS und Atruvia
 
