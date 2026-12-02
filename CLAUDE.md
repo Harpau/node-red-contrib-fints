@@ -9,8 +9,8 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Version 0.2.0, die erste veröffentlichte Fassung: seit dem 02.12.2026 mit Tag `v0.2.0` und Release auf GitHub
-und als `@compeso/node-red-contrib-fints` auf npmjs.com; in der Flow Library ist sie noch nicht angemeldet
+Version 0.2.0, die erste veröffentlichte Fassung: seit dem 02.12.2026 mit Tag `v0.2.0` und Release auf GitHub,
+als `@compeso/node-red-contrib-fints` auf npmjs.com und in der Flow Library von Node-RED angemeldet
 (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren Testfassungen unter dem Namen
 `node-red-contrib-fints`).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
@@ -164,7 +164,10 @@ Zugriffstokens für GitHub und npm erledigt er selbst.
    `dist.integrity` mit der Datei aus dem Release vergleichen und das Paket mit seinem Namen in ein leeres
    Node-RED installieren (`POST /nodes` mit `module` und `version`), mit einem Abruf gegen die Testbank.
 6. Flow Library: beim ersten Mal auf flows.nodered.org/add/node anmelden (mit GitHub-Anmeldung), später auf
-   der Seite des Nodes „request refresh“. Erst danach findet die Palette die neue Fassung.
+   der Seite des Nodes „request refresh“. Erst danach findet die Palette die neue Fassung. Die Seite
+   (`flows.nodered.org/node/@compeso/node-red-contrib-fints`, dort auch die Scorecard) steht sofort; der
+   Katalog, in dem die Palette sucht, wird erst später neu erzeugt. Nachsehen lässt sich das in
+   `https://catalogue.nodered.org/catalogue.json` (`updated_at` und die Liste `modules`).
 
 `package.json` hat kein `private` mehr: `npm publish` in diesem Verzeichnis veröffentlicht wirklich. Claude
 führt es nicht aus.
@@ -187,6 +190,9 @@ So lief 0.2.0 am 02.12.2026, und was daraus folgt:
   3.1.15 (Node.js 18.20.8): ohne Abweichung.
 - Die Anmeldung der Kommandozeile bei npm war abgelaufen (`npm whoami` → E401); vor dem Veröffentlichen
   `npm login`.
+- Flow Library: vom Nutzer gegen 12:50 Uhr angemeldet, alle zwölf Prüfpunkte der Scorecard grün. Der Katalog
+  führte das Paket 25 Minuten später noch nicht; er trug den Zeitstempel vom Vorabend (20:50 UTC). Im Forum
+  von Node-RED ist von einer halben Stunde die Rede, aber auch von Tagen ohne neuen Katalog (nicht amtlich).
 
 ## Wissen über FinTS und Atruvia
 
