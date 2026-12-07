@@ -10,6 +10,14 @@
  *   - Umsätze gibt es nur als CAMT (HKCAZ, camt.052.001.08), nicht als MT940 (HKKAZ)
  *   - die erste Anmeldung ohne TAN-Verfahren liefert nur Bankparameter, keine Konten
  *
+ * Nachgebildet nach dem, was lib-fints 1.6.0 umsetzt, nicht an einer echten Bank beobachtet:
+ *   - Teillieferungen: Passt ein Ergebnis nicht in eine Nachricht, meldet die Bank 3040 mit einem
+ *     Aufsetzpunkt und liefert den Rest, wenn der Auftrag mit diesem Aufsetzpunkt wiederholt wird
+ *     (documentsPerMessage). Welche Menge eine echte Bank in eine Nachricht packt, ist nicht bekannt.
+ *   - Nachrichtennummern: Die Nachrichten eines Dialogs sind fortlaufend nummeriert, und das
+ *     Nachrichtenende (HNHBS) nennt dieselbe Nummer wie der Kopf (HNHBK). Sonst bricht die Bank den
+ *     Dialog ab. Ob und mit welchem Rückmeldecode eine echte Bank das tut, ist nicht bekannt.
+ *
  * Gesprochen wird echtes FinTS: Die Anfragen der Bibliothek lib-fints werden dekodiert, die
  * Antworten mit deren Kodierer erzeugt. Ersetzt wird nur fetch().
  */
@@ -125,8 +133,19 @@ async function createFakeBank(options = {}) {
 		balances: { DE02700934000000123456: 1675.01, DE29700934000000654321: 5100 },
 		// Umsätze, die lib-fints nicht lesen kann: IBAN -> 'no-balance' oder 'truncated' (siehe camtDocument)
 		camtDefects: {},
+		// Teillieferungen: So viele CAMT-Dokumente passen in eine Nachricht. Die Bank liefert dann je Buchungstag
+		// ein Dokument und alles Weitere erst, wenn der Auftrag mit dem Aufsetzpunkt wiederholt wird (3040).
+		// 0: alle Umsätze in einem einzigen Dokument und einer Nachricht.
+		documentsPerMessage: 0,
+		// [Code, Text]: Damit antwortet die Bank auf die Anforderung eines weiteren Teils, statt ihn zu liefern
+		continuationAnswer: null,
+		// Die Bank kündigt nach jedem Teil einen weiteren an, ohne Ende
+		endlessContinuation: false,
 		// { status, body }: Statt der Bank antwortet ein Proxy mit einem HTTP-Fehler; die Bank sieht die Anfrage nicht
 		httpError: null,
+		// Text, der statt der Antwort der Bank ankommt und keine FinTS-Nachricht ist. Die Bank hat die Anfrage
+		// verarbeitet; nur ihre Antwort ist unterwegs unbrauchbar geworden.
+		garbledAnswer: null,
 		// Protokoll
 		requests: [],
 		urls: [],
@@ -138,7 +157,10 @@ async function createFakeBank(options = {}) {
 
 	let dialogCounter = 0;
 	let referenceCounter = 0;
+	let markCounter = 0;
 	const pending = new Map();
+	// Offene Dialoge: Dialog-ID -> { id, msgNr: Nummer der letzten Nachricht, marks: Aufsetzpunkt -> Position }
+	const dialogs = new Map();
 	const updVersion = 3;
 
 	const seg = (segId, version, data, refSegNr) => encode({ header: { segId, segNr: 0, version, refSegNr }, ...data });
@@ -247,48 +269,116 @@ async function createFakeBank(options = {}) {
 		isDecoupled(secFunc) ? 'Bitte bestätigen Sie den Vorgang in Ihrer SecureGo plus App' : `Bitte geben Sie die TAN für ${what} ein.`;
 	const methodIds = () => bank.tanMethods.map((m) => String(m.id));
 
-	function statementSegment(hkcaz) {
+	/** Die CAMT-Dokumente zu einem Umsatzabruf, so wie FinTS sie transportiert. */
+	function statementDocuments(hkcaz) {
 		const account = bank.accounts.find((a) => a.iban === hkcaz.account.iban);
 		const from = isoDay(hkcaz.from) || '0000-00-00';
 		const to = isoDay(hkcaz.to) || '9999-99-99';
-		const entries = (bank.entries[account.iban] || []).filter((e) => e.date >= from && e.date <= to);
-		const xml = camtDocument(account, entries, { amount: bank.balances[account.iban], date: '2026-11-18' }, bank.camtDefects[account.iban]);
+		const all = bank.entries[account.iban] || [];
+		const entries = all.filter((e) => e.date >= from && e.date <= to);
+		const closing = { amount: bank.balances[account.iban], date: '2026-11-18' };
+		const defect = bank.camtDefects[account.iban];
+		const days = [...new Set(entries.map((e) => e.date))].sort();
+		let documents;
+		if (!(bank.documentsPerMessage > 0) || days.length === 0) {
+			documents = [camtDocument(account, entries, closing, defect)];
+		} else {
+			// Je Buchungstag ein Dokument, mit dem Saldo am Ende dieses Tages
+			documents = days.map((day) => {
+				const later = all.filter((e) => e.date > day).reduce((sum, e) => sum + e.amount, 0);
+				const ofDay = entries.filter((e) => e.date === day);
+				return camtDocument(account, ofDay, { amount: closing.amount - later, date: day }, defect);
+			});
+		}
 		// CAMT ist UTF-8, FinTS transportiert Bytes als Latin-1-Zeichen
-		const binary = Buffer.from(xml, 'utf8').toString('latin1');
-		return seg('HICAZ', 1, { account: kti(account), camtDescriptor: CAMT_FORMAT, bookedTransactions: [binary] }, 3);
+		return { account, documents: documents.map((xml) => Buffer.from(xml, 'utf8').toString('latin1')) };
+	}
+
+	/**
+	 * Ein Teil der Antwort auf einen Umsatzabruf: die Rückmeldung zum Auftrag und das Segment mit den
+	 * Umsätzen. Passt nicht alles in eine Nachricht, meldet die Bank 3040 mit einem Aufsetzpunkt. Wiederholt
+	 * der Kunde den Auftrag mit diesem Aufsetzpunkt, bekommt er den nächsten Teil – als eigenes, vollständiges
+	 * Segment, das Konto und Format noch einmal nennt.
+	 */
+	function statementPart(hkcaz, dialog) {
+		const { account, documents } = statementDocuments(hkcaz);
+		const size = bank.documentsPerMessage > 0 ? bank.documentsPerMessage : documents.length;
+		const offset = hkcaz.continuationMark ? dialog.marks.get(hkcaz.continuationMark) : 0;
+		let part = documents.slice(offset, offset + size);
+		let more = offset + size < documents.length;
+		if (bank.endlessContinuation) {
+			part = documents.slice(0, 1);
+			more = true;
+		}
+		let outcome = [20, 'Umsatzabfrage ausgeführt.'];
+		if (more) {
+			const mark = `${dialog.id}-${++markCounter}`;
+			dialog.marks.set(mark, offset + size);
+			outcome = [3040, 'Es liegen weitere Informationen vor.', [mark]];
+		}
+		return {
+			outcome,
+			segment: seg('HICAZ', 1, { account: kti(account), camtDescriptor: CAMT_FORMAT, bookedTransactions: part }, 3),
+		};
 	}
 
 	function handle(text) {
 		const message = Message.decode(text);
 		const find = (id) => message.findSegment(id);
 		const hnhbk = find('HNHBK');
+		const hnhbs = find('HNHBS');
 		const hnshk = find('HNSHK');
 		const hnsha = find('HNSHA');
 		const hktan = find('HKTAN');
+		const hkcaz = find('HKCAZ');
 		const record = {
 			ids: message.segments.map((s) => s.header.segId),
 			secFunc: hnshk && hnshk.secFunc,
 			hktan,
+			msgNr: Number(hnhbk.msgNr),
+			continuationMark: hkcaz ? hkcaz.continuationMark : undefined,
 			segments: message.segments,
 			raw: text,
 		};
 		bank.requests.push(record);
 
-		const dialogId = hnhbk.dialogId === '0' ? `DLG${++dialogCounter}` : hnhbk.dialogId;
+		const isNewDialog = hnhbk.dialogId === '0';
+		const dialogId = isNewDialog ? `DLG${++dialogCounter}` : hnhbk.dialogId;
 		const reply = (...segments) =>
 			`HNHBK:1:3+000000000000+300+${dialogId}+${hnhbk.msgNr}+${dialogId}:${hnhbk.msgNr}'` +
 			segments.flat(Infinity).join('') +
 			`HNHBS:99:1+${hnhbk.msgNr}'`;
 		const received = [10, 'Nachricht entgegengenommen.'];
 
+		if (isNewDialog) {
+			dialogs.set(dialogId, { id: dialogId, msgNr: 0, marks: new Map() });
+		}
+		const dialog = dialogs.get(dialogId);
+		// Fortlaufende Nummern, im Kopf und am Ende der Nachricht dieselbe – auch wenn ein Auftrag für eine
+		// Teillieferung wiederholt wird. Sonst ist der Dialog zu Ende.
+		const numbered = !!dialog && record.msgNr === dialog.msgNr + 1 && !!hnhbs && Number(hnhbs.msgNr) === record.msgNr;
+		if (!numbered) {
+			dialogs.delete(dialogId);
+			return reply(
+				// Ein Rückmeldungstext darf höchstens 80 Zeichen haben
+				answers('HIRMG', undefined, [
+					[9800, 'Dialog abgebrochen.'],
+					[9050, 'Dialog unbekannt oder Nachrichtennummer nicht fortlaufend.'],
+				]),
+			);
+		}
+		dialog.msgNr = record.msgNr;
+
 		const pinOk = hnsha && hnsha.customSignature && hnsha.customSignature.pin === bank.pin;
 		const userOk = hnshk && hnshk.key && hnshk.key.userId === bank.userId;
 		if (!pinOk || !userOk) {
 			bank.failedLogins += 1;
+			dialogs.delete(dialogId);
 			return reply(answers('HIRMG', undefined, [[9800, 'Dialog abgebrochen.']]), answers('HIRMS', 3, [bank.wrongPinAnswer]));
 		}
 
 		if (find('HKEND')) {
+			dialogs.delete(dialogId);
 			return reply(answers('HIRMG', undefined, [received, [100, 'Dialog beendet.']]));
 		}
 
@@ -325,11 +415,14 @@ async function createFakeBank(options = {}) {
 					updSegments(),
 				);
 			}
+			// Auch das Ergebnis eines freigegebenen Auftrags kann in Teilen kommen: der erste hier, die weiteren,
+			// wenn der Auftrag mit dem Aufsetzpunkt wiederholt wird.
+			const part = statementPart(open.request, dialog);
 			return reply(
 				answers('HIRMG', undefined, [received]),
-				answers('HIRMS', 3, [[20, 'Umsatzabfrage ausgeführt.']]),
+				answers('HIRMS', 3, [part.outcome]),
 				hitan(hktan.tanProcess, hktan.orderRef),
-				statementSegment(open.request),
+				part.segment,
 			);
 		}
 
@@ -385,7 +478,6 @@ async function createFakeBank(options = {}) {
 		}
 
 		// --- Umsätze (CAMT)
-		const hkcaz = find('HKCAZ');
 		if (hkcaz) {
 			if (!hktan || hktan.tanProcess !== '4' || hktan.segId !== 'HKCAZ' || hktan.tanMedia) {
 				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9260, 'Eine Challenge-Anfrage wurde abgebrochen.'], [3070, 'Ungültige Challenge-Anforderung.']]));
@@ -393,7 +485,15 @@ async function createFakeBank(options = {}) {
 			if (!bank.accounts.some((a) => a.iban === hkcaz.account.iban)) {
 				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9010, 'Konto unbekannt.']]));
 			}
-			if (bank.statementsNeedApproval) {
+			if (hkcaz.continuationMark) {
+				// Fortsetzung eines begonnenen Auftrags. Er ist schon freigegeben, falls das nötig war.
+				if (bank.continuationAnswer) {
+					return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [bank.continuationAnswer]));
+				}
+				if (!dialog.marks.has(hkcaz.continuationMark)) {
+					return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9010, 'Aufsetzpunkt unbekannt.']]));
+				}
+			} else if (bank.statementsNeedApproval) {
 				const reference = `REF${++referenceCounter}`;
 				pending.set(reference, { kind: 'statements', polls: bank.pollsUntilApproved, request: hkcaz });
 				return reply(
@@ -402,11 +502,12 @@ async function createFakeBank(options = {}) {
 					hitan('4', reference, challengeText(record.secFunc, 'den Umsatzabruf')),
 				);
 			}
+			const part = statementPart(hkcaz, dialog);
 			return reply(
 				answers('HIRMG', undefined, [received]),
-				answers('HIRMS', 3, [[3076, 'Starke Kundenauthentifizierung nicht notwendig.'], [20, 'Umsatzabfrage ausgeführt.']]),
+				answers('HIRMS', 3, [[3076, 'Starke Kundenauthentifizierung nicht notwendig.'], part.outcome]),
 				hitan('4', 'noref', 'nochallenge'),
-				statementSegment(hkcaz),
+				part.segment,
 			);
 		}
 
@@ -474,10 +575,11 @@ async function createFakeBank(options = {}) {
 		if (held) {
 			await held;
 		}
+		const garbled = bank.garbledAnswer;
 		return {
 			ok: true,
 			status: 200,
-			text: async () => Buffer.from(response, 'latin1').toString('base64'),
+			text: async () => (typeof garbled === 'string' ? garbled : Buffer.from(response, 'latin1').toString('base64')),
 		};
 	};
 

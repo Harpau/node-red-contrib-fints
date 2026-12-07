@@ -6,14 +6,15 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.0:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
-> (Volks- und Raiffeisenbanken) verhält, und gegen eine echte VR-Bank erprobt. Dort liefen am 02.12.2026 mit
-> dieser Fassung die Abrufe *Umsätze* (auch mit „nur neue Buchungen“) und *Kontostand*, und zwar nach dem Umstieg
-> von der Vorabfassung 0.2.0-beta.3 ohne neue Erstanmeldung; *Konten und TAN-Verfahren* lief dort am 01.12.2026
-> mit der Vorabfassung. Nur gegen die simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht
-> vorkommt: die Anmeldesperre nach einer abgelehnten Anmeldung, die Meldung unlesbarer Umsätze oder einer
-> beschädigten Liste der ausgegebenen Buchungen, `msg.resetAuthBlock` und die erweiterte Schwärzung der
-> Debug-Ausgabe. Was 0.2.0 gegenüber der Vorabfassung ändert, steht im
+> **Stand 0.2.1-beta.1:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.0. Sie hebt die Bibliothek
+> lib-fints auf 1.6.0 und ist bisher nur gegen eine simulierte Bank gelaufen, die sich wie die Server der Atruvia
+> (Volks- und Raiffeisenbanken) verhält. Gegen eine echte VR-Bank erprobt ist 0.2.0: Dort liefen am 02.12.2026
+> die Abrufe *Umsätze* (auch mit „nur neue Buchungen“) und *Kontostand*, und zwar nach dem Umstieg von der
+> Vorabfassung 0.2.0-beta.3 ohne neue Erstanmeldung; *Konten und TAN-Verfahren* lief dort am 01.12.2026 mit der
+> Vorabfassung. Nur gegen die simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht vorkommt: die
+> Anmeldesperre nach einer abgelehnten Anmeldung, die Meldung unlesbarer Umsätze oder einer beschädigten Liste
+> der ausgegebenen Buchungen, `msg.resetAuthBlock`, die erweiterte Schwärzung der Debug-Ausgabe und Umsätze, die
+> die Bank auf mehrere Nachrichten verteilt. Was sich geändert hat, steht im
 > [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die erprobte Bank verlangt
 > für jede Anmeldung eine Freigabe über VR SecureGo plus, also je Abruf und Konto eine; siehe
 > [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und [Grenzen](#grenzen).
@@ -287,9 +288,10 @@ der Node nicht, ob die Bank die Anmeldung gezählt hat; auch das zählt er nicht
   vorkommt: Steht eine kurze PIN zufällig auch in einer Kontonummer, verrät die geschwärzte Stelle sie dem,
   der die Kontonummer kennt. Die Option nur zur Fehlersuche und nur vorübergehend einschalten, und ein Log vor
   dem Weitergeben durchsehen.
-- Kann die Bibliothek lib-fints eine Antwort der Bank gar nicht entschlüsseln, schreibt sie diese Antwort auch
-  ohne die Option auf die Konsole von Node-RED und damit in der Regel ins Log. Darin können Kontodaten stehen,
-  PIN und TAN nicht.
+- Mit der Option steht auch im Log, was statt einer lesbaren Antwort der Bank ankam: eine Antwort, die keine
+  FinTS-Nachricht ist, oder der Text zu einem HTTP-Fehler. Ohne die Option stehen im Log nur die Meldungen
+  des Nodes, bei einer Ablehnung mit den Rückmeldungen der Bank, und der Node greift nicht in die Konsole von
+  Node-RED ein.
 - Die Verbindung geht direkt von Node-RED zur Bank, ohne Dienstleister dazwischen.
 
 ## Fehlersuche
@@ -312,6 +314,8 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   (Direktfreigabe)“ und Umsätzen im Format CAMT, in drei Läufen am 29.11., 01.12. und 02.12.2026. Andere Banken,
   TAN-Verfahren mit TAN-Eingabe und das Format MT940 sind gegen keine echte Bank gelaufen. lib-fints nennt als
   getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken stehen dort nicht.
+- Verteilt eine Bank die Umsätze auf mehrere Nachrichten, holt der Node alle Teile oder meldet einen Fehler.
+  Das ist nur gegen die simulierte Bank gelaufen; ob es in den echten Läufen vorkam, ist nicht bekannt.
 - Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto
   eine. Der Node ruft jedes Konto in einem eigenen Dialog ab.
 - Nur lesende Abrufe für Giro-, Spar- und ähnliche Konten. Keine Überweisungen, keine Depots, keine
@@ -356,11 +360,12 @@ npm test
 `CLAUDE.md` beschreibt Aufbau, Regeln und offene Punkte für die Arbeit mit Claude Code; `CHANGELOG.md` führt
 die Änderungen je Version.
 
-Die Bibliothek lib-fints ist in `package.json` auf eine genaue Fassung festgelegt. Der Node verlässt sich an
-zwei Stellen auf Einzelheiten der Bibliothek, die sich mit einer neuen Fassung ändern können; welche das sind,
-steht in `CLAUDE.md`. Eine neue Fassung der Bibliothek kommt deshalb erst mit einer neuen Fassung dieses
-Pakets, nachdem die Tests damit gelaufen sind. Für die Abhängigkeiten der Bibliothek selbst, vor allem ihren
-XML-Parser, gilt das nicht: Sie kommen bei der Installation in der jeweils neuesten passenden Fassung.
+Die Bibliothek lib-fints ist in `package.json` auf eine genaue Fassung festgelegt. Der Node verlässt sich auf
+Einzelheiten der Bibliothek, die sich mit einer neuen Fassung ändern können: auf ein internes Feld und darauf,
+in welcher Form sie Fehler meldet. Näheres steht in `CLAUDE.md`. Eine neue Fassung der Bibliothek kommt deshalb
+erst mit einer neuen Fassung dieses Pakets, nachdem die Tests damit gelaufen sind. Für die Abhängigkeiten der
+Bibliothek selbst, vor allem ihren XML-Parser, gilt das nicht: Sie kommen bei der Installation in der jeweils
+neuesten passenden Fassung.
 
 Eine Fassung wird von Hand veröffentlicht: Versionsnummer und `CHANGELOG.md`, Tag `v<Version>`, Release auf
 GitHub mit dem Paket aus `npm pack`, dann `npm publish`. Die Schritte stehen in `CLAUDE.md`.

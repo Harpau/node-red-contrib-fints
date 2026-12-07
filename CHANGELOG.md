@@ -1,5 +1,64 @@
 # Änderungen
 
+## 0.2.1-beta.1 – 2026-12-07
+
+Testfassung, nicht auf npmjs.com; veröffentlicht ist weiterhin 0.2.0. Sie hebt die Bibliothek lib-fints von
+1.5.3 auf 1.6.0. Die neue Fassung behebt Fehler, durch die ein Umsatzabruf unvollständig bleiben konnte, ohne
+dass der Node davon erfuhr, und sie meldet Fehler auf anderem Weg; darauf ist der Node umgestellt. Gegen eine
+echte Bank ist diese Fassung noch nicht gelaufen. Alles hier Beschriebene lief nur gegen die simulierte Bank,
+die dafür Teillieferungen gelernt hat.
+
+**Wer eine Bank mit dem Format MT940 abruft** und „nur neue Buchungen“ nutzt, bekommt nach dem Update einzelne
+Buchungen einmal erneut, siehe unten.
+
+### Umsatzabruf
+
+- Teillieferungen: Verteilt die Bank die Umsätze auf mehrere Nachrichten (Rückmeldecode 3040), kamen mit
+  lib-fints 1.5.3 nicht in jedem Fall alle an, und der Abruf endete trotzdem grün. Nach einer Freigabe oder TAN
+  für den Auftrag selbst, etwa bei Umsätzen, die länger zurückliegen, holte die Bibliothek die weiteren Teile
+  nicht ab. Lehnte die Bank die Nachfrage nach einem weiteren Teil ab, galt der Abruf als gelungen, mit dem
+  Anfang als Ergebnis. Und die Nachfragen trugen am Ende der Nachricht eine falsche Nachrichtennummer; eine
+  Bank, die das prüft, lehnt sie ab. Jetzt kommen alle Teile an, oder der Abruf endet mit einem Fehler: `BANK`
+  mit den Rückmeldungen der Bank, oder `REQUEST`, wenn die Bank auch nach hundert Nachfragen noch weitere
+  Teile ankündigt. Ob die bisherigen Läufe gegen die echte Bank Teillieferungen enthielten, ist nicht bekannt
+- MT940: Lag der Buchungstag in einem späteren Monat als die Wertstellung, etwa Wertstellung am 31.03. und
+  Buchung am 01.04. oder über den Jahreswechsel, setzte lib-fints 1.5.3 ihn ein Jahr zu früh an. Das ist
+  behoben. Der Buchungstag geht in die `id` einer Buchung ein: Betroffene Buchungen bekommen damit eine andere
+  `id` und kommen mit „nur neue Buchungen“ einmal erneut, soweit sie im abgerufenen Zeitraum liegen. Banken
+  mit CAMT, also auch die Volks- und Raiffeisenbanken, betrifft das nicht
+- Unlesbare Umsätze erkennt der Node jetzt an der Antwort der Bibliothek statt an einer Warnung, die sie auf
+  die Konsole schrieb. Der Code (`REQUEST`) und der Aufbau der Meldung bleiben. Ohne die Debug-Option greift
+  der Node damit gar nicht mehr in die Konsole von Node-RED ein
+
+### Anmeldesperre
+
+- Lehnt die Bank die PIN erst in der Nachfrage nach einem weiteren Teil ab, zählt das jetzt für die
+  Anmeldesperre. Bisher blieb eine solche Ablehnung unbemerkt, weil der Abruf als gelungen galt
+- Ein Abruf, dessen Umsätze sich nicht lesen lassen, setzt den Zähler der abgelehnten Anmeldungen nicht mehr
+  zurück. Zurückgesetzt wird er nur von einem Abruf, der ganz gelingt, wie bei jedem anderen Fehler nach der
+  Anmeldung auch
+- Die neue Frist der Bibliothek für Anfragen (`HttpClient.timeoutMs`) benutzt der Node nicht. Sie bräche eine
+  Anfrage ab, und eine Ablehnung in der verspäteten Antwort käme nicht mehr an. Es bleibt dabei, dass der
+  nächste Abruf auf eine offene Anfrage wartet
+
+### Log und Fehlermeldungen
+
+- Eine Antwort, die keine FinTS-Nachricht ist, schreibt die Bibliothek nur noch mit der Debug-Option ins Log,
+  und dann durch die Schwärzung des Nodes. Bisher stand sie immer dort, samt Kontodaten
+- Bei einem HTTP-Fehler nennt die Meldung nur noch den Status, nicht mehr den Anfang der Antwort
+- PIN und TAN lässt die Bibliothek in der Debug-Ausgabe jetzt selbst weg. Der Node schwärzt weiterhin, auch
+  Benutzerkennung, Kunden-ID und Produkt-ID
+
+### Tests
+
+- Die simulierte Bank liefert Umsätze auf Wunsch in Teilen und prüft bei jeder Nachricht die fortlaufende
+  Nummer in Kopf und Ende. Beides folgt dem, was lib-fints 1.6.0 umsetzt; an einer echten Bank beobachtet ist
+  es nicht
+- Neue Tests für Teillieferungen (ohne Freigabe, mit Freigabe der Anmeldung, mit Freigabe oder TAN für den
+  Auftrag, Ablehnung eines weiteren Teils, Teillieferungen ohne Ende) und für Antworten, die keine
+  FinTS-Nachricht sind. Mit lib-fints 1.5.3 schlagen die Tests für Teillieferungen fehl: Von drei Teilen kommt
+  dort nur der erste an, ohne Fehlermeldung
+
 ## 0.2.0 – 2026-12-02
 
 Erste veröffentlichte Fassung, als `@compeso/node-red-contrib-fints` auf npmjs.com. Die Vorabfassung

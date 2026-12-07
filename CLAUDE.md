@@ -9,10 +9,13 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Version 0.2.0, die erste veröffentlichte Fassung: seit dem 02.12.2026 mit Tag `v0.2.0` und Release auf GitHub,
-als `@compeso/node-red-contrib-fints` auf npmjs.com und in der Flow Library von Node-RED angemeldet
+Veröffentlicht ist 0.2.0, die erste veröffentlichte Fassung: seit dem 02.12.2026 mit Tag `v0.2.0` und Release
+auf GitHub, als `@compeso/node-red-contrib-fints` auf npmjs.com und in der Flow Library von Node-RED angemeldet
 (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren Testfassungen unter dem Namen
 `node-red-contrib-fints`).
+Im Arbeitsstand steht seit dem 07.12.2026 die Testfassung 0.2.1-beta.1. Sie hebt lib-fints von 1.5.3 auf 1.6.0
+(Anlass und Folgen unter „Eigenheiten von lib-fints“) und ist weder veröffentlicht noch gegen eine echte Bank
+gelaufen. Vor einer Veröffentlichung als 0.2.1 steht ein Abruf des Nutzers gegen seine Bank aus.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 dreimal gelaufen,** jedes Mal ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
@@ -20,7 +23,8 @@ Kontostand, „nur neue Buchungen“) und am 02.12.2026 mit 0.2.0 (Umstieg vom a
 Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“). Alles funktionierte; die Bank verlangt aber für
 jede Anmeldung eine Freigabe (siehe „Offene Punkte“). **Was in einem gewöhnlichen Abruf nicht vorkommt, ist
 nur gegen die Testbank gelaufen:** die Anmeldesperre nach einer abgelehnten Anmeldung samt den Korrekturen aus
-0.2.0, die Erkennung unlesbarer Umsätze, die strenge Liste der gesehenen Buchungen, `msg.resetAuthBlock`, die
+0.2.0, die Erkennung unlesbarer Umsätze, Umsätze in Teillieferungen (ob es sie in einem echten Lauf gab, ist
+nicht bekannt), die strenge Liste der gesehenen Buchungen, `msg.resetAuthBlock`, die
 Schwärzung der Debug-Ausgabe (ob sie in einem echten Lauf eingeschaltet war, ist nicht bekannt). Was darüber
 hinaus über die Atruvia-Server bekannt ist, stammt aus Erfahrungsberichten, nicht aus eigener Beobachtung.
 Meldet der Nutzer weitere Ergebnisse aus echten Läufen, gehören sie in die Testbank und in den Abschnitt
@@ -46,7 +50,9 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
 01.12.2026 unter macOS mit Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und 26.12.1 gegen Node-RED 3.1.0,
 3.1.15, 4.1.18 und 5.0.10 (nicht jede Kombination): überall alle Tests bestanden. In der CI unter Ubuntu
 liefen am 02.12.2026 alle sieben Kombinationen mit je 116 Tests (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3
-und 26.13.1).
+und 26.13.1). Mit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen am 07.12.2026 nur lokal unter
+macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`; in der CI
+und mit älteren Fassungen von Node.js und Node-RED noch nicht.
 
 ## Regeln ohne Ausnahme
 
@@ -54,8 +60,9 @@ und 26.13.1).
    die `globalThis.fetch` ersetzt. Abrufe gegen die echte Bank löst ausschließlich der Nutzer selbst aus.
    Jeder Anmeldeversuch zählt bei der Bank; mehrere falsche sperren das Online-Banking.
 2. **PIN und TAN verlassen den Arbeitsspeicher nicht.** Nicht in Dateien, Logs, Fehlermeldungen,
-   Status-Nachrichten oder Ausgangsnachrichten. Die Debug-Ausgabe von lib-fints enthält PIN und TAN; deshalb
-   läuft sie nur durch `lib/redact.js`. Tests prüfen beides und dürfen nicht abgeschwächt werden.
+   Status-Nachrichten oder Ausgangsnachrichten. Die Debug-Ausgabe von lib-fints enthielt bis 1.5.3 PIN und
+   TAN; seither lässt die Bibliothek sie selbst weg. Darauf verlässt sich der Node nicht: Die Ausgabe läuft
+   weiter nur durch `lib/redact.js`. Tests prüfen beides und dürfen nicht abgeschwächt werden.
 3. **`.node-red-dev/` nicht lesen, nicht committen.** Dort können echte Zugangsdaten und Kontodaten des
    Nutzers liegen. `.claude/settings.json` sperrt das Lesen; das gilt sinngemäß auch für `cat`, `grep` und Ähnliches.
 4. **Die Anmeldesperre nicht aufweichen.** Nach einer von der Bank abgelehnten Anmeldung gibt es keinen
@@ -74,7 +81,9 @@ und 26.13.1).
    das Deaktivieren eines Bankzugangs löscht seinen Stand nicht (`stillConfigured`): Das alles hätte den
    Zähler sonst stillschweigend auf null gesetzt. Der Zähler gehört zum Konfigurationsknoten, nicht zu den
    eingetragenen Angaben: Er bleibt, wenn Bankleitzahl, Adresse oder Benutzerkennung geändert werden
-   (`_loadState`); nur die Bankdaten beginnen dann von vorn. Keine automatischen
+   (`_loadState`); nur die Bankdaten beginnen dann von vorn. Die Frist, mit der lib-fints seit 1.6.0 Anfragen
+   abbrechen kann (`HttpClient.timeoutMs`), bleibt ungenutzt: Eine Ablehnung in der verspäteten Antwort käme
+   sonst nie an; ein Test prüft, dass sie nicht gesetzt ist. Keine automatischen
    Wiederholungen einbauen, auch nicht „nur einmal“.
 5. **Nur lesen.** Überweisungen und andere Aufträge, die Geld bewegen, werden nicht eingebaut, solange der
    Nutzer das nicht ausdrücklich verlangt.
@@ -95,9 +104,11 @@ und 26.13.1).
   Fehler; der Node prüft das vor dem Kontakt zur Bank (`verify`) und meldet `STORAGE`. Als leer behandelt,
   kämen alle Buchungen noch einmal oder würden mit „beim ersten Abruf nur merken“ verschluckt.
 - `lib/store.js`, `lib/redact.js`, `lib/errors.js`, `lib/loader.js` – Ablage, Eingriff in die Konsole
-  (Schwärzen von PIN und TAN, Abfangen von Lesefehlern der Bibliothek), Fehlerklassen, Laden von lib-fints.
+  (Schwärzen der Debug-Ausgabe; ohne Debug-Option bleibt die Konsole unberührt), Fehlerklassen, Laden von
+  lib-fints.
 - `lib/red.js` – `stillConfigured`: ob ein Node noch in der Konfiguration von Node-RED steht.
-- `test/fake-bank.js` – simulierte Bank. Dekodiert und erzeugt echte FinTS-Nachrichten mit lib-fints.
+- `test/fake-bank.js` – simulierte Bank. Dekodiert und erzeugt echte FinTS-Nachrichten mit lib-fints. Sie
+  prüft die Nachrichtennummern jedes Dialogs und liefert Umsätze auf Wunsch in Teilen (`documentsPerMessage`).
 
 ## Konventionen
 
@@ -105,8 +116,8 @@ und 26.13.1).
 - lib-fints ist ein reines ES-Modul und wird nur über `lib/loader.js` geladen (dynamischer Import).
 - lib-fints steht in `package.json` mit genauer Versionsnummer, ohne `^`. Wer das Paket installiert, soll die
   Fassung bekommen, mit der die Tests gelaufen sind: Der Node liest ein internes Feld der Bibliothek und
-  achtet auf den Wortlaut zweier Warnungen (siehe „Eigenheiten von lib-fints“). Eine neue Fassung der
-  Bibliothek wird hier eingetragen, getestet und mit einer neuen Fassung des Pakets ausgeliefert. Die
+  verlässt sich darauf, in welcher Form sie Fehler meldet (siehe „Eigenheiten von lib-fints“). Eine neue
+  Fassung der Bibliothek wird hier eingetragen, getestet und mit einer neuen Fassung des Pakets ausgeliefert. Die
   Abhängigkeiten der Bibliothek selbst (`fast-xml-parser` und was daran hängt) legt das nicht fest;
   `package-lock.json` gilt nur für die Entwicklung.
 - Fehler sind `FintsError` mit einem `code` aus der Liste in `lib/errors.js`. Ein neuer Code gehört auch in
@@ -185,7 +196,8 @@ So lief 0.2.0 am 02.12.2026, und was daraus folgt:
 - Neben 0.2.0 steht in der Registry eine Fassung `0.0.0-stage` („Temporary package placeholder for staged
   publishing“). npm legt sie an, wenn ein Paket über „staged publishing“ eingereicht und dann mit
   Zwei-Faktor-Bestätigung freigegeben wird (docs.npmjs.com/staged-publishing, gelesen am 02.12.2026). Ob sie
-  bleibt, steht dort nicht. Installationen stört sie nicht: `latest` zeigt auf 0.2.0.
+  bleibt, steht dort nicht; am 07.12.2026 stand sie noch in der Registry. Installationen stört sie nicht:
+  `latest` zeigt auf 0.2.0.
 - Aus der Registry installiert und gegen die Testbank abgerufen mit Node-RED 5.0.10 (Node.js 26.12.1) und
   3.1.15 (Node.js 18.20.8): ohne Abweichung.
 - Die Anmeldung der Kommandozeile bei npm war abgelaufen (`npm whoami` → E401); vor dem Veröffentlichen
@@ -193,6 +205,9 @@ So lief 0.2.0 am 02.12.2026, und was daraus folgt:
 - Flow Library: vom Nutzer gegen 12:50 Uhr angemeldet, alle zwölf Prüfpunkte der Scorecard grün. Der Katalog
   führte das Paket 25 Minuten später noch nicht; er trug den Zeitstempel vom Vorabend (20:50 UTC). Im Forum
   von Node-RED ist von einer halben Stunde die Rede, aber auch von Tagen ohne neuen Katalog (nicht amtlich).
+  Am 07.12.2026 stand 0.2.0 im Katalog (Zeitstempel 07:54 UTC); seit wann, ist nicht bekannt.
+- In der Woche vom 30.11. bis 06.12.2026 zählte npm 265 Abrufe des Pakets, 206 davon am Tag der
+  Veröffentlichung (api.npmjs.org). Wie viele davon Spiegel und automatische Prüfer sind, sagt die Zahl nicht.
 
 ## Wissen über FinTS und Atruvia
 
@@ -207,7 +222,14 @@ Nicht aus dem Code ableitbar und leicht falsch zu machen:
 - Banken verlangen eine bei der Deutschen Kreditwirtschaft registrierte Produkt-ID.
 - Die erste Anmeldung ohne TAN-Verfahren liefert nur Bankparameter und die erlaubten Verfahren, noch keine Konten.
 - Rückmeldecodes: 3955 Freigabe angefordert, 3956 Freigabe steht noch aus, 3076 keine Freigabe nötig,
-  3920 erlaubte TAN-Verfahren, 9xxx Fehler.
+  3920 erlaubte TAN-Verfahren, 3040 es liegen weitere Informationen vor (Teillieferung), 9xxx Fehler.
+- Teillieferungen: Passt ein Ergebnis nicht in eine Nachricht, meldet die Bank 3040 und nennt einen
+  Aufsetzpunkt. Der Kunde wiederholt den Auftrag mit diesem Aufsetzpunkt und bekommt den nächsten Teil als
+  eigenes, vollständiges Segment; bei CAMT ist das eine weitere Liste von Dokumenten, eines je Buchungstag.
+  Die Nachrichten eines Dialogs sind fortlaufend nummeriert, und das Nachrichtenende (HNHBS) nennt dieselbe
+  Nummer wie der Kopf (HNHBK). So setzt es lib-fints 1.6.0 um (Quelltext gelesen am 07.12.2026), und so
+  bildet es die Testbank nach. In der Spezifikation nachgelesen ist es nicht, an einer echten Bank beobachtet
+  auch nicht. Ab welcher Menge eine Atruvia-Bank teilt, ist nicht bekannt.
 
 Im ersten echten Lauf beobachtet (29.11.2026, VR-Bank, 0.2.0-beta.1, Angaben des Nutzers):
 
@@ -250,34 +272,58 @@ Aus Berichten, nicht selbst beobachtet:
   Installation als neues Gerät und braucht eine Freigabe.
 - Umsätze, die mehr als 90 Tage zurückliegen, verlangen immer eine Freigabe, dann für den Auftrag.
 
-Eigenheiten von lib-fints (Stand 1.5.3):
+Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
 
 - Datumsfelder werden beim Senden in UTC gelesen. Deshalb erzeugt `dayToDate` 12 Uhr UTC.
 - Empfangene Daten haben je nach Quelle ein anderes Raster (Mitternacht UTC, Mitternacht oder 12 Uhr Ortszeit,
   exakter Zeitpunkt). `toDateString` kennt alle vier. Nach Änderungen daran die Tests auch in anderen
   Zeitzonen laufen lassen, z. B. `TZ=Asia/Tokyo npm test` und `TZ=America/New_York npm test`.
-- Scheitert das Lesen eines Umsatzdokuments, schreibt die Bibliothek nur `CAMT parsing failed:` (oder
-  `MT940 parsing failed:`) per `console.warn` und liefert eine leere Liste – für den ganzen Abruf, auch wenn
-  nur eines von mehreren Dokumenten betroffen ist. Dafür genügt ein Bericht ohne Saldo. `lib/redact.js`
-  fängt diese Warnung ab, solange ein Bankaufruf eines Umsatzabrufs läuft (`withParseFailures` in
-  `_bankCall`; welcher Abruf gemeint ist, sagt `AsyncLocalStorage`), und `statements` meldet dann `REQUEST`. Die Erkennung hängt am Wortlaut der Warnung;
-  `test/session.test.js` prüft ihn in der installierten Bibliothek. Liest die Bibliothek ein Dokument falsch,
-  ohne zu scheitern, fällt das nicht auf.
-- Die Debug-Ausgabe der Bibliothek geht nur über `console.log`. `lib/redact.js` ersetzt deshalb die
-  Methoden der Konsole, solange ein Bankaufruf läuft, und schwärzt darin PIN, TAN, Benutzerkennung, Kunden-ID
-  und Produkt-ID. Ersetzt anderer Code die Konsole in dieser Zeit selbst, kann er den Eingriff verdrängen;
+- Fehler meldet die Bibliothek seit 1.6.0 auf zwei Wegen. Als Ausnahme kommt nur noch, was an der Bedienung
+  liegt (Konfiguration, Reihenfolge der Aufrufe, nicht unterstützte Aufträge). Alles andere ist eine Antwort
+  mit `success: false` und `error` (`message`, `cause`), und zwar in zwei Fällen: Der Austausch mit der Bank
+  ist gescheitert (Netzwerk, HTTP-Status, eine Antwort, die keine FinTS-Nachricht ist oder gegen das Protokoll
+  verstößt); dann ist `bankAnswers` leer. Oder die Bank hat geantwortet, die Antwort ließ sich aber nicht
+  auswerten; dann stehen ihre Rückmeldungen in `bankAnswers`. `_exchangeError` in `lib/session.js` macht aus
+  beidem `REQUEST` und unterscheidet die Fälle daran, ob `bankAnswers` leer ist. Die Anmeldesperre prüft jede
+  Antwort mit `success: false` wie bisher (`_looksLikeAuthFailure`). Nach einem gescheiterten Austausch gilt
+  der Dialog in der Bibliothek als beendet, ohne dass sie ihn bei der Bank beendet; nach einer nicht
+  auswertbaren Antwort schickt sie noch HKEND. Bis 1.5.3 kam der gescheiterte Austausch als Ausnahme.
+- Scheitert das Lesen eines Umsatzdokuments, ist das eine solche Antwort mit `error` – für den ganzen Abruf,
+  auch wenn nur eines von mehreren Dokumenten betroffen ist. Dafür genügt ein Bericht ohne Saldo.
+  `statements` meldet dann `REQUEST` mit „ließen sich aber nicht lesen“. Bis 1.5.3 schrieb die Bibliothek nur
+  eine Warnung auf die Konsole und lieferte eine leere Liste; der Node fing die Warnung ab. Liest die
+  Bibliothek ein Dokument falsch, ohne zu scheitern, fällt das nicht auf. Die Antwort enthält die Dokumente
+  auch so, wie die Bank sie geliefert hat (`rawDocuments`); der Node nutzt das nicht.
+- Teillieferungen (Rückmeldecode 3040) holt die Bibliothek selbst ab, höchstens hundert Nachfragen je Auftrag;
+  kündigt die Bank dann noch weitere Teile an, ist es ein gescheiterter Austausch. Ein Fehler oder eine
+  Freigabe-Anforderung in einer Nachfrage bestimmt das Ergebnis. Bis 1.5.3 fehlten die weiteren Teile nach
+  einer Freigabe für den Auftrag, ein Fehler in einer Nachfrage galt als Erfolg mit dem Anfang als Ergebnis,
+  und die Nachfragen trugen im Nachrichtenende eine falsche Nummer. Gegenprobe am 07.12.2026: Mit 1.5.3 kommt
+  gegen die Testbank von drei Teilen nur der erste an, ohne Fehler.
+- MT940 nennt den Buchungstag ohne Jahr. Die Bibliothek legt ihn seit 1.5.4 in das Jahr, das der Wertstellung
+  am nächsten liegt. Bis 1.5.3 lag er ein Jahr zu früh, wenn der Buchungsmonat nach dem Monat der Wertstellung
+  lag (ausprobiert am 07.12.2026 mit dem Parser beider Fassungen: Wertstellung 31.03.2026, gebucht am 01.04.,
+  ergab 2025-04-01). Der Buchungstag geht in die `id` einer Buchung ein (`assignIds`).
+- Die Debug-Ausgabe der Bibliothek geht über `console.log`, bei einer nicht dekodierbaren Antwort auch über
+  `console.error`. PIN und TAN lässt sie seit 1.5.4 selbst weg. `lib/redact.js` ersetzt trotzdem die
+  Methoden der Konsole, solange ein Bankaufruf mit Debug-Option läuft, und schwärzt darin PIN, TAN,
+  Benutzerkennung, Kunden-ID und Produkt-ID. Ersetzt anderer Code die Konsole in dieser Zeit selbst, kann er
+  den Eingriff verdrängen;
   dann warnt der Node im Log (`onDisplaced`), verhindern kann er es nicht. Beim Zurücksetzen nimmt er nur
   zurück, was noch sein eigener Eingriff ist.
-- Kann die Bibliothek eine Antwort der Bank nicht dekodieren, schreibt sie die ganze Antwort per
-  `console.error` auf die Konsole, auch ohne Debug-Option (`httpClient.js`). PIN und TAN stehen in Antworten
-  der Bank nicht, Kontodaten schon. Der Node greift dort bisher nicht ein.
+- Kann die Bibliothek eine Antwort der Bank nicht dekodieren, schreibt sie die Antwort nur noch mit
+  Debug-Option auf die Konsole (`httpClient.js`), ebenso den Text zu einem HTTP-Fehler; in der Fehlermeldung
+  steht er nicht mehr. Bis 1.5.3 stand die ganze Antwort immer auf der Konsole, samt Kontodaten.
 - Vorgemerkte Umsätze wertet die Bibliothek nicht aus.
-- `lib/session.js` liest ein internes Feld, `client.currentDialog.isInitialized`. Bei einem Update von
-  lib-fints prüfen, ob es noch existiert; fehlt es, greift nur noch die Liste der Rückmeldecodes.
+- `lib/session.js` liest ein internes Feld, `client.currentDialog.isInitialized` (in 1.6.0 vorhanden). Bei
+  einem Update von lib-fints prüfen, ob es noch existiert; fehlt es, greift nur noch die Liste der
+  Rückmeldecodes.
 - Die Produktversion darf höchstens fünf Zeichen haben (Segment HKVVB), sonst lehnt die Bibliothek jede
   Anfrage ab. `finTsProductVersion` kürzt deshalb die Versionsnummer des Pakets.
-- Eine laufende Anfrage lässt sich nicht abbrechen (`fetch` ohne Signal). Nach einer Zeitüberschreitung oder
-  einem Abbruch läuft der ganze Dialog im Hintergrund zu Ende. `lib/session.js` vermerkt solche Aufrufe je
+- Eine laufende Anfrage bricht der Node nicht ab. Die Bibliothek könnte es seit 1.6.0 (`HttpClient.timeoutMs`,
+  eine Einstellung für den ganzen Prozess); der Node lässt sie ungesetzt, siehe Regel 4. Nach einer
+  Zeitüberschreitung oder einem Abbruch läuft der ganze Dialog im Hintergrund zu Ende. `lib/session.js`
+  vermerkt solche Aufrufe je
   Zugang (`abandonedCalls`), lässt den nächsten Aufruf darauf warten und wertet die verspätete Antwort für
   die Anmeldesperre aus. Node.js selbst gibt eine Anfrage ohne Antwort nach 300 s auf (gemessen mit
   Node.js 26 gegen einen lokalen Server, `UND_ERR_HEADERS_TIMEOUT`); länger hält eine einzelne verlassene
@@ -285,6 +331,10 @@ Eigenheiten von lib-fints (Stand 1.5.3):
 - Nach der ersten Antwort verwendet die Bibliothek die Adresse aus den Bankparametern (Segment HIKOM) statt
   der eingestellten URL, bei Bedarf mit vorangestelltem `https://`. `msg.bank.url` zeigt sie. Bei
   `fints2.atruvia.de` ist es dieselbe Adresse (beobachtet am 29.11.2026).
+- Die Bibliothek war am 07.12.2026 in Bewegung: 1.5.4 und 1.6.0 erschienen am 04. und 05.12.2026, und zwei
+  Korrekturen an der Fehlerbehandlung im Dialog waren offen (github.com/robocode13/lib-fints, Pull Requests
+  56 und 57). Eine Folgefassung kann die Form der Fehler erneut ändern; dann schlagen die Tests zu `REQUEST`
+  und zu den Teillieferungen fehl.
 
 Eigenheiten von Node-RED:
 
@@ -320,6 +370,14 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
+- 0.2.1-beta.1 ist nicht gegen eine echte Bank gelaufen. Vor der Veröffentlichung als 0.2.1 installiert der
+  Nutzer das Paket bei sich und ruft gegen seine Bank ab (siehe „Veröffentlichung“, Schritt 2). Dabei ließe
+  sich klären, ob die Bank Teillieferungen schickt: Im Debug-Log stünde der Rückmeldecode 3040.
+- Die Testbank bildet Teillieferungen und die Prüfung der Nachrichtennummern so nach, wie lib-fints 1.6.0 sie
+  umsetzt. Wie groß die Teile einer echten Bank sind und wie sie auf eine falsche Nummer antwortet, ist nicht
+  bekannt.
+- Eine neue Fassung von lib-fints meldet niemand: 1.5.4 und 1.6.0 fielen erst bei einer Durchsicht am
+  07.12.2026 auf. Dependabot ist im Repository auf GitHub ausgeschaltet.
 - Die VR-Bank des Nutzers verlangt bei jeder Anmeldung eine Freigabe (siehe oben). Ein zeitgesteuerter Abruf
   ohne Zutun ist damit bei dieser Bank nicht möglich. Ob sie die Ausnahme für den FinTS-Zugang einrichten
   kann, muss der Nutzer bei der Bank erfragen.
@@ -356,9 +414,9 @@ Eigenheiten von Node-RED:
     ansprechen (`accountKey`, `_resolveAccount`). Ob eine Bank solche Konten liefert, ist nicht bekannt.
   - Die Dateien eines Nodes, der deaktiviert und danach gelöscht wird, bleiben liegen: Ein deaktivierter
     Node läuft nicht und erfährt von seinem Löschen nichts.
-  - Ohne Test: `TAN_TIMEOUT`, nicht dekodierbare Antworten, der MT940-Lesefehler (nur der Wortlaut der
-    Warnung wird geprüft).
-- Schwärzung und Lesefehler-Erkennung hängen an einem Eingriff in die Konsole, den anderer Code im selben
+  - Ohne Test: `TAN_TIMEOUT` und alles zu MT940 (Abruf über HKKAZ, Lesefehler, Buchungstag), weil die
+    Testbank wie Atruvia nur CAMT liefert.
+- Die Schwärzung der Debug-Ausgabe hängt an einem Eingriff in die Konsole, den anderer Code im selben
   Prozess verdrängen kann. Sauberer wäre, die Debug-Ausgabe der Bibliothek gar nicht zu nutzen und selbst zu
   protokollieren; lib-fints exportiert `HttpClient` und `Dialog`, über die das gehen könnte (nicht ausprobiert).
 - Die Texte der Oberfläche stehen fest in den HTML- und JS-Dateien und sind deutsch. Über `locales/`

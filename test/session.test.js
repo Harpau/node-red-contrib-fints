@@ -2,13 +2,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 
 const { createFakeBank } = require('./fake-bank');
-const { BankSession, sleep, finTsProductVersion } = require('../lib/session');
+const { BankSession, sleep, finTsProductVersion, describeFailure } = require('../lib/session');
 const { MemoryStore } = require('../lib/store');
-const { withParseFailures } = require('../lib/redact');
+const { withRedactedConsole } = require('../lib/redact');
 const loader = require('../lib/loader');
 
 const GIRO = 'DE02700934000000123456';
@@ -215,16 +213,18 @@ async function capturingConsole(methods, fn) {
 }
 
 test('Umsätze, die sich nicht lesen lassen: Fehler statt leerer Liste', async () => {
-	// lib-fints meldet einen Lesefehler nur auf der Konsole und liefert dann eine leere Liste, als gäbe es
-	// keine Buchungen. Dafür genügt ein Bericht ohne Saldo.
+	// Dafür genügt ein Bericht ohne Saldo. lib-fints meldet das als Antwort mit success=false und error
+	// (bis 1.5.3 nur als Warnung auf der Konsole, mit einer leeren Liste als Ergebnis).
 	const { bank, session, ctx } = await setup({ loginNeedsApproval: false, camtDefects: { [GIRO]: 'no-balance' } });
 	const warnings = await capturingConsole(['warn'], async () => {
 		await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
 			assert.equal(err.code, 'REQUEST');
 			assert.match(err.message, /Konto DE02700934000000123456 geliefert, sie ließen sich aber nicht lesen/);
 			assert.match(err.message, /No balance information found/, 'der Grund aus der Bibliothek steht dabei');
+			assert.equal(err.authFailure, undefined);
 			return true;
 		});
+		assert.equal(bank.trace().at(-1), 'HKEND', 'der Dialog bleibt bei der Bank nicht offen');
 
 		// Ein abgeschnittenes Dokument ebenso
 		bank.camtDefects[GIRO] = 'truncated';
@@ -282,37 +282,143 @@ test('Lesefehler bei gleichzeitigen Abrufen zweier Bankzugänge: nur der betroff
 	assert.equal(fine.value.transactions.length, 1);
 });
 
-test('Lesefehler abfangen: nur die Warnung der Bibliothek, nur für den eigenen Abruf', async () => {
-	const printed = await capturingConsole(['warn'], async () => {
-		const failuresA = [];
-		const failuresB = [];
-		const [a, b] = await Promise.all([
-			withParseFailures(failuresA, async () => {
-				await tick(5);
-				console.warn('MT940 parsing failed:', new Error('Zeile 3'));
-				console.warn('etwas anderes', 1);
-				return 'a';
-			}),
-			withParseFailures(failuresB, async () => {
-				await tick(10);
-				return 'b';
-			}),
-		]);
-		assert.deepEqual([a, failuresA], ['a', ['Zeile 3']]);
-		assert.deepEqual([b, failuresB], ['b', []]);
-		console.warn('CAMT parsing failed:', new Error('außerhalb eines Abrufs'));
-	});
-	assert.deepEqual(printed, ['etwas anderes 1', 'CAMT parsing failed: außerhalb eines Abrufs'], 'alles andere bleibt, wie es ist');
+test('Umsätze, die sich nicht lesen lassen, setzen den Zähler der Anmeldesperre nicht zurück', async () => {
+	// Zurückgesetzt wird er nur von einem Aufruf, der ganz gelingt – wie bei jedem anderen Fehler nach der
+	// Anmeldung auch. Bis 0.2.0 galt ein solcher Abruf der Bibliothek als gelungen.
+	const first = await setup({ loginNeedsApproval: false });
+	await first.session.accounts(first.ctx);
+	first.bank.pin = 'neue-pin';
+	await assert.rejects(first.session.balance(GIRO, first.ctx), (err) => err.authFailure === true);
+	assert.equal(first.store.data.authFailures, 1);
+
+	// Neu deployt, die PIN stimmt wieder, aber die Umsätze sind nicht zu lesen
+	first.bank.pin = '12345';
+	first.bank.camtDefects[GIRO] = 'no-balance';
+	const second = await setup(first.bank, {}, first.store);
+	await rejectsWithCode(second.session.statements(GIRO, '2026-11-01', undefined, second.ctx), 'REQUEST');
+	assert.equal(first.store.data.authFailures, 1);
+
+	delete first.bank.camtDefects[GIRO];
+	assert.equal((await second.session.statements(GIRO, '2026-11-01', undefined, second.ctx)).transactions.length, 4);
+	assert.equal(first.store.data.authFailures, 0);
 });
 
-test('lib-fints meldet Lesefehler noch mit den Texten, auf die der Node achtet', () => {
-	// Nur so erfährt der Node von einem Lesefehler (lib/redact.js). Die MT940-Variante lässt sich mit der
-	// Testbank nicht auslösen, weil sie wie Atruvia nur CAMT liefert; deshalb der Blick in die Bibliothek.
-	const dir = path.join(__dirname, '..', 'node_modules', 'lib-fints', 'dist', 'interactions');
-	const camt = fs.readFileSync(path.join(dir, 'statementInteractionCAMT.js'), 'utf8');
-	const mt940 = fs.readFileSync(path.join(dir, 'statementInteractionMT940.js'), 'utf8');
-	assert.ok(camt.includes("console.warn('CAMT parsing failed:', error)"), 'CAMT: Die Warnung hat sich geändert');
-	assert.ok(mt940.includes("console.warn('MT940 parsing failed:', error)"), 'MT940: Die Warnung hat sich geändert');
+test('Teillieferungen: Umsätze, die die Bank auf mehrere Nachrichten verteilt, kommen vollständig an', async () => {
+	// Zum Vergleich derselbe Abruf bei einer Bank, die alles in einer Nachricht liefert
+	const whole = await setup({ loginNeedsApproval: false });
+	const expected = await whole.session.statements(GIRO, '2026-11-01', undefined, whole.ctx);
+	assert.equal(expected.transactions.length, 4);
+
+	// Drei Buchungstage, je Nachricht ein Dokument: drei Nachrichten. Wann die Bank eine Freigabe verlangt,
+	// entscheidet darüber, auf welchem Weg lib-fints die weiteren Teile holt. Bis 1.5.3 fehlten sie nach
+	// einer Freigabe für den Auftrag, ohne dass ein Fehler gemeldet wurde.
+	const cases = {
+		'ohne Freigabe': { loginNeedsApproval: false },
+		'Freigabe bei jeder Anmeldung': { loginNeedsApproval: 'always', pollsUntilApproved: 1 },
+		'Freigabe für den Auftrag': { loginNeedsApproval: false, statementsNeedApproval: true, pollsUntilApproved: 1 },
+		'TAN für den Auftrag': { loginNeedsApproval: false, statementsNeedApproval: true, tanMethods: [SMART_TAN] },
+	};
+	for (const [name, bankOptions] of Object.entries(cases)) {
+		const { bank, session, events, ctx } = await setup({ ...bankOptions, documentsPerMessage: 1 });
+		ctx.waitForTan = async () => '123456';
+		await session.accounts(ctx);
+		const before = bank.requests.length;
+		events.length = 0;
+
+		const result = await session.statements(GIRO, '2026-11-01', undefined, ctx);
+		assert.deepEqual(result.transactions, expected.transactions, `${name}: dieselben Buchungen mit denselben IDs`);
+		// Der Saldo des letzten Buchungstags steht im letzten Teil
+		assert.deepEqual(result.balance, { amount: 1675.01, currency: 'EUR', date: '2026-11-10' }, name);
+
+		// Der Auftrag, dann zweimal derselbe Auftrag mit dem Aufsetzpunkt aus der Antwort davor
+		const requests = bank.requests.slice(before);
+		const marks = requests.filter((r) => r.ids.includes('HKCAZ')).map((r) => r.continuationMark);
+		assert.equal(marks.length, 3, name);
+		assert.equal(marks[0], undefined, name);
+		assert.equal(new Set(marks).size, 3, `${name}: jede Nachfrage nennt ihren eigenen Aufsetzpunkt`);
+		// Fortlaufend nummeriert; die Testbank bricht den Dialog sonst ab
+		assert.deepEqual(requests.map((r) => r.msgNr), requests.map((_, index) => index + 1), name);
+		assert.equal(requests.at(-1).ids.includes('HKEND'), true, name);
+		// Freigegeben wird höchstens einmal, nicht für jeden Teil
+		const asked = events.filter((e) => e.state === 'approval-required' || e.state === 'tan-required');
+		assert.equal(asked.length, name === 'ohne Freigabe' ? 0 : 1, name);
+	}
+});
+
+test('Teillieferungen: Lehnt die Bank einen weiteren Teil ab, scheitert der Abruf, statt den Anfang als Ganzes auszugeben', async () => {
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false, documentsPerMessage: 1 });
+	await session.accounts(ctx);
+	bank.continuationAnswer = [9010, 'Verarbeitung zurzeit nicht möglich.'];
+	await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
+		assert.equal(err.code, 'BANK');
+		assert.match(err.message, /\[9010\] Verarbeitung zurzeit nicht möglich\./);
+		assert.equal(err.authFailure, undefined, 'die Anmeldung war in Ordnung');
+		return true;
+	});
+	assert.equal(store.data.authFailures, 0);
+
+	bank.continuationAnswer = null;
+	assert.equal((await session.statements(GIRO, '2026-11-01', undefined, ctx)).transactions.length, 4);
+});
+
+test('Teillieferungen: Lehnt die Bank die PIN erst bei einem weiteren Teil ab, zählt das für die Anmeldesperre', async () => {
+	// Bis lib-fints 1.5.3 galt ein solcher Abruf als gelungen, mit dem ersten Teil als Ergebnis. Die
+	// Ablehnung erfuhr niemand, auch die Anmeldesperre nicht.
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false, documentsPerMessage: 1 });
+	await session.accounts(ctx);
+	bank.onAnswer = () => {
+		if (bank.requests.at(-1).ids.includes('HKCAZ')) {
+			bank.pin = 'inzwischen-geändert';
+		}
+	};
+	await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
+		assert.equal(err.code, 'BANK');
+		assert.match(err.message, /\[9931\] Anmeldename oder PIN ist falsch\./);
+		assert.equal(err.authFailure, true);
+		return true;
+	});
+	assert.equal(bank.failedLogins, 1);
+	assert.equal(store.data.authFailures, 1);
+
+	const before = bank.requests.length;
+	await rejectsWithCode(session.statements(GIRO, '2026-11-01', undefined, ctx), 'AUTH_BLOCKED');
+	assert.equal(bank.requests.length, before, 'kein weiterer Kontakt zur Bank');
+});
+
+test('Teillieferungen ohne Ende: Abbruch mit einem Fehler statt endloser Nachfragen', async () => {
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false, endlessContinuation: true });
+	await session.accounts(ctx);
+	await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(err.message, /Umsatzabruf fehlgeschlagen: .*3040/);
+		assert.equal(err.authFailure, undefined);
+		return true;
+	});
+	// Die Grenze setzt lib-fints: der Auftrag und hundert Nachfragen
+	assert.equal(bank.requests.filter((r) => r.ids.includes('HKCAZ')).length, 101);
+	assert.equal(store.data.authFailures, 0);
+});
+
+test('Antwort, die keine FinTS-Nachricht ist: Fehler REQUEST, nichts davon auf der Konsole, keine Sperre', async () => {
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
+	await session.accounts(ctx);
+	bank.garbledAnswer = '<html><body>Wartungsarbeiten bis 6 Uhr</body></html>';
+	const printed = await capturingConsole(['log', 'warn', 'error'], async () => {
+		await assert.rejects(session.balance(GIRO, ctx), (err) => {
+			assert.equal(err.code, 'REQUEST');
+			assert.match(err.message, /^Saldenabruf fehlgeschlagen: /);
+			assert.ok(!err.message.includes('Wartungsarbeiten'), 'die Antwort selbst steht nicht in der Meldung');
+			assert.equal(err.authFailure, undefined);
+			return true;
+		});
+	});
+	// Bis lib-fints 1.5.3 stand die ganze Antwort auf der Konsole, auch ohne Debug-Option
+	assert.deepEqual(printed, []);
+	// Ob die Bank die Anmeldung dabei gezählt hat, weiß der Node nicht; er zählt sie nicht
+	assert.equal(store.data.authFailures, 0);
+
+	bank.garbledAnswer = null;
+	assert.equal((await session.balance(GIRO, ctx)).balance.amount, 1675.01);
 });
 
 test('Neustart: gespeicherte Bankdaten werden weiterverwendet, ohne neue Synchronisation', async () => {
@@ -738,22 +844,55 @@ test('Netzwerkfehler: verständliche Meldung, keine Sperre, nächster Versuch kl
 	assert.equal(bank.failedLogins, 0);
 });
 
-test('HTTP-Fehler statt einer Antwort der Bank: Fehler REQUEST mit gekürztem Text, keine Sperre', async () => {
-	// lib-fints hängt die ganze Antwort an ihre Fehlermeldung, etwa die HTML-Seite eines Proxys.
+test('HTTP-Fehler statt einer Antwort der Bank: Fehler REQUEST ohne den Text der Antwort, keine Sperre', async () => {
+	// Die Antwort kann die HTML-Seite eines Proxys sein. lib-fints nennt seit 1.5.4 nur noch den Status.
 	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
 	await session.accounts(ctx);
 	bank.httpError = { status: 502, body: `<html><body>${'Bad Gateway\n'.repeat(500)}</body></html>` };
-	await assert.rejects(session.balance(GIRO, ctx), (err) => {
-		assert.equal(err.code, 'REQUEST');
-		assert.match(err.message, /Saldenabruf fehlgeschlagen: Request failed with status code 502/);
-		assert.match(err.message, /gekürzt, \d+ Zeichen/);
-		assert.ok(err.message.length < 450, `Meldung hat ${err.message.length} Zeichen`);
-		assert.ok(!err.message.includes('\n'));
-		return true;
+	const printed = await capturingConsole(['log', 'warn', 'error'], async () => {
+		await assert.rejects(session.balance(GIRO, ctx), (err) => {
+			assert.equal(err.code, 'REQUEST');
+			assert.equal(err.message, 'Saldenabruf fehlgeschlagen: Request failed with status code 502');
+			return true;
+		});
 	});
+	assert.deepEqual(printed, [], 'auch auf der Konsole steht die Antwort nicht');
 	assert.equal(store.data.authFailures, 0, 'ein HTTP-Fehler ist keine abgelehnte Anmeldung');
 	bank.httpError = null;
 	assert.equal((await session.balance(GIRO, ctx)).balance.amount, 1675.01);
+});
+
+test('Angabe, die nicht in eine FinTS-Nachricht passt: Fehler, bevor die Bank etwas davon sieht', async () => {
+	// Was an der Bedienung der Bibliothek liegt, meldet sie weiterhin als Ausnahme – hier eine Benutzerkennung,
+	// die länger ist, als FinTS erlaubt.
+	const { bank, session, store, ctx } = await setup({}, { userId: 'x'.repeat(40) });
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(err.message, /^Anmeldung\/Synchronisation fehlgeschlagen: .*'userId'.*maximum length/);
+		assert.equal(err.authFailure, undefined);
+		return true;
+	});
+	assert.equal(bank.requests.length, 0);
+	assert.equal(store.data.authFailures, 0);
+});
+
+test('fremde Fehler: Die Ursache steht dabei, Wiederholungen und lange Texte nicht', () => {
+	const refused = new TypeError('fetch failed', {
+		cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), { code: 'ECONNREFUSED' }),
+	});
+	assert.equal(describeFailure(refused), 'fetch failed (ECONNREFUSED)');
+	// So meldet lib-fints einen gescheiterten Austausch: die Meldung und darunter der ursprüngliche Fehler
+	assert.equal(describeFailure({ message: 'fetch failed', cause: refused }), 'fetch failed (ECONNREFUSED)');
+	const status = new Error('Request failed with status code 502');
+	assert.equal(describeFailure({ message: status.message, cause: status }), 'Request failed with status code 502');
+	const report = new Error('Failed to parse CAMT report 1: No balance information found', { cause: new Error('No balance information found') });
+	assert.equal(describeFailure({ message: report.message, cause: report }), 'Failed to parse CAMT report 1: No balance information found');
+	assert.equal(describeFailure(new Error('oben', { cause: new Error('darunter') })), 'oben (darunter)');
+	assert.equal(describeFailure('nur ein Text'), 'nur ein Text');
+
+	const long = describeFailure(new Error(`Seite eines Proxys\n${'Bad Gateway\n'.repeat(500)}`));
+	assert.match(long, /^Seite eines Proxys Bad Gateway .*gekürzt, \d+ Zeichen/);
+	assert.ok(long.length < 400 && !long.includes('\n'), `Meldung hat ${long.length} Zeichen`);
 });
 
 test('Bank antwortet nicht: Zeitüberschreitung statt ewigem Warten', async () => {
@@ -1376,22 +1515,96 @@ test('Debug-Ausgabe: auch Benutzerkennung, Kunden-ID und Produkt-ID stehen nicht
 });
 
 test('der Eingriff in die Konsole besteht nur während der Bankaufrufe, nicht beim Warten auf die Freigabe', async () => {
-	const original = console.warn;
-	const duringWait = [];
-	const { session, ctx } = await setup(
-		{ loginNeedsApproval: false, statementsNeedApproval: true, pollsUntilApproved: 2 },
-		{},
-		new MemoryStore(),
-		{
-			sleep: async () => {
-				duringWait.push(console.warn === original);
+	const real = console.log;
+	// Steht für das, was vor dem Eingriff in der Konsole stand; so landet die Debug-Ausgabe nicht im
+	// Protokoll der Tests.
+	const original = () => {};
+	console.log = original;
+	try {
+		const duringWait = [];
+		const duringCall = [];
+		const { bank, session, ctx } = await setup(
+			{ loginNeedsApproval: false, statementsNeedApproval: true, pollsUntilApproved: 2 },
+			{ debug: true },
+			new MemoryStore(),
+			{
+				sleep: async () => {
+					duringWait.push(console.log === original);
+				},
 			},
-		},
-	);
-	const result = await session.statements(GIRO, '2026-11-01', undefined, ctx);
-	assert.equal(result.transactions.length, 4);
-	assert.deepEqual(duringWait, [true, true, true], 'während des Wartens ist die Konsole unberührt');
-	assert.equal(console.warn, original);
+		);
+		bank.onAnswer = () => {
+			duringCall.push(console.log !== original);
+		};
+		const result = await session.statements(GIRO, '2026-11-01', undefined, ctx);
+		assert.equal(result.transactions.length, 4);
+		assert.ok(duringCall.length > 3 && duringCall.every(Boolean), 'während eines Bankaufrufs wird die Konsole gefiltert');
+		assert.deepEqual(duringWait, [true, true, true], 'während des Wartens ist die Konsole unberührt');
+		assert.equal(console.log, original);
+	} finally {
+		console.log = real;
+	}
+});
+
+test('Debug-Ausgabe zweier Sitzungen zugleich: Die Schwärzung hält, bis auch der letzte Aufruf zu Ende ist', async () => {
+	const pin = 'Geheim+99';
+	const first = await setup({ loginNeedsApproval: false, pin }, { debug: true, pin });
+	const second = await setup(first.bank, { debug: true, pin }); // eigene Sitzung mit eigenem Stand, dieselbe Bank
+	const lines = await capturingConsole(['log', 'warn', 'error'], async () => {
+		const [a, b] = await Promise.all([first.session.accounts(first.ctx), second.session.accounts(second.ctx)]);
+		assert.equal(a.accounts.length + b.accounts.length, 4);
+	});
+	const output = lines.join('\n');
+	assert.match(output, /HKIDN/);
+	assert.ok(!output.includes('Geheim'), 'PIN im Log gefunden');
+	assert.ok(!output.includes('vrnetkey1'), 'Benutzerkennung im Log gefunden');
+});
+
+test('die Schwärzung endet mit dem Aufruf: Fremder Code, der den Eingriff des Nodes weiter aufruft, bekommt danach alles unverändert', async () => {
+	const real = console.log;
+	const printed = [];
+	console.log = (...args) => printed.push(args);
+	try {
+		let chained;
+		await withRedactedConsole(['geheim'], async () => {
+			const ofNode = console.log;
+			// Fremder Code hängt sich vor den Eingriff des Nodes und ruft ihn weiter auf – auch nach dem Aufruf
+			chained = (...args) => ofNode(...args);
+			console.log = chained;
+			console.log('währenddessen geheim', { a: 1 });
+		});
+		assert.equal(console.log, chained, 'der fremde Eingriff bleibt');
+		const object = { a: 1 };
+		chained('danach geheim', object);
+		assert.deepEqual(printed[0], ['währenddessen *** { a: 1 }']);
+		assert.equal(printed[1][0], 'danach geheim');
+		assert.equal(printed[1][1], object, 'weder formatiert noch geschwärzt');
+	} finally {
+		console.log = real;
+	}
+});
+
+test('ohne Debug-Ausgabe bleibt die Konsole unberührt, auch während der Bankaufrufe', async () => {
+	// Bis 0.2.0 griff der Node bei jedem Umsatzabruf ein, um eine Warnung der Bibliothek abzufangen.
+	const methods = ['log', 'info', 'warn', 'error', 'debug'];
+	const before = methods.map((method) => console[method]);
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false, camtDefects: { [SPAR]: 'no-balance' } });
+	const untouched = [];
+	bank.onAnswer = () => {
+		untouched.push(methods.every((method, index) => console[method] === before[index]));
+	};
+	assert.equal((await session.statements(GIRO, '2026-11-01', undefined, ctx)).transactions.length, 4);
+	await rejectsWithCode(session.statements(SPAR, '2026-11-01', undefined, ctx), 'REQUEST');
+	assert.ok(untouched.length > 5 && untouched.every(Boolean));
+});
+
+test('die Frist der Bibliothek bleibt ungenutzt: Sie bräche Anfragen ab, deren Antwort die Anmeldesperre braucht', async () => {
+	// lib-fints kann Anfragen seit 1.6.0 nach einer Frist abbrechen (HttpClient.timeoutMs, für den ganzen
+	// Prozess). Eine Ablehnung, die erst danach einträfe, käme dann nie an; siehe abandonedCalls.
+	const { session, ctx } = await setup({ loginNeedsApproval: false }, { requestTimeout: 1 });
+	await session.accounts(ctx);
+	const lib = await loader.load();
+	assert.equal(lib.HttpClient.timeoutMs, undefined);
 });
 
 test('fremder Eingriff in die Konsole während eines Aufrufs: er bleibt erhalten, und die Debug-Ausgabe warnt', async () => {
