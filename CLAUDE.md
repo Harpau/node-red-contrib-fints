@@ -15,7 +15,8 @@ auf GitHub, als `@compeso/node-red-contrib-fints` auf npmjs.com und in der Flow 
 `node-red-contrib-fints`).
 Im Arbeitsstand steht seit dem 07.12.2026 die Testfassung 0.2.1-beta.1. Sie hebt lib-fints von 1.5.3 auf 1.6.0
 (Anlass und Folgen unter „Eigenheiten von lib-fints“) und ist weder veröffentlicht noch gegen eine echte Bank
-gelaufen. Vor einer Veröffentlichung als 0.2.1 steht ein Abruf des Nutzers gegen seine Bank aus.
+gelaufen. Vor einer Veröffentlichung als 0.2.1 steht ein Abruf des Nutzers gegen seine Bank aus. Das
+Testpaket dafür ist am 07.12.2026 gebaut, geprüft und dem Nutzer übergeben (siehe „Veröffentlichung“).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 dreimal gelaufen,** jedes Mal ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
@@ -119,7 +120,9 @@ und mit älteren Fassungen von Node.js und Node-RED noch nicht.
   verlässt sich darauf, in welcher Form sie Fehler meldet (siehe „Eigenheiten von lib-fints“). Eine neue
   Fassung der Bibliothek wird hier eingetragen, getestet und mit einer neuen Fassung des Pakets ausgeliefert. Die
   Abhängigkeiten der Bibliothek selbst (`fast-xml-parser` und was daran hängt) legt das nicht fest;
-  `package-lock.json` gilt nur für die Entwicklung.
+  `package-lock.json` gilt nur für die Entwicklung. Sie kann deshalb hinter dem zurückbleiben, was eine
+  frische Installation bekommt, und die Tests laufen dann mit einer älteren Fassung als bei den Nutzern
+  (am 07.12.2026 bei `xml-naming` der Fall, siehe „Veröffentlichung“).
 - Fehler sind `FintsError` mit einem `code` aus der Liste in `lib/errors.js`. Ein neuer Code gehört auch in
   die README und in den Hilfetext von `nodes/fints-request.html`; `test/editor.test.js` prüft das.
 - Jede Eigenschaft in `defaults` oder `credentials` einer Editor-Datei braucht ein Eingabefeld mit passender
@@ -157,7 +160,10 @@ Zugriffstokens für GitHub und npm erledigt er selbst.
 1. `npm version <neu> --no-git-tag-version`, Abschnitt in `CHANGELOG.md` mit Datum, „Stand“ in der README und
    hier. `npm test`, Commit.
 2. Paket bauen (`npm pack`) und so prüfen, wie es jemand bekäme: Inhalt (`npm pack --dry-run`), Installation
-   per Upload in ein leeres Node-RED, ein Abruf gegen die Testbank. Nach Änderungen am Abruf oder an der
+   per Upload in ein leeres Node-RED, ein Abruf gegen die Testbank. Dazu das Paket in ein leeres Verzeichnis
+   installieren und die aufgelösten Abhängigkeiten (`npm ls --all`) mit denen der Lock-Datei vergleichen
+   (`npm ls --omit=dev --all` hier). Weichen sie ab, die Tests mit den neueren Fassungen laufen lassen und die
+   Lock-Datei nachziehen (`npm update <Paket>`). Nach Änderungen am Abruf oder an der
    Anmeldesperre installiert der Nutzer das Paket bei sich und löst einen Abruf gegen seine Bank aus.
 3. `git push origin main`; abwarten, bis die CI in allen Kombinationen grün ist. Im Log nachsehen, nicht nur
    am grünen Haken: Der Schritt „Versionen prüfen“ nennt die Fassungen, der Testlauf die Zahl der Tests
@@ -208,6 +214,31 @@ So lief 0.2.0 am 02.12.2026, und was daraus folgt:
   Am 07.12.2026 stand 0.2.0 im Katalog (Zeitstempel 07:54 UTC); seit wann, ist nicht bekannt.
 - In der Woche vom 30.11. bis 06.12.2026 zählte npm 265 Abrufe des Pakets, 206 davon am Tag der
   Veröffentlichung (api.npmjs.org). Wie viele davon Spiegel und automatische Prüfer sind, sagt die Zahl nicht.
+
+So wurde das Testpaket 0.2.1-beta.1 am 07.12.2026 gebaut und geprüft:
+
+- Gebaut aus `6a5f1bd` (`npm pack`). Ein zweiter Bau aus einem sauberen Export desselben Commits ist
+  bytegleich (SHA-256 `cb737f3ff2e0689a3702e03ce052ff94e3ab69650fcc3b3f79ef31d049c7526e`). Der Commit danach
+  ändert nur `package-lock.json` und diese Datei, das Paket also nicht.
+- Upload in ein leeres Node-RED 5.0.10 (Node.js 26.12.1). Node-RED lief dafür eingebettet in einem Skript
+  (`express`, `RED.init`, `RED.start`), in dessen Prozess die Testbank `globalThis.fetch` ersetzte und jede
+  andere Adresse abwies. Installiert über `POST /nodes` mit dem Feld `tarball`, deployt über `POST /flows`
+  (Zugangsdaten als `credentials` am Konfigurationsknoten), ausgelöst über `POST /inject/<id>`; die Ausgänge
+  sammelten Function-Nodes in einem Objekt aus `functionGlobalContext`. Ergebnis: beide Node-Typen und das
+  Beispiel vorhanden, lib-fints 1.6.0 installiert. Die Testbank verlangte eine Freigabe je Anmeldung und
+  lieferte Umsätze in Teilen: 4 und 1 Buchungen kamen an, der zweite Abruf mit „nur neue Buchungen“ gab
+  nichts aus.
+- Umstieg von 0.2.0: 0.2.0 aus der Registry und das Testpaket je in ein leeres Verzeichnis installiert
+  (`npm install`). Mit den Dateien des alten Pakets angemeldet, abgerufen und Buchungen gemerkt, mit denen des
+  neuen auf demselben Stand weitergemacht: keine neue Erstanmeldung, dieselbe Kundensystem-ID, nichts gilt
+  als neu, der Zähler der Anmeldesperre bleibt. Gegen eine Testbank mit drei Teillieferungen lieferte das
+  veröffentlichte 0.2.0 dabei 1 von 4 Buchungen ohne Fehler, das Testpaket alle 4.
+- Die frische Installation löste `xml-naming` als 0.3.1 auf (erschienen am 27.11.2026), die Lock-Datei hielt
+  0.3.0 fest. Die Tests hier und in der CI liefen also mit einer älteren Fassung, als Nutzer sie seither
+  bekommen, auch bei 0.2.0. Mit 0.3.1 bestehen alle 126 Tests; die Lock-Datei ist nachgezogen.
+- Nicht geprüft: der Upload über ein installiertes 0.2.0 in einem laufenden Node-RED (der Umstieg ist nur am
+  abgelegten Stand durchgespielt) und andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1. Die Skripte
+  für diese Prüfungen waren Wegwerfskripte außerhalb des Repositorys.
 
 ## Wissen über FinTS und Atruvia
 
