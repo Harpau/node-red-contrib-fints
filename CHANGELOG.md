@@ -1,12 +1,18 @@
 # Änderungen
 
-## 0.2.1-beta.1 – 2026-12-07
+## 0.2.1 – 2026-12-07
 
-Testfassung, nicht auf npmjs.com; veröffentlicht ist weiterhin 0.2.0. Sie hebt die Bibliothek lib-fints von
-1.5.3 auf 1.6.0. Die neue Fassung behebt Fehler, durch die ein Umsatzabruf unvollständig bleiben konnte, ohne
-dass der Node davon erfuhr, und sie meldet Fehler auf anderem Weg; darauf ist der Node umgestellt. Gegen eine
-echte Bank ist diese Fassung noch nicht gelaufen. Alles hier Beschriebene lief nur gegen die simulierte Bank,
-die dafür Teillieferungen gelernt hat.
+Hebt die Bibliothek lib-fints von 1.5.3 auf 1.6.0. Die neue Fassung der Bibliothek behebt Fehler, durch die
+ein Umsatzabruf unvollständig bleiben konnte, ohne dass der Node davon erfuhr, und sie meldet Fehler auf
+anderem Weg; darauf ist der Node umgestellt.
+
+Als Testfassung 0.2.1-beta.1 lief dieser Stand am 07.12.2026 gegen eine echte VR-Bank: Umsätze, Kontostand
+sowie Konten und TAN-Verfahren. 0.2.1 unterscheidet sich davon nur in Versionsnummer und Dokumentation. Was
+unten zu Teillieferungen, zu MT940 und zu den Fehlerfällen steht, lief nur gegen die simulierte Bank, die
+dafür Teillieferungen gelernt hat; ob die echte Bank Umsätze in Teilen geliefert hat, ist nicht bekannt.
+
+**Wer von 0.2.0 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
+gespeicherte Stand bleiben; eine neue Erstanmeldung ist nicht nötig (gegen die simulierte Bank geprüft).
 
 **Wer eine Bank mit dem Format MT940 abruft** und „nur neue Buchungen“ nutzt, bekommt nach dem Update einzelne
 Buchungen einmal erneut, siehe unten.

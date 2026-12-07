@@ -6,17 +6,16 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.1-beta.1:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.0. Sie hebt die Bibliothek
-> lib-fints auf 1.6.0 und ist bisher nur gegen eine simulierte Bank gelaufen, die sich wie die Server der Atruvia
-> (Volks- und Raiffeisenbanken) verhält. Gegen eine echte VR-Bank erprobt ist 0.2.0: Dort liefen am 02.12.2026
-> die Abrufe *Umsätze* (auch mit „nur neue Buchungen“) und *Kontostand*, und zwar nach dem Umstieg von der
-> Vorabfassung 0.2.0-beta.3 ohne neue Erstanmeldung; *Konten und TAN-Verfahren* lief dort am 01.12.2026 mit der
-> Vorabfassung. Nur gegen die simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht vorkommt: die
-> Anmeldesperre nach einer abgelehnten Anmeldung, die Meldung unlesbarer Umsätze oder einer beschädigten Liste
-> der ausgegebenen Buchungen, `msg.resetAuthBlock`, die erweiterte Schwärzung der Debug-Ausgabe und Umsätze, die
-> die Bank auf mehrere Nachrichten verteilt. Was sich geändert hat, steht im
-> [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die erprobte Bank verlangt
-> für jede Anmeldung eine Freigabe über VR SecureGo plus, also je Abruf und Konto eine; siehe
+> **Stand 0.2.1:** Die Nodes sind gegen eine simulierte Bank getestet, die sich wie die Server der Atruvia
+> (Volks- und Raiffeisenbanken) verhält, und gegen eine echte VR-Bank erprobt. Dort liefen am 07.12.2026 die
+> Abrufe *Umsätze*, *Kontostand* und *Konten und TAN-Verfahren*, und zwar mit der Testfassung 0.2.1-beta.1, von
+> der sich 0.2.1 nur in Versionsnummer und Dokumentation unterscheidet. Mit „nur neue Buchungen“ lief dort
+> zuletzt 0.2.0 am 02.12.2026. Nur gegen die simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht
+> vorkommt: die Anmeldesperre nach einer abgelehnten Anmeldung, die Meldung unlesbarer Umsätze oder einer
+> beschädigten Liste der ausgegebenen Buchungen, `msg.resetAuthBlock`, die erweiterte Schwärzung der
+> Debug-Ausgabe und Umsätze, die die Bank auf mehrere Nachrichten verteilt. Was 0.2.1 gegenüber 0.2.0 ändert,
+> steht im [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die erprobte
+> Bank verlangt für jede Anmeldung eine Freigabe über VR SecureGo plus, also je Abruf und Konto eine; siehe
 > [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und [Grenzen](#grenzen).
 
 ## Voraussetzungen
@@ -311,9 +310,9 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 ## Grenzen
 
 - Erprobt ist eine einzige Bank: eine VR-Bank (Atruvia) mit dem Verfahren 946 „SecureGo plus
-  (Direktfreigabe)“ und Umsätzen im Format CAMT, in drei Läufen am 29.11., 01.12. und 02.12.2026. Andere Banken,
-  TAN-Verfahren mit TAN-Eingabe und das Format MT940 sind gegen keine echte Bank gelaufen. lib-fints nennt als
-  getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken stehen dort nicht.
+  (Direktfreigabe)“ und Umsätzen im Format CAMT, in vier Läufen am 29.11., 01.12., 02.12. und 07.12.2026.
+  Andere Banken, TAN-Verfahren mit TAN-Eingabe und das Format MT940 sind gegen keine echte Bank gelaufen.
+  lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken stehen dort nicht.
 - Verteilt eine Bank die Umsätze auf mehrere Nachrichten, holt der Node alle Teile oder meldet einen Fehler.
   Das ist nur gegen die simulierte Bank gelaufen; ob es in den echten Läufen vorkam, ist nicht bekannt.
 - Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto

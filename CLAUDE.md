@@ -13,15 +13,18 @@ Veröffentlicht ist 0.2.0, die erste veröffentlichte Fassung: seit dem 02.12.20
 auf GitHub, als `@compeso/node-red-contrib-fints` auf npmjs.com und in der Flow Library von Node-RED angemeldet
 (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren Testfassungen unter dem Namen
 `node-red-contrib-fints`).
-Im Arbeitsstand steht seit dem 07.12.2026 die Testfassung 0.2.1-beta.1. Sie hebt lib-fints von 1.5.3 auf 1.6.0
-(Anlass und Folgen unter „Eigenheiten von lib-fints“) und ist weder veröffentlicht noch gegen eine echte Bank
-gelaufen. Vor einer Veröffentlichung als 0.2.1 steht ein Abruf des Nutzers gegen seine Bank aus. Das
-Testpaket dafür ist am 07.12.2026 gebaut, geprüft und dem Nutzer übergeben (siehe „Veröffentlichung“).
+Im Arbeitsstand steht seit dem 07.12.2026 die Fassung 0.2.1, zur Veröffentlichung vorbereitet, aber weder
+gepusht noch getaggt noch veröffentlicht. Sie hebt lib-fints von 1.5.3 auf 1.6.0 (Anlass und Folgen unter
+„Eigenheiten von lib-fints“). Vorausgegangen ist die Testfassung 0.2.1-beta.1 mit demselben Code: als Paket
+gebaut, geprüft und dem Nutzer übergeben (siehe „Veröffentlichung“), der damit noch am 07.12.2026 gegen
+seine Bank abgerufen und Erfolg gemeldet hat. 0.2.1 unterscheidet sich davon nur in Versionsnummer und
+Dokumentation. Push, Tag, Release und `npm publish` stehen aus; über jeden Schritt entscheidet der Nutzer.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-dreimal gelaufen,** jedes Mal ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
+viermal gelaufen,** jedes Mal ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
-Kontostand, „nur neue Buchungen“) und am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
-Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“). Alles funktionierte; die Bank verlangt aber für
+Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
+Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“) und am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
+Kontostand, Konten und TAN-Verfahren). Alles funktionierte; die Bank verlangt aber für
 jede Anmeldung eine Freigabe (siehe „Offene Punkte“). **Was in einem gewöhnlichen Abruf nicht vorkommt, ist
 nur gegen die Testbank gelaufen:** die Anmeldesperre nach einer abgelehnten Anmeldung samt den Korrekturen aus
 0.2.0, die Erkennung unlesbarer Umsätze, Umsätze in Teillieferungen (ob es sie in einem echten Lauf gab, ist
@@ -51,7 +54,7 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
 01.12.2026 unter macOS mit Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und 26.12.1 gegen Node-RED 3.1.0,
 3.1.15, 4.1.18 und 5.0.10 (nicht jede Kombination): überall alle Tests bestanden. In der CI unter Ubuntu
 liefen am 02.12.2026 alle sieben Kombinationen mit je 116 Tests (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3
-und 26.13.1). Mit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen am 07.12.2026 nur lokal unter
+und 26.13.1). Seit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen am 07.12.2026 nur lokal unter
 macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`; in der CI
 und mit älteren Fassungen von Node.js und Node-RED noch nicht.
 
@@ -240,6 +243,12 @@ So wurde das Testpaket 0.2.1-beta.1 am 07.12.2026 gebaut und geprüft:
   abgelegten Stand durchgespielt) und andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1. Die Skripte
   für diese Prüfungen waren Wegwerfskripte außerhalb des Repositorys.
 
+Das Paket 0.2.1 ist am 07.12.2026 aus dem vorbereiteten Stand gebaut und genauso geprüft: Upload in ein
+leeres Node-RED 5.0.10 mit Abruf gegen die Testbank, Umstieg vom veröffentlichten 0.2.0, Abhängigkeiten einer
+frischen Installation gleich denen der Lock-Datei. Vom getesteten Testpaket unterscheidet es sich nur in
+`package.json` (Versionsnummer) und `README.md`. Für das Release wird es aus dem sauberen Export des Tags
+neu gebaut und mit der Datei verglichen (Schritt 4).
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
@@ -292,6 +301,15 @@ Im dritten echten Lauf (02.12.2026, dieselbe VR-Bank, 0.2.0, Angaben des Nutzers
 - Auffälliges hat der Nutzer nicht gemeldet; gefragt war nach Fehlermeldungen und Warnungen im Log. Zu den
   Freigaben, zur Debug-Ausgabe und zu „Konten und TAN-Verfahren“ liegt aus diesem Lauf nichts Eigenes vor.
   An der Testbank war deshalb nichts zu ändern.
+
+Im vierten echten Lauf (07.12.2026, Testpaket 0.2.1-beta.1 mit lib-fints 1.6.0, Angaben des Nutzers; er
+schrieb „meine echte Bank“, nach allem Bisherigen dieselbe VR-Bank):
+
+- Die Abrufe „Umsätze“, „Kontostand“ und „Konten und TAN-Verfahren“ waren erfolgreich.
+- Mehr hat der Nutzer nicht gemeldet. Offen ist damit: ob „nur neue Buchungen“ eingeschaltet war und nichts
+  Altes noch einmal kam, wie das Paket installiert wurde und ob eine neue Erstanmeldung nötig war, ob die Bank
+  weiterhin jede Anmeldung freigeben lässt, ob im Log etwas stand und ob die Bank Umsätze in Teilen geliefert
+  hat (Rückmeldecode 3040). An der Testbank war deshalb nichts zu ändern.
 
 Aus Berichten, nicht selbst beobachtet:
 
@@ -401,9 +419,12 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- 0.2.1-beta.1 ist nicht gegen eine echte Bank gelaufen. Vor der Veröffentlichung als 0.2.1 installiert der
-  Nutzer das Paket bei sich und ruft gegen seine Bank ab (siehe „Veröffentlichung“, Schritt 2). Dabei ließe
-  sich klären, ob die Bank Teillieferungen schickt: Im Debug-Log stünde der Rückmeldecode 3040.
+- 0.2.1 ist vorbereitet (Schritt 1 und 2 unter „Veröffentlichung“), aber nicht veröffentlicht. Es fehlen:
+  Push mit der CI in allen sieben Kombinationen (lib-fints 1.6.0 lief bisher nur lokal mit Node.js 26 und
+  Node-RED 5.0), Tag und Release, `npm publish` durch den Nutzer – diesmal aus dem Verzeichnis, nicht aus der
+  Datei –, danach „request refresh“ in der Flow Library. Verschiebt sich die Veröffentlichung auf einen
+  anderen Tag, das Datum im CHANGELOG anpassen. Ob die Bank Teillieferungen schickt, ist weiter nicht bekannt:
+  Im Debug-Log stünde der Rückmeldecode 3040.
 - Die Testbank bildet Teillieferungen und die Prüfung der Nachrichtennummern so nach, wie lib-fints 1.6.0 sie
   umsetzt. Wie groß die Teile einer echten Bank sind und wie sie auf eine falsche Nummer antwortet, ist nicht
   bekannt.
