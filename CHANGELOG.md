@@ -1,5 +1,57 @@
 # Änderungen
 
+## 0.2.2-beta.1 – 2026-12-09
+
+Testfassung, nicht auf npmjs.com; veröffentlicht ist weiterhin 0.2.1. Anlass ist ein erster Versuch gegen die
+HypoVereinsbank am 09.12.2026: Mit 0.2.1 scheiterte dort schon die erste Anmeldung mit der Meldung „Not all
+mandatory values are present in 'segHeader', expected a value for element 'segNr'“. So meldet der Dekoder der
+Bibliothek lib-fints eine Antwort, die keine lesbare FinTS-Nachricht ist, etwa eine HTML-Seite. Was die Bank
+geschickt hat, ließ sich daraus nicht erkennen; es ist weiter offen. Diese Fassung sagt in so einem Fall, was
+ankam. Sie ist nur gegen die simulierte Bank gelaufen, die dafür unlesbare Antworten gelernt hat.
+
+**Wer von 0.2.1 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
+gespeicherte Stand bleiben.
+
+### Antworten, die keine lesbare FinTS-Nachricht sind
+
+- Die Fehlermeldung sagt, was statt einer FinTS-Nachricht ankam: eine HTML-Seite mit ihrem Titel, Text, Daten
+  oder nichts, dazu HTTP-Status, Content-Type und Größe, und wohin die Anfrage umgeleitet wurde, falls sie es
+  wurde. Bisher stand dort nur die Meldung des Dekoders. Vom Inhalt nennt die Meldung nicht mehr als den Titel
+  oder einen kurzen Text, und auch das geschwärzt. Der Code bleibt `REQUEST`
+- Ist die Antwort eine FinTS-Nachricht, an der die Bibliothek scheitert, nennt die Meldung, was am Aufbau
+  auffällt: Zeichen hinter dem letzten Segment, ein Stück ohne Segmentkopf, eine Längenangabe, die nicht passt.
+  Die Meldung der Bibliothek steht weiter dabei
+- Schutz vor einem Hänger: Der Dekoder von lib-fints 1.6.0 kann an einer unlesbaren Antwort in eine
+  Endlosschleife geraten, statt mit einem Fehler zu enden. Das hält ganz Node-RED an, und keine Frist greift
+  mehr. Auslöser ist ein At-Zeichen, das weder maskiert ist noch Binärdaten einleitet, vor einer Zahl. So
+  etwas kann eine Bank schicken, etwa eine E-Mail-Adresse wie `info@24bank.de` in einem Hinweistext, und es
+  entsteht, wenn die Bibliothek etwas als Base64 liest, das keines ist. In Versuchen am 09.12.2026 blieb der
+  Dekoder an 3 bis 4 von 100 Antworten aus zufälligen Bytes hängen. Bei einer HTML-Seite hängt es am Wortlaut:
+  an 4500 Seiten aus erfundenem Fließtext nie, an einer Seite mit dem Satz „Bitte wenden Sie sich an die
+  QDatenbank-Hotline.“ an passender Stelle jedes Mal, während dieselbe Seite um ein Zeichen verschoben nur die
+  Meldung oben auslöst. Der Node prüft deshalb jede Antwort, bevor die Bibliothek sie liest: Was nicht mit
+  einem Nachrichtenkopf beginnt oder ein solches At-Zeichen enthält, bekommt sie nicht, und der Abruf endet
+  mit `REQUEST`. Ob der gemeldete Fehlversuch gegen die HypoVereinsbank ein solcher Hänger hätte werden
+  können, ist nicht bekannt
+- Eine leere Antwort ist jetzt ein Fehler. Die Bibliothek ließ sie gelten; die erste Anmeldung endete damit in
+  „Die Bank hat für diesen Zugang kein TAN-Verfahren gemeldet“
+- Mit der Debug-Option steht eine Antwort, die keine FinTS-Nachricht ist, so im Log, wie sie ankam: höchstens
+  die ersten 4000 Zeichen, geschwärzt und ohne lange Zeichenketten, in denen eine zitierte Anfrage samt PIN
+  stehen könnte. Bisher gab die Bibliothek aus, was sie daraus dekodiert hatte, und das war nicht lesbar
+- Für die Anmeldesperre ändert sich nichts: Ein solcher Versuch zählt nicht als abgelehnte Anmeldung, weil der
+  Node nicht weiß, ob die Bank die Anfrage überhaupt gesehen hat
+
+### Intern
+
+- `lib/answer.js` liest die Antworten der Bank mit und beschreibt sie. Dafür greift der Node in `fetch` ein,
+  aber nur für den einen Aufruf, mit dem die Bibliothek eine Nachricht abschickt; fremde Anfragen laufen nie
+  über den Eingriff. Er stützt sich auf Einzelheiten von lib-fints 1.6.0, die in `CLAUDE.md` stehen
+- Die simulierte Bank antwortet mit echten `Response`-Objekten, nennt im Nachrichtenkopf die Länge der
+  Nachricht und kann Antworten verändern (`alterAnswer`) oder durch etwas anderes ersetzen (`garbledAnswer` mit
+  Content-Type und Umleitung)
+- 146 Tests statt 126. Was die Bibliothek zum Hängen bringen kann, läuft in den Tests in einem eigenen Prozess
+  mit Frist
+
 ## 0.2.1 – 2026-12-07
 
 Hebt die Bibliothek lib-fints von 1.5.3 auf 1.6.0. Die neue Fassung der Bibliothek behebt Fehler, durch die

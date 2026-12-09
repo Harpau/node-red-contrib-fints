@@ -18,6 +18,12 @@
  *     Nachrichtenende (HNHBS) nennt dieselbe Nummer wie der Kopf (HNHBK). Sonst bricht die Bank den
  *     Dialog ab. Ob und mit welchem Rückmeldecode eine echte Bank das tut, ist nicht bekannt.
  *
+ * Antworten, die keine lesbare FinTS-Nachricht sind (garbledAnswer, alterAnswer), sind ausgedacht: Was eine
+ * echte Bank oder ein System vor ihr in so einem Fall schickt, ist nicht beobachtet. Bekannt ist nur die
+ * Meldung der Bibliothek aus einem Versuch des Nutzers gegen die HypoVereinsbank mit 0.2.1, gemeldet am
+ * 09.12.2026: „Not all mandatory values are present in 'segHeader', expected a value for element 'segNr'“.
+ * Der Dekoder von lib-fints 1.6.0 meldet so unter anderem eine HTML-Seite und Zeichen hinter der Nachricht.
+ *
  * Gesprochen wird echtes FinTS: Die Anfragen der Bibliothek lib-fints werden dekodiert, die
  * Antworten mit deren Kodierer erzeugt. Ersetzt wird nur fetch().
  */
@@ -144,8 +150,12 @@ async function createFakeBank(options = {}) {
 		// { status, body }: Statt der Bank antwortet ein Proxy mit einem HTTP-Fehler; die Bank sieht die Anfrage nicht
 		httpError: null,
 		// Text, der statt der Antwort der Bank ankommt und keine FinTS-Nachricht ist. Die Bank hat die Anfrage
-		// verarbeitet; nur ihre Antwort ist unterwegs unbrauchbar geworden.
+		// verarbeitet; nur ihre Antwort ist unterwegs unbrauchbar geworden. Statt des Texts auch
+		// { body, contentType, url }: mit diesem Content-Type; mit url wurde die Anfrage dorthin umgeleitet.
 		garbledAnswer: null,
+		// (text) => text: verändert die fertige FinTS-Nachricht der Bank, bevor sie kodiert und verschickt
+		// wird – hängt etwa Zeichen an, die nicht zur Nachricht gehören.
+		alterAnswer: null,
 		// Protokoll
 		requests: [],
 		urls: [],
@@ -344,10 +354,13 @@ async function createFakeBank(options = {}) {
 
 		const isNewDialog = hnhbk.dialogId === '0';
 		const dialogId = isNewDialog ? `DLG${++dialogCounter}` : hnhbk.dialogId;
-		const reply = (...segments) =>
-			`HNHBK:1:3+000000000000+300+${dialogId}+${hnhbk.msgNr}+${dialogId}:${hnhbk.msgNr}'` +
-			segments.flat(Infinity).join('') +
-			`HNHBS:99:1+${hnhbk.msgNr}'`;
+		// Der Kopf nennt die Länge der ganzen Nachricht, zwölfstellig
+		const head = (length) =>
+			`HNHBK:1:3+${String(length).padStart(12, '0')}+300+${dialogId}+${hnhbk.msgNr}+${dialogId}:${hnhbk.msgNr}'`;
+		const reply = (...segments) => {
+			const rest = `${segments.flat(Infinity).join('')}HNHBS:99:1+${hnhbk.msgNr}'`;
+			return head(head(0).length + rest.length) + rest;
+		};
 		const received = [10, 'Nachricht entgegengenommen.'];
 
 		if (isNewDialog) {
@@ -557,6 +570,20 @@ async function createFakeBank(options = {}) {
 		};
 	};
 
+	/**
+	 * Eine Antwort, wie fetch sie liefert. Ohne Angabe hat sie keinen Content-Type: Welchen eine echte Bank
+	 * nennt, ist nicht beobachtet.
+	 */
+	function httpAnswer(body, status, contentType, redirectedTo) {
+		const headers = contentType ? { 'content-type': contentType } : {};
+		const response = new Response(Buffer.from(String(body), 'utf8'), { status, headers });
+		if (!redirectedTo) {
+			return response;
+		}
+		// Dass eine Antwort nach einer Umleitung kam, lässt sich einer Response nicht mitgeben.
+		return { ok: response.ok, status, headers: response.headers, redirected: true, url: redirectedTo, text: () => response.text() };
+	}
+
 	bank.fetch = async (url, init) => {
 		bank.urls.push(String(url));
 		if (bank.failNextRequests > 0) {
@@ -564,7 +591,7 @@ async function createFakeBank(options = {}) {
 			throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
 		}
 		if (bank.httpError) {
-			return { ok: false, status: bank.httpError.status, text: async () => bank.httpError.body };
+			return httpAnswer(bank.httpError.body, bank.httpError.status, bank.httpError.contentType);
 		}
 		const text = Buffer.from(String(init.body), 'base64').toString('latin1');
 		const response = handle(text);
@@ -575,12 +602,12 @@ async function createFakeBank(options = {}) {
 		if (held) {
 			await held;
 		}
-		const garbled = bank.garbledAnswer;
-		return {
-			ok: true,
-			status: 200,
-			text: async () => (typeof garbled === 'string' ? garbled : Buffer.from(response, 'latin1').toString('base64')),
-		};
+		const garbled = typeof bank.garbledAnswer === 'string' ? { body: bank.garbledAnswer } : bank.garbledAnswer;
+		if (garbled) {
+			return httpAnswer(garbled.body, 200, garbled.contentType, garbled.url);
+		}
+		const sent = typeof bank.alterAnswer === 'function' ? bank.alterAnswer(response) : response;
+		return httpAnswer(Buffer.from(sent, 'latin1').toString('base64'), 200);
 	};
 
 	/** Segment-IDs aller bisherigen Anfragen, ohne Transport-Segmente – zum bequemen Prüfen. */

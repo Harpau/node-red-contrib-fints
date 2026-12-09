@@ -18,6 +18,12 @@ Testfassungen unter dem Namen `node-red-contrib-fints`).
 ist die Testfassung 0.2.1-beta.1 mit demselben Code: als Paket gebaut, geprüft und dem Nutzer übergeben (siehe
 „Veröffentlichung“), der damit am 07.12.2026 gegen seine Bank abgerufen und Erfolg gemeldet hat. 0.2.1
 unterscheidet sich davon nur in Versionsnummer und Dokumentation.
+Im Arbeitsstand steht seit dem 09.12.2026 die Testfassung 0.2.2-beta.1, weder veröffentlicht noch gegen eine
+echte Bank gelaufen. Anlass: Der Nutzer hat mit 0.2.1 eine zweite Bank eingerichtet, die HypoVereinsbank, und
+schon die erste Anmeldung scheiterte dort an einer Antwort, die keine lesbare FinTS-Nachricht war (siehe
+„Wissen über FinTS und Atruvia“, HypoVereinsbank). Die Testfassung sagt in so einem Fall, was ankam, und gibt
+eine solche Antwort nicht mehr an die Bibliothek weiter, die daran hängen bleiben kann (`lib/answer.js`). Woran
+es bei der HypoVereinsbank liegt, ist offen; dazu braucht es einen Abruf des Nutzers mit der Testfassung.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 viermal gelaufen,** jedes Mal ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
@@ -47,7 +53,8 @@ Vor jedem Commit muss `npm test` fehlerfrei sein.
 
 `package.json` verspricht Node.js ab 18 und Node-RED ab 3.1.0. Die CI (`.github/workflows/test.yml`) prüft
 das bei jedem Push als Matrix: Node-RED 3.1 und 4.1 mit Node.js 18, Node-RED 4.1 mit Node.js 20 und 22,
-Node-RED 5.0 mit Node.js 22, 24 und 26. `package-lock.json` hält Node-RED 5.0 fest; für eine ältere Fassung
+Node-RED 5.0 mit Node.js 22, 24 und 26. Jeder Lauf endet nach spätestens 15 Minuten (`timeout-minutes`),
+falls ein Test hängen bleibt. `package-lock.json` hält Node-RED 5.0 fest; für eine ältere Fassung
 ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), lokal geht es genauso. Wer
 `engines` oder `node-red.version` ändert, ändert die Matrix und die README mit. Lokal ausprobiert am
 01.12.2026 unter macOS mit Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und 26.12.1 gegen Node-RED 3.1.0,
@@ -56,7 +63,10 @@ liefen am 02.12.2026 alle sieben Kombinationen mit je 116 Tests (Node.js 18.20.8
 und 26.13.1). Seit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen am 07.12.2026 lokal unter
 macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, und für
 0.2.1 in der CI in allen sieben Kombinationen (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.13.1 mit
-Node-RED 3.1.15, 4.1.18 und 5.0.10).
+Node-RED 3.1.15, 4.1.18 und 5.0.10). Seit 0.2.2-beta.1 sind es 146 Tests. Sie liefen am 09.12.2026 nur lokal
+unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10; in der CI und mit Node.js 18 bis 24 noch nicht. Die
+Testbank antwortet seither mit `Response`-Objekten, wie `fetch` sie liefert, und der Node reicht sie durch
+einen `Proxy` an die Bibliothek: Ob das unter Node.js 18 genauso geht, zeigt erst die CI.
 
 ## Regeln ohne Ausnahme
 
@@ -66,7 +76,10 @@ Node-RED 3.1.15, 4.1.18 und 5.0.10).
 2. **PIN und TAN verlassen den Arbeitsspeicher nicht.** Nicht in Dateien, Logs, Fehlermeldungen,
    Status-Nachrichten oder Ausgangsnachrichten. Die Debug-Ausgabe von lib-fints enthielt bis 1.5.3 PIN und
    TAN; seither lässt die Bibliothek sie selbst weg. Darauf verlässt sich der Node nicht: Die Ausgabe läuft
-   weiter nur durch `lib/redact.js`. Tests prüfen beides und dürfen nicht abgeschwächt werden.
+   weiter nur durch `lib/redact.js`. Tests prüfen beides und dürfen nicht abgeschwächt werden. Aus einer
+   Antwort der Bank, die keine FinTS-Nachricht ist, zitiert eine Fehlermeldung höchstens den Titel einer
+   HTML-Seite oder einen kurzen Text, nie mehr, und auch das nur geschwärzt (`redactValues`): Eine Fehlerseite
+   kann die Anfrage zitieren, und in der steht die PIN.
 3. **`.node-red-dev/` nicht lesen, nicht committen.** Dort können echte Zugangsdaten und Kontodaten des
    Nutzers liegen. `.claude/settings.json` sperrt das Lesen; das gilt sinngemäß auch für `cat`, `grep` und Ähnliches.
 4. **Die Anmeldesperre nicht aufweichen.** Nach einer von der Bank abgelehnten Anmeldung gibt es keinen
@@ -107,12 +120,19 @@ Node-RED 3.1.15, 4.1.18 und 5.0.10).
   `SeenTracker` für „nur neue Buchungen“. Eine beschädigte Liste oder eine mit unbekanntem Aufbau ist ein
   Fehler; der Node prüft das vor dem Kontakt zur Bank (`verify`) und meldet `STORAGE`. Als leer behandelt,
   kämen alle Buchungen noch einmal oder würden mit „beim ersten Abruf nur merken“ verschluckt.
+- `lib/answer.js` – Antworten der Bank, die keine lesbare FinTS-Nachricht sind. Der Node liest jede Antwort
+  mit (`watchAnswers`), gibt der Bibliothek nur, was mit einem Nachrichtenkopf beginnt und nichts enthält,
+  woran ihr Dekoder hängen bleibt (`refusal`), und beschreibt für die Fehlermeldung, was stattdessen ankam
+  (`inspectAnswer`, `describeAnswer`). Dafür greift er in `fetch` ein, aber nur für den einen Aufruf, mit dem
+  die Bibliothek eine Nachricht abschickt (`withWatchedFetch`); siehe „Eigenheiten von lib-fints“.
 - `lib/store.js`, `lib/redact.js`, `lib/errors.js`, `lib/loader.js` – Ablage, Eingriff in die Konsole
   (Schwärzen der Debug-Ausgabe; ohne Debug-Option bleibt die Konsole unberührt), Fehlerklassen, Laden von
   lib-fints.
 - `lib/red.js` – `stillConfigured`: ob ein Node noch in der Konfiguration von Node-RED steht.
 - `test/fake-bank.js` – simulierte Bank. Dekodiert und erzeugt echte FinTS-Nachrichten mit lib-fints. Sie
   prüft die Nachrichtennummern jedes Dialogs und liefert Umsätze auf Wunsch in Teilen (`documentsPerMessage`).
+  Statt ihrer Antwort kann etwas anderes ankommen (`garbledAnswer`, mit Content-Type und Umleitung), oder die
+  Antwort wird vor dem Verschicken verändert (`alterAnswer`).
 
 ## Konventionen
 
@@ -134,6 +154,10 @@ Node-RED 3.1.15, 4.1.18 und 5.0.10).
   README, Tests, `CHANGELOG.md`.
 - Tests mit `node:test`. Neues Bankverhalten wird in `test/fake-bank.js` nachgebildet, lib-fints wird nicht
   gemockt. So fällt auf, wenn der Code die Bibliothek falsch bedient.
+- Was den Dekoder von lib-fints zum Hängen bringen kann (siehe „Eigenheiten von lib-fints“), läuft in Tests
+  nur in einem eigenen Prozess mit Frist (`spawnSync` mit `timeout`), nie im Testprozess selbst: Ein Hänger
+  hielte sonst den ganzen Lauf an, in der CI bis zu deren Frist. Das gilt auch für Tests, die prüfen, dass der
+  Node eine solche Antwort abweist; versagt der Schutz, soll der Test scheitern und nicht hängen.
 - Verspätete Antworten der Bank bildet `bank.hold()` nach. Die zurückgegebene Funktion gibt sie wieder frei;
   in `test/nodes.test.js` muss das auch bei einem Fehlschlag geschehen (`finally`), weil sich dort alle Tests
   den Bankzugang `bank` teilen und der nächste sonst auf die offene Anfrage wartet. Aus demselben Grund darf
@@ -332,6 +356,37 @@ schrieb „meine echte Bank“, nach allem Bisherigen dieselbe VR-Bank):
   weiterhin jede Anmeldung freigeben lässt, ob im Log etwas stand und ob die Bank Umsätze in Teilen geliefert
   hat (Rückmeldecode 3040). An der Testbank war deshalb nichts zu ändern.
 
+HypoVereinsbank (UniCredit), zweite Bank des Nutzers:
+
+- Am 09.12.2026 meldete der Nutzer vom ersten Abruf *Konten und TAN-Verfahren* mit 0.2.1 (lib-fints 1.6.0) den
+  Fehler `REQUEST` „Anmeldung/Synchronisation fehlgeschlagen: Not all mandatory values are present in
+  'segHeader', expected a value for element 'segNr'“. Nach dem Stacktrace scheiterte die erste Nachricht der
+  Erstanmeldung (`_initialSync`). Die Bank oder ein System vor ihr hat also mit einem HTTP-Status für Erfolg
+  geantwortet, aber nicht mit einer FinTS-Nachricht, die der Dekoder lesen konnte. Was ankam, ist nicht
+  bekannt: 0.2.1 zeigt es nicht. Welche Adresse und Bankleitzahl eingetragen waren, ist ebenfalls nicht bekannt.
+- Dieselbe Meldung gibt der Dekoder zu sehr verschiedenen Antworten aus (ausprobiert am 09.12.2026, ohne
+  Netzwerk): zu einer HTML-Seite oder anderem Text, den er als Base64 liest, zu einer FinTS-Nachricht ohne
+  Base64-Kodierung, zu einer Nachricht mit zwei Zeichen hinter dem letzten Segment (etwa CR LF), mit einem
+  unmaskierten Hochkomma im Text oder mit einer Längenangabe des verschlüsselten Teils, die um zwei bis sieben
+  Zeichen zu groß ist. Aus der Meldung allein lässt sich die Ursache deshalb nicht ablesen.
+- Aus Berichten zu anderen FinTS-Bibliotheken, nicht selbst beobachtet (gelesen am 09.12.2026):
+  - Adresse `https://hbci-01.hypovereinsbank.de/bank/hbci`. Mit der Bankleitzahl einer Filiale (genannt wird
+    71120078) antworte die Bank „Unbekanntes Kreditinstitut“; es gehe nur mit 70020270 (README von
+    nemiah/phpFinTS, Issues 128 und 328 dort, 2019 und 2021).
+  - Vor dem FinTS-Server sitze eine Firewall, die Anfragen nach dem User-Agent aussortiert: Mit dem von
+    python-requests und dem von curl komme HTTP 403 mit einer HTML-Seite „Request Failed … support ID“, mit
+    einem anderen komme die Anfrage durch (raphaelm/python-fints, Issue 135 und Issue 213 vom April 2026).
+    lib-fints setzt keinen User-Agent; Node.js schickt dann seinen eigenen (`node`, nachgesehen mit Node.js
+    26.12.1 gegen einen lokalen Server). Ein 403 hätte der Node aber als „Request failed with status code 403“
+    gemeldet, nicht mit der Meldung oben.
+  - Einziges TAN-Verfahren sei 904 „appTAN“ mit HKTAN Version 6. Ohne HKTAN schon in der Dialoginitialisierung
+    breche die Bank jeden Auftrag mit 9075 ab („starke Authentifizierung erforderlich“); mit HKTAN antworte sie
+    3060 und verlange die Freigabe, danach 3076 für die weiteren Aufträge des Dialogs (python-fints, Issue 213,
+    dort mit aqbanking verglichen). lib-fints schickt HKTAN in der Dialoginitialisierung mit, sobald ein
+    Verfahren ab Version 6 gewählt ist.
+  - Im Ergebnis eines Umsatzabrufs nach einer TAN fehle dem Segment HICAZ das Bezugssegment
+    (nemiah/phpFinTS, Issue 572, 2026). lib-fints sucht HICAZ nach der Kennung, nicht nach dem Bezug.
+
 Aus Berichten, nicht selbst beobachtet:
 
 - Ob eine Bank nach einer Freigabe 90 oder 180 Tage lang darauf verzichtet, entscheidet jedes Institut
@@ -388,6 +443,42 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
 - `lib/session.js` liest ein internes Feld, `client.currentDialog.isInitialized` (in 1.6.0 vorhanden). Bei
   einem Update von lib-fints prüfen, ob es noch existiert; fehlt es, greift nur noch die Liste der
   Rückmeldecodes.
+- `lib/answer.js` stützt sich auf weitere Einzelheiten (alle in 1.6.0 so): `FinTSClient` legt jeden Dialog in
+  `currentDialog` ab, bevor er ihn startet; der Dialog schickt jede Nachricht über `httpClient.sendMessage`;
+  `sendMessage` ruft `fetch` auf, bevor es zum ersten Mal wartet; und es liest die Antwort mit `text()`. Der
+  Node macht `currentDialog` dafür an seinen Clients zu einer Eigenschaft mit Setter. Trifft eine der Annahmen
+  nicht mehr zu, liest er nichts mit und weist nichts ab; die Tests zu den unlesbaren Antworten schlagen dann
+  fehl. Bei einem Update von lib-fints deshalb auch `httpClient.js` und `client.js` durchsehen.
+- Der Dekoder kann hängen bleiben, statt zu scheitern (1.6.0, ausprobiert am 09.12.2026 ohne Netzwerk):
+  `splitBySeparator` in `parser.js` und `decoder.js` liest hinter jedem At-Zeichen, das nicht maskiert ist, mit
+  `parseInt` eine Länge und springt um sie weiter, gerechnet ab dem nächsten At-Zeichen. Gibt es kein
+  nächstes, rechnet es ab -1, springt also an den Anfang zurück und kommt immer wieder an dieselbe Stelle.
+  Beispiel: `HIRMG:2:2+0010::Hilfe unter info@24bank.de.'` in einer sonst gültigen Nachricht. Die Schleife ist
+  synchron: Der ganze Prozess steht, und keine Frist greift. Dieselbe Funktion zerlegt Segmente,
+  Datenelemente und Gruppen, und Kopf und Inhalt eines Segments trennt die Bibliothek am ersten Pluszeichen,
+  ohne auf Binärdaten zu achten; deshalb genügt auch ein At-Zeichen im Segmentkopf oder ein verschlüsselter
+  Teil ohne gültige Längenangabe. Gemessen: An 3 bis 4 von 100 Antworten aus zufälligen Bytes blieb der
+  Dekoder hängen. Bei einer HTML-Seite, die er als Base64 liest, hängt es am Wortlaut: an 4500 Seiten aus
+  erfundenem Fließtext nie, an `<html><head><title>Error</title></head><body>Bitte wenden Sie sich an die
+  QDatenbank-Hotline.</body></html>` jedes Mal („QDa“ ergibt dort ein At-Zeichen vor einer Ziffer); steht vor
+  „Bitte“ ein Zeichen mehr, meldet der Dekoder stattdessen den Fehler mit `'segNr'`, den der Nutzer von der
+  HypoVereinsbank gemeldet hat. Der Node
+  gibt der Bibliothek deshalb nur Antworten, die mit `HNHBK` beginnen und keine solche Stelle enthalten
+  (`refusal` in `lib/answer.js`). Geprüft mit einem Zufallstest: 40 000 Nachrichten, in die Bruchstücke mit
+  At-Zeichen gestreut waren. Von denen, die der Node durchließ (gut 11 000), blieb der Dekoder an keiner
+  hängen; von 60 abgewiesenen wäre er an 26 hängen geblieben, an 23 gescheitert und hätte 11 gelesen. Ein
+  Beweis ist das nicht, und der Zufallstest war ein Wegwerfskript außerhalb des Repositorys. Dem Autor der
+  Bibliothek ist der Fehler noch nicht gemeldet.
+- Eine leere Antwort (HTTP 200 ohne Inhalt) ist für die Bibliothek eine Nachricht ohne Segmente und ohne
+  Fehlercode, also ein Erfolg. Die erste Anmeldung endete damit in „kein TAN-Verfahren gemeldet“, ein Auftrag
+  in „Mandatory value is missing for element 'dialogId' in 'HNHBK'“. Auch von zufälligen Bytes las der
+  Dekoder einen Teil ohne Fehler (35 von 600 Antworten mit 300 Bytes). Seit 0.2.2-beta.1 weist der Node alles
+  ab, was nicht mit einem Nachrichtenkopf beginnt.
+- Scheitert in einem Dialog eine spätere Nachricht, erfährt der Aufrufer es nicht immer: `synchronize()` gibt
+  die Antwort auf die Dialoginitialisierung zurück, auch wenn danach die Abfrage der IBANs (HKSPA) an einer
+  unlesbaren Antwort gescheitert ist (ausprobiert am 09.12.2026 gegen die Testbank). Die Kontenliste bleibt
+  dann, wie die Bank sie in den Benutzerparametern genannt hat. Dazu ist beim Autor der Bibliothek der Pull
+  Request 57 offen.
 - Die Produktversion darf höchstens fünf Zeichen haben (Segment HKVVB), sonst lehnt die Bibliothek jede
   Anfrage ab. `finTsProductVersion` kürzt deshalb die Versionsnummer des Pakets.
 - Eine laufende Anfrage bricht der Node nicht ab. Die Bibliothek könnte es seit 1.6.0 (`HttpClient.timeoutMs`,
@@ -440,6 +531,19 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
+- HypoVereinsbank: Die erste Anmeldung des Nutzers scheiterte mit 0.2.1 an einer Antwort, die keine lesbare
+  FinTS-Nachricht war (siehe „Wissen über FinTS und Atruvia“). Die Ursache ist offen. Nächster Schritt: Der
+  Nutzer installiert die Testfassung 0.2.2-beta.1 und löst den Abruf *Konten und TAN-Verfahren* noch einmal
+  aus; die Meldung sagt dann, was ankam. Je nach Ergebnis: Adresse oder Bankleitzahl im Bankzugang
+  korrigieren; kommt eine Seite der Firewall, einen eigenen User-Agent mitschicken (ginge über den Eingriff in
+  `fetch`, ist nicht gebaut); stehen nur Zeichen hinter der Nachricht, sie vor dem Dekodieren abschneiden
+  (nicht gebaut, weil nicht beobachtet). Was der Lauf zeigt, gehört in die Testbank und in diese Datei.
+- Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor der Bibliothek nicht
+  gemeldet. Der Schutz im Node ist ein Notbehelf; behoben gehört es dort. Mit einer Fassung der Bibliothek,
+  die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf den Nachrichtenkopf nicht.
+- 0.2.2-beta.1 ist nur lokal mit Node.js 26 und Node-RED 5.0 gelaufen, nicht in der CI. Das Paket ist nicht
+  so geprüft, wie „Veröffentlichung“ es für eine Fassung verlangt (Upload in ein leeres Node-RED, Umstieg von
+  0.2.1); vor einer Veröffentlichung als 0.2.2 nachholen.
 - Flow Library: 0.2.1 steht auf npmjs.com, der Katalog der Palette führte am 09.12.2026 aber noch 0.2.0. Es
   fehlt „request refresh“ durch den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; danach
   im Katalog nachsehen (siehe „Veröffentlichung“, Schritt 6). Bis dahin bietet die Palette 0.2.0 an.

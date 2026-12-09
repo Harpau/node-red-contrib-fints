@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const { createFakeBank } = require('./fake-bank');
 const { BankSession, sleep, finTsProductVersion, describeFailure } = require('../lib/session');
@@ -419,6 +421,169 @@ test('Antwort, die keine FinTS-Nachricht ist: Fehler REQUEST, nichts davon auf d
 
 	bank.garbledAnswer = null;
 	assert.equal((await session.balance(GIRO, ctx)).balance.amount, 1675.01);
+});
+
+// Eine Seite, wie sie eine Firewall vor dem FinTS-Server schicken könnte – mit HTTP-Status 200. Ausgedacht:
+// Was eine echte Bank in so einem Fall schickt, ist nicht beobachtet.
+const REJECTION_PAGE =
+	'<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Support ID: 4711</body></html>';
+
+test('erste Anmeldung, auf die eine HTML-Seite antwortet: Die Meldung sagt, was ankam, und nichts zählt als Ablehnung', async () => {
+	// Mit 0.2.1 lautete die Meldung in diesem Fall „Not all mandatory values are present in 'segHeader', expected
+	// a value for element 'segNr'“: das, woran der Dekoder von lib-fints 1.6.0 an dieser Seite scheitert
+	// (ausprobiert am 09.12.2026). So meldete es ein Nutzer am selben Tag vom ersten Abruf gegen die
+	// HypoVereinsbank; was die Bank dabei wirklich geschickt hat, ist nicht bekannt.
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
+	bank.garbledAnswer = { body: REJECTION_PAGE, contentType: 'text/html; charset=utf-8' };
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.equal(
+			err.message,
+			'Anmeldung/Synchronisation fehlgeschlagen: Die Bank hat nicht mit einer FinTS-Nachricht geantwortet, sondern mit einer ' +
+				'HTML-Seite mit dem Titel „Request Rejected“ (HTTP 200, text/html, 118 Zeichen). Bitte die FinTS-URL im Bankzugang prüfen.',
+		);
+		assert.match(err.cause.message, /keine FinTS-Nachricht/);
+		assert.equal(err.authFailure, undefined);
+		return true;
+	});
+	// Die Bibliothek hat die Seite nie zu lesen bekommen und den Dialog als gescheitert beendet
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKSYN']);
+	// Ob die Bank die Anmeldung gezählt hat, weiß der Node nicht; er zählt sie nicht
+	assert.equal(store.data.authFailures, 0);
+	assert.equal(globalThis.fetch, bank.fetch, 'fetch ist nach dem Aufruf, was es vorher war');
+
+	bank.garbledAnswer = null;
+	assert.equal((await session.accounts(ctx)).accounts.length, 2);
+});
+
+test('HTML-Seite nach einer Umleitung: Die Meldung nennt, wohin die Anfrage ging, ohne den Abfrageteil', async () => {
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false });
+	bank.garbledAnswer = {
+		body: '<!DOCTYPE html><html><body>Wartung</body></html>',
+		contentType: 'text/html',
+		url: 'https://www.bank.test/wartung.html?session=4711',
+	};
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(err.message, /HTML-Seite ohne Titel \(HTTP 200, text\/html, 48 Zeichen\)\. Die Anfrage wurde umgeleitet nach https:\/\/www\.bank\.test\/wartung\.html\. Bitte/);
+		assert.ok(!err.message.includes('4711'));
+		return true;
+	});
+});
+
+test('HTML-Seite statt der Antwort auf einen Auftrag: auch für die zweite Nachricht eines Abrufs sagt die Meldung, was ankam', async () => {
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
+	await session.accounts(ctx);
+	// Die Anmeldung beantwortet die Bank, den Umsatzabruf danach die Seite
+	bank.onAnswer = () => {
+		bank.garbledAnswer = bank.requests[bank.requests.length - 1].ids.includes('HKCAZ') ? REJECTION_PAGE : null;
+	};
+	await assert.rejects(session.statements(GIRO, '2026-11-01', undefined, ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(err.message, /^Umsatzabruf fehlgeschlagen: Die Bank hat nicht mit einer FinTS-Nachricht geantwortet, sondern mit einer HTML-Seite mit dem Titel „Request Rejected“ \(HTTP 200, 118 Zeichen\)/);
+		assert.equal(err.authFailure, undefined);
+		return true;
+	});
+	assert.equal(store.data.authFailures, 0);
+	bank.onAnswer = null;
+	bank.garbledAnswer = null;
+	assert.equal((await session.statements(GIRO, '2026-11-01', undefined, ctx)).transactions.length, 4);
+});
+
+test('leere Antwort bei der ersten Anmeldung: ein Fehler, nicht „kein TAN-Verfahren gemeldet“', async () => {
+	// lib-fints 1.6.0 lässt eine leere Antwort gelten: Für sie ist das eine Nachricht ohne Segmente und ohne
+	// Fehlercode. Bis 0.2.1 endete die erste Anmeldung damit im Fehler BANK „kein TAN-Verfahren gemeldet“.
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
+	bank.garbledAnswer = '';
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.equal(
+			err.message,
+			'Anmeldung/Synchronisation fehlgeschlagen: Die Antwort der Bank ist leer (HTTP 200, 0 Zeichen). Bitte die FinTS-URL im Bankzugang prüfen.',
+		);
+		return true;
+	});
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKSYN'], 'keine weitere Nachricht in einem Dialog, den es nicht gibt');
+	assert.equal(store.data.authFailures, 0);
+});
+
+test('FinTS-Nachricht mit Zeichen hinter dem letzten Segment: Die Meldung nennt sie und die Meldung der Bibliothek', async () => {
+	// Diese Antwort bekommt die Bibliothek zu lesen; sie scheitert daran mit derselben Meldung wie an einer
+	// HTML-Seite. Ob eine echte Bank so etwas schickt, ist nicht beobachtet.
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
+	bank.alterAnswer = (text) => `${text}\r\n`;
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(
+			err.message,
+			/^Anmeldung\/Synchronisation fehlgeschlagen: Die FinTS-Nachricht der Bank lässt sich nicht lesen\. Hinter dem letzten Segment steht noch etwas, das nicht zur Nachricht gehört: 2 Zeichen \(CR, LF\)\. Der Nachrichtenkopf nennt (\d+) Zeichen, angekommen sind \d+ \(HTTP 200, \d+ Zeichen, \d+ Segmente\)\. Meldung der Bibliothek lib-fints: Not all mandatory values are present in 'segHeader', expected a value for element 'segNr'\. Mit der Option „FinTS-Nachrichten ins Node-RED-Log schreiben“/,
+		);
+		assert.match(err.cause.message, /segHeader/);
+		return true;
+	});
+	assert.equal(store.data.authFailures, 0);
+	bank.alterAnswer = null;
+	assert.equal((await session.accounts(ctx)).accounts.length, 2);
+});
+
+test('FinTS-Nachricht, an der die Bibliothek hängen bliebe: Der Node weist sie ab, statt Node-RED anzuhalten', () => {
+	// Ein At-Zeichen, das die Bank nicht maskiert hat, vor einer Ziffer – etwa in einer E-Mail-Adresse. Der
+	// Dekoder von lib-fints 1.6.0 gerät daran in eine Endlosschleife. Der Abruf läuft deshalb hier in einem
+	// eigenen Prozess mit Frist: Ginge die Nachricht doch an die Bibliothek, hinge sonst der ganze Testlauf.
+	const script = `
+		const { createFakeBank } = require('./test/fake-bank');
+		const { BankSession } = require('./lib/session');
+		const { MemoryStore } = require('./lib/store');
+		const loader = require('./lib/loader');
+		(async () => {
+			const bank = await createFakeBank({ loginNeedsApproval: false });
+			globalThis.fetch = bank.fetch;
+			// gleich lang wie der Text, den es ersetzt: Sonst stimmte auch die Länge im Nachrichtenkopf nicht mehr
+			bank.alterAnswer = (text) => text.replace('Der Auftrag wurde ausgeführt.', 'Fragen an: service@24bank.de.');
+			const session = new BankSession({
+				loadLib: loader.load,
+				store: new MemoryStore(),
+				settings: { blz: '70093400', url: 'https://fints.bank.test/cgi-bin/hbciservlet', productId: 'PRODUCT123', userId: 'vrnetkey1', pin: '12345' },
+			});
+			const attempt = () => session.accounts({}).then(
+				() => console.log('kein Fehler'),
+				(err) => console.log(err.code + ': ' + err.message),
+			);
+			await attempt();
+			// Und eine HTML-Seite, an der der Dekoder ebenso hängen bleibt, wenn er sie als Base64 liest: Die
+			// Buchstaben „QDa“ ergeben dabei ein At-Zeichen vor einer Ziffer.
+			bank.alterAnswer = null;
+			bank.garbledAnswer = '<html><head><title>Error</title></head><body>Bitte wenden Sie sich an die QDatenbank-Hotline.</body></html>';
+			await attempt();
+		})();`;
+	const result = spawnSync(process.execPath, ['-e', script], { cwd: path.join(__dirname, '..'), timeout: 30000, encoding: 'utf8' });
+	assert.equal(result.error, undefined, 'der Abruf ist nicht zu Ende gekommen');
+	const [first, second] = result.stdout.split('\n');
+	assert.match(
+		first,
+		/^REQUEST: Anmeldung\/Synchronisation fehlgeschlagen: Die FinTS-Nachricht der Bank lässt sich nicht lesen\. Sie enthält ein At-Zeichen, das weder maskiert ist noch Binärdaten einleitet \(im Segment HIRMS\) \(HTTP 200, \d+ Zeichen, \d+ Segmente\)\. An einer solchen Nachricht kann die Bibliothek lib-fints hängen bleiben; der Node hat sie ihr deshalb nicht übergeben\./,
+		result.stderr,
+	);
+	assert.match(second, /^REQUEST: Anmeldung\/Synchronisation fehlgeschlagen: Die Bank hat nicht mit einer FinTS-Nachricht geantwortet, sondern mit einer HTML-Seite mit dem Titel „Error“ \(HTTP 200, 107 Zeichen\)/);
+});
+
+test('Debug-Ausgabe: Was statt einer FinTS-Nachricht ankam, steht lesbar im Log – geschwärzt und ohne lange Zeichenketten', async () => {
+	// Die Bibliothek gäbe aus, was sie aus der Seite dekodiert hat, und das ist Zeichensalat. Zitiert die Seite
+	// die Anfrage, steht darin die PIN in Base64, also in einer Form, die sich nicht schwärzen lässt.
+	const pin = 'Geheim+99';
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false, pin }, { debug: true, pin });
+	await session.accounts(ctx);
+	const echoed = Buffer.from(`HNSHA:5:2+1++${pin}'`).toString('base64').repeat(4);
+	bank.garbledAnswer = `<html><head><title>Fehler</title></head><body>Zugang vrnetkey1 mit ${pin} abgelehnt.\nIhre Anfrage: ${echoed}</body></html>`;
+	const lines = await capturingConsole(['log', 'warn', 'error'], async () => {
+		await rejectsWithCode(session.balance(GIRO, ctx), 'REQUEST');
+	});
+	const output = lines.join('\n');
+	assert.match(output, /Antwort der Bank, die keine lesbare FinTS-Nachricht ist:\n<html><head><title>Fehler<\/title>/);
+	assert.match(output, /Zugang \*\*\* mit \*\*\* abgelehnt\.\nIhre Anfrage: \[… \d+ Zeichen ausgelassen …\]<\/body>/);
+	assert.ok(!output.includes('Geheim'), 'PIN im Log gefunden');
+	assert.ok(!output.includes('vrnetkey1'), 'Benutzerkennung im Log gefunden');
+	assert.ok(!output.includes(echoed.slice(0, 40)), 'die zitierte Anfrage steht im Log');
 });
 
 test('Neustart: gespeicherte Bankdaten werden weiterverwendet, ohne neue Synchronisation', async () => {

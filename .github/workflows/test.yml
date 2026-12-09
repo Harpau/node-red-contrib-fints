@@ -12,6 +12,9 @@ jobs:
   test:
     name: Node.js ${{ matrix.node }}, Node-RED ${{ matrix.node-red }}
     runs-on: ubuntu-latest
+    # Die Tests dauern Sekunden. Bleibt doch einmal einer hängen, soll der Lauf nicht bis zur Grenze von
+    # GitHub (sechs Stunden) weiterlaufen.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

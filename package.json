@@ -1,6 +1,6 @@
 {
   "name": "@compeso/node-red-contrib-fints",
-  "version": "0.2.1",
+  "version": "0.2.2-beta.1",
   "description": "Node-RED-Nodes zum Abruf von Kontoumsätzen und Kontoständen über FinTS 3.0 (PIN/TAN mit App-Freigabe, z. B. VR SecureGo plus)",
   "license": "MIT",
   "repository": {
@@ -39,7 +39,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/normalize.test.js test/store.test.js test/session.test.js test/nodes.test.js test/editor.test.js",
+    "test": "node --test test/normalize.test.js test/store.test.js test/answer.test.js test/session.test.js test/nodes.test.js test/editor.test.js",
     "dev": "node scripts/dev.js"
   },
   "dependencies": {
