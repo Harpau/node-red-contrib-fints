@@ -487,13 +487,27 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
   (`refusal` in `lib/answer.js`). Geprüft mit einem Zufallstest: 40 000 Nachrichten, in die Bruchstücke mit
   At-Zeichen gestreut waren. Von denen, die der Node durchließ (gut 11 000), blieb der Dekoder an keiner
   hängen; von 60 abgewiesenen wäre er an 26 hängen geblieben, an 23 gescheitert und hätte 11 gelesen. Ein
-  Beweis ist das nicht, und der Zufallstest war ein Wegwerfskript außerhalb des Repositorys. Dem Autor der
-  Bibliothek ist der Fehler noch nicht gemeldet.
+  Beweis ist das nicht, und der Zufallstest war ein Wegwerfskript außerhalb des Repositorys.
+- Derselbe Fehler verschluckt Segmente, ohne dass etwas scheitert: Folgt dem At-Zeichen vor der Zahl später
+  doch noch eines, springt der Dekoder vorwärts über alles dazwischen, auch über Segmentenden. Aus
+  `…'HIRMG:2:2+0010::Hilfe unter info@24bank.de.'HITAN:3:7:4+4++ref+Text+@5@abcde'HNHBS:4:1+1'` liest er nur
+  HNHBK und HIRMG. Dasselbe bei leeren Binärdaten vor einem Element, das mit einer Ziffer beginnt
+  (`@0@+20261209`): Das zweite At-Zeichen gilt ihm als Beginn einer Längenangabe, das Pluszeichen als
+  Vorzeichen. Auch das weist der Node ab (`refusal`).
+- Behebung, an einer Kopie von 1.6.0 ausprobiert (09.12.2026): in beiden Fassungen von `splitBySeparator` nur
+  die genaue Form `@<Ziffern>@` als Längenangabe werten. Dann geht es nur noch vorwärts. 184 gültige
+  Nachrichten aus ganzen Abläufen gegen die Testbank ergaben dasselbe wie vorher, 50 000 fehlerhafte Eingaben
+  endeten alle (das Original hing an der zwanzigsten), und die 146 Tests dieses Pakets liefen gegen die Kopie
+  durch. Ein Fehlerbericht für den Autor ist entworfen, mit Minimalbeispiel und diesem Vorschlag; abgeschickt
+  ist er nicht. Beim Autor gab es am 09.12.2026 weder ein Issue noch einen Pull Request dazu, und 1.6.0 war
+  weiter die neueste Fassung.
 - Eine leere Antwort (HTTP 200 ohne Inhalt) ist für die Bibliothek eine Nachricht ohne Segmente und ohne
   Fehlercode, also ein Erfolg. Die erste Anmeldung endete damit in „kein TAN-Verfahren gemeldet“, ein Auftrag
   in „Mandatory value is missing for element 'dialogId' in 'HNHBK'“. Auch von zufälligen Bytes las der
   Dekoder einen Teil ohne Fehler (35 von 600 Antworten mit 300 Bytes). Seit 0.2.2-beta.1 weist der Node alles
-  ab, was nicht mit einem Nachrichtenkopf beginnt.
+  ab, was nicht mit einem Nachrichtenkopf beginnt. Beim Autor der Bibliothek ist dazu der Pull Request 56
+  offen: Eine Antwort ohne HIRMG und HIRMS soll dort scheitern. Die Prüfung kommt nach dem Dekodieren, gegen
+  den Hänger hilft sie also nicht.
 - Scheitert in einem Dialog eine spätere Nachricht, erfährt der Aufrufer es nicht immer: `synchronize()` gibt
   die Antwort auf die Dialoginitialisierung zurück, auch wenn danach die Abfrage der IBANs (HKSPA) an einer
   unlesbaren Antwort gescheitert ist (ausprobiert am 09.12.2026 gegen die Testbank). Die Kontenliste bleibt
@@ -559,15 +573,17 @@ Eigenheiten von Node-RED:
   `fetch`, ist nicht gebaut); stehen nur Zeichen hinter der Nachricht, sie vor dem Dekodieren abschneiden
   (nicht gebaut, weil nicht beobachtet). Was der Lauf zeigt, gehört in die Testbank und in diese Datei.
 - Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor der Bibliothek nicht
-  gemeldet. Der Schutz im Node ist ein Notbehelf; behoben gehört es dort. Mit einer Fassung der Bibliothek,
-  die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf den Nachrichtenkopf nicht.
+  gemeldet; der Fehlerbericht ist entworfen. Der Schutz im Node ist ein Notbehelf; behoben gehört es dort.
+  Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf den
+  Nachrichtenkopf nicht.
 - 0.2.2-beta.1 ist nur lokal mit Node.js 26 und Node-RED 5.0 gelaufen, nicht in der CI: Der Commit ist nicht
   gepusht. Vor einer Veröffentlichung als 0.2.2 stehen der Lauf der CI, ein Abruf des Nutzers gegen seine
   VR-Bank (der Node prüft jetzt jede Antwort, bevor die Bibliothek sie liest) und der Umstieg von 0.2.1 aus.
 - Folgt `fetch` einer Umleitung mit dem Status 307 oder 308, schickt es die Anfrage samt PIN an die neue
   Adresse, auch unter einem anderen Rechnernamen; bei 301 bis 303 wird daraus eine Abfrage ohne Inhalt
-  (nachgesehen am 09.12.2026 mit Node.js 26.12.1 gegen einen lokalen Server). lib-fints lässt Umleitungen zu.
-  Ob der Node sie über den Eingriff in `fetch` abweisen soll, ist nicht entschieden; beobachtet ist eine
+  (nachgesehen am 09.12.2026 mit Node.js 26.12.1 gegen einen lokalen Server). lib-fints lässt Umleitungen zu;
+  beim Autor ist dazu der Pull Request 56 offen, der sie abschaltet (`redirect: 'manual'`). Ob der Node sie
+  bis dahin über den Eingriff in `fetch` selbst abweisen soll, ist nicht entschieden; beobachtet ist eine
   solche Umleitung bei keiner Bank.
 - Flow Library: 0.2.1 steht auf npmjs.com, der Katalog der Palette führte am 09.12.2026 aber noch 0.2.0. Es
   fehlt „request refresh“ durch den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; danach
