@@ -400,7 +400,23 @@ HypoVereinsbank (UniCredit), zweite Bank des Nutzers:
   funktionierte (Issue 572 dort), schickt seit Mai 2026 `User-Agent: phpFinTS` (einstellbar), dazu
   `cache-control: no-cache` und `Content-Type: text/plain`, erzwingt HTTP/1.1 und folgt keiner Umleitung.
   hbci4java setzt nur den Content-Type, meldet sich also mit dem Namen von Java; aqbanking hat eine
-  Einstellung für den User-Agent. Was davon die Seite auslöst, ist offen.
+  Einstellung für den User-Agent.
+- An der Form der Anfrage liegt es nicht. Der Nutzer hat am 09.12.2026 ein Prüfskript gestartet (Wegwerfskript
+  außerhalb des Repositorys), das eine anonyme Dialoginitialisierung ohne Benutzerkennung, PIN und Produkt-ID
+  in fünf Formen schickte: über `fetch` wie lib-fints, über `fetch` mit eigenem User-Agent und als schlichte
+  HTTPS-Anfrage mit eigenem User-Agent, ohne und mit `node`. Alle fünf erreichten den FinTS-Server: HTTP 200,
+  Content-Type `application/vnd.hbci`, 430 Zeichen, Rückmeldungen 9050 „Teilweise fehlerhaft.“, 0020
+  „Information fehlerfrei entgegengenommen.“, 9078 „Dialog abgebrochen - FinTS-Produkt ist nicht registriert“
+  und 3079 „Bitte an SW-Hersteller wenden“ (die Produkt-ID war erfunden). Jede Antwort setzte ein Cookie
+  `TS01b5ad17`; so benennt die Web Application Firewall von F5 ihre Cookies. Die Seite „New Project -QHI“
+  hängt also am Inhalt der echten, signierten Nachricht, nicht an User-Agent oder Kopfzeilen.
+- Die signierte Nachricht von lib-fints 1.6.0 weicht an vier Stellen von dem ab, was der Standard für PIN/TAN
+  vorsieht und was python-fints schickt (`fints/security.py` dort, gelesen am 09.12.2026; die Nachricht von
+  lib-fints ohne Netzwerk mit Platzhaltern gebaut): Im Verschlüsselungskopf HNVSK fehlt die Kundensystem-ID
+  (`+1+` statt `+1::0+`), weil die Segmentdefinition das Element `partyID` nennt und `message.js` `partyId`
+  setzt; die Schlüsselart dort ist `S` statt `V`; der Schlüssel steht als acht Ziffern `0` statt als acht
+  Null-Bytes darin; und der Signaturkopf HNSHK nennt den Hashalgorithmus 3 statt 999. Atruvia nimmt das hin.
+  Ob die HypoVereinsbank deswegen mit der Seite antwortet, ist die offene Frage.
 - Dieselbe Meldung gibt der Dekoder zu sehr verschiedenen Antworten aus (ausprobiert am 09.12.2026, ohne
   Netzwerk): zu einer HTML-Seite oder anderem Text, den er als Base64 liest, zu einer FinTS-Nachricht ohne
   Base64-Kodierung, zu einer Nachricht mit zwei Zeichen hinter dem letzten Segment (etwa CR LF), mit einem
@@ -582,20 +598,19 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- HypoVereinsbank: Die erste Anmeldung des Nutzers scheitert daran, dass ein System vor dem FinTS-Server mit
-  einer HTML-Seite antwortet („New Project -QHI“, HTTP 200; siehe „Wissen über FinTS und Atruvia“). Adresse
-  und Bankleitzahl stimmen. Offen ist, was an der Anfrage das auslöst. Nächster Schritt: Der Nutzer startet
-  ein Prüfskript, das dieselbe anonyme Dialoginitialisierung (ohne Benutzerkennung, PIN und Produkt-ID) in
-  fünf Formen schickt und zeigt, welche den FinTS-Server erreicht: `fetch` wie bisher, `fetch` mit eigenem
-  User-Agent, eine schlichte HTTPS-Anfrage mit eigenem User-Agent, ohne und mit `node`. Das Skript ist ein
-  Wegwerfskript außerhalb des Repositorys (Regel 1: Im Repository spricht nichts mit einer echten Bank), und
-  es gibt sich in keiner Form als Browser aus – das bleibt so. Je nach Ergebnis: Genügt der eigene
-  User-Agent, lässt er sich über den Eingriff in `fetch` mitschicken (`withWatchedFetch`), als Vorgabe mit
-  einer Einstellung im Bankzugang. Kommt nur die schlichte Anfrage durch, braucht der Node einen eigenen
-  Weg zur Bank über `node:https` statt `fetch`; das ist ein größerer Umbau (die Testbank ersetzt `fetch`,
-  die Frist von 300 s käme nicht mehr von Node.js, Umleitungen fielen weg). Kommt nichts durch, kann nur die
-  Bank helfen. Was der Lauf zeigt, gehört in die Testbank und in diese Datei. Danach stehen bei dieser Bank
-  noch die Dinge aus den Berichten an: das Verfahren 904 und die Freigabe schon bei der Anmeldung.
+- HypoVereinsbank: Auf die erste, signierte Nachricht der Erstanmeldung antwortet die Bank mit einer
+  HTML-Seite („New Project -QHI“, HTTP 200), auf eine anonyme Dialoginitialisierung dagegen mit FinTS (siehe
+  „Wissen über FinTS und Atruvia“). Adresse, Bankleitzahl und die Form der Anfrage sind es nicht. Verdacht:
+  die vier Stellen, an denen die signierte Nachricht von lib-fints vom Standard abweicht. Nächster Schritt:
+  Der Nutzer startet ein zweites Prüfskript (Wegwerfskript außerhalb des Repositorys; Regel 1: Im Repository
+  spricht nichts mit einer echten Bank). Es schickt die erste Nachricht der Erstanmeldung mit der für
+  anonyme Dialoge reservierten Kennung 9999999999 statt mit Zugangsdaten, einmal wie lib-fints sie baut und
+  einmal nach Standard, und wenn nur die zweite ankommt, je eine Abweichung allein. Bestätigt sich der
+  Verdacht, muss der Node die Nachricht berichtigen, bevor sie hinausgeht (über den Eingriff in `fetch` oder
+  über `encode` der Nachricht), und der Fehler gehört dem Autor der Bibliothek gemeldet. Bestätigt er sich
+  nicht, hilft als Nächstes der Inhalt der Seite: ein Abruf mit Debug-Option schreibt ihn ins Log. Was die
+  Läufe zeigen, gehört in die Testbank und in diese Datei. Danach stehen bei dieser Bank noch die Dinge aus
+  den Berichten an: das Verfahren 904 und die Freigabe schon bei der Anmeldung.
 - Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor seit dem 09.12.2026
   gemeldet (Issue 58 dort); eine Antwort steht aus. Der Schutz im Node ist ein Notbehelf; behoben gehört es
   dort. Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf
