@@ -18,11 +18,13 @@
  *     Nachrichtenende (HNHBS) nennt dieselbe Nummer wie der Kopf (HNHBK). Sonst bricht die Bank den
  *     Dialog ab. Ob und mit welchem Rückmeldecode eine echte Bank das tut, ist nicht bekannt.
  *
- * Antworten, die keine lesbare FinTS-Nachricht sind (garbledAnswer, alterAnswer), sind ausgedacht: Was eine
- * echte Bank oder ein System vor ihr in so einem Fall schickt, ist nicht beobachtet. Bekannt ist nur die
- * Meldung der Bibliothek aus einem Versuch des Nutzers gegen die HypoVereinsbank mit 0.2.1, gemeldet am
- * 09.12.2026: „Not all mandatory values are present in 'segHeader', expected a value for element 'segNr'“.
- * Der Dekoder von lib-fints 1.6.0 meldet so unter anderem eine HTML-Seite und Zeichen hinter der Nachricht.
+ * Antworten, die keine lesbare FinTS-Nachricht sind (garbledAnswer, alterAnswer), sind bis auf eine
+ * ausgedacht. Beobachtet ist nur dies, in zwei Versuchen des Nutzers gegen die HypoVereinsbank am 09.12.2026:
+ * Auf die erste Nachricht der Erstanmeldung antwortete ein System vor dem FinTS-Server mit HTTP 200,
+ * Content-Type text/html und einer HTML-Seite von 420 Zeichen mit dem Titel „New Project -QHI“. Ihr Inhalt
+ * ist nicht bekannt; die Seiten in den Tests sind deshalb erfunden. Mit 0.2.1 lautete die Meldung dazu noch
+ * „Not all mandatory values are present in 'segHeader', expected a value for element 'segNr'“: So meldet
+ * der Dekoder von lib-fints 1.6.0 unter anderem eine HTML-Seite und Zeichen hinter der Nachricht.
  *
  * Gesprochen wird echtes FinTS: Die Anfragen der Bibliothek lib-fints werden dekodiert, die
  * Antworten mit deren Kodierer erzeugt. Ersetzt wird nur fetch().

@@ -423,8 +423,9 @@ test('Antwort, die keine FinTS-Nachricht ist: Fehler REQUEST, nichts davon auf d
 	assert.equal((await session.balance(GIRO, ctx)).balance.amount, 1675.01);
 });
 
-// Eine Seite, wie sie eine Firewall vor dem FinTS-Server schicken könnte – mit HTTP-Status 200. Ausgedacht:
-// Was eine echte Bank in so einem Fall schickt, ist nicht beobachtet.
+// Eine Seite, wie sie ein System vor dem FinTS-Server schickt – mit HTTP-Status 200. Der Wortlaut ist
+// ausgedacht. Beobachtet ist so eine Antwort bei der HypoVereinsbank (09.12.2026, Titel „New Project -QHI“,
+// text/html, 420 Zeichen); was auf jener Seite steht, ist nicht bekannt.
 const REJECTION_PAGE =
 	'<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Support ID: 4711</body></html>';
 

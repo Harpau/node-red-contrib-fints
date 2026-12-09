@@ -384,6 +384,23 @@ HypoVereinsbank (UniCredit), zweite Bank des Nutzers:
   Erstanmeldung (`_initialSync`). Die Bank oder ein System vor ihr hat also mit einem HTTP-Status für Erfolg
   geantwortet, aber nicht mit einer FinTS-Nachricht, die der Dekoder lesen konnte. Was ankam, ist nicht
   bekannt: 0.2.1 zeigt es nicht. Welche Adresse und Bankleitzahl eingetragen waren, ist ebenfalls nicht bekannt.
+- Am selben Tag mit dem Testpaket 0.2.2-beta.1, der Adresse `https://hbci-01.hypovereinsbank.de/bank/hbci`
+  und der Bankleitzahl 70020270 (Angaben des Nutzers): `REQUEST` „… Die Bank hat nicht mit einer
+  FinTS-Nachricht geantwortet, sondern mit einer HTML-Seite mit dem Titel „New Project -QHI“ (HTTP 200,
+  text/html, 420 Zeichen) …“, wieder bei der ersten Nachricht der Erstanmeldung. Unter der richtigen Adresse
+  antwortet auf die Anfrage des Nodes also nicht der FinTS-Server, sondern ein System davor, mit HTTP 200.
+  Den Inhalt der Seite kennt noch niemand (die Debug-Option hätte ihn ins Log geschrieben). Der Titel steht
+  in keiner Quelle, die eine Websuche findet; er klingt nach einer Vorlage, deren Titel nie angepasst wurde.
+  Es ist nicht die Seite aus den Berichten unten („Request Failed … support ID“ mit HTTP 403).
+- Worin sich die Anfrage des Nodes von denen anderer FinTS-Programme unterscheidet (Quelltexte gelesen am
+  09.12.2026): lib-fints schickt über `fetch` von Node.js. Das meldet sich als `node` und setzt von sich aus
+  `accept: */*`, `accept-language: *`, `sec-fetch-mode: cors` und `accept-encoding: gzip, deflate`
+  (nachgesehen mit Node.js 26.12.1 gegen einen lokalen Server); `sec-fetch-mode` schicken sonst nur Browser,
+  und abschalten lässt es sich bei `fetch` nicht. phpFinTS, mit dem die HypoVereinsbank im Juli 2026
+  funktionierte (Issue 572 dort), schickt seit Mai 2026 `User-Agent: phpFinTS` (einstellbar), dazu
+  `cache-control: no-cache` und `Content-Type: text/plain`, erzwingt HTTP/1.1 und folgt keiner Umleitung.
+  hbci4java setzt nur den Content-Type, meldet sich also mit dem Namen von Java; aqbanking hat eine
+  Einstellung für den User-Agent. Was davon die Seite auslöst, ist offen.
 - Dieselbe Meldung gibt der Dekoder zu sehr verschiedenen Antworten aus (ausprobiert am 09.12.2026, ohne
   Netzwerk): zu einer HTML-Seite oder anderem Text, den er als Base64 liest, zu einer FinTS-Nachricht ohne
   Base64-Kodierung, zu einer Nachricht mit zwei Zeichen hinter dem letzten Segment (etwa CR LF), mit einem
@@ -565,13 +582,20 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- HypoVereinsbank: Die erste Anmeldung des Nutzers scheiterte mit 0.2.1 an einer Antwort, die keine lesbare
-  FinTS-Nachricht war (siehe „Wissen über FinTS und Atruvia“). Die Ursache ist offen. Nächster Schritt: Der
-  Nutzer installiert die Testfassung 0.2.2-beta.1 und löst den Abruf *Konten und TAN-Verfahren* noch einmal
-  aus; die Meldung sagt dann, was ankam. Je nach Ergebnis: Adresse oder Bankleitzahl im Bankzugang
-  korrigieren; kommt eine Seite der Firewall, einen eigenen User-Agent mitschicken (ginge über den Eingriff in
-  `fetch`, ist nicht gebaut); stehen nur Zeichen hinter der Nachricht, sie vor dem Dekodieren abschneiden
-  (nicht gebaut, weil nicht beobachtet). Was der Lauf zeigt, gehört in die Testbank und in diese Datei.
+- HypoVereinsbank: Die erste Anmeldung des Nutzers scheitert daran, dass ein System vor dem FinTS-Server mit
+  einer HTML-Seite antwortet („New Project -QHI“, HTTP 200; siehe „Wissen über FinTS und Atruvia“). Adresse
+  und Bankleitzahl stimmen. Offen ist, was an der Anfrage das auslöst. Nächster Schritt: Der Nutzer startet
+  ein Prüfskript, das dieselbe anonyme Dialoginitialisierung (ohne Benutzerkennung, PIN und Produkt-ID) in
+  fünf Formen schickt und zeigt, welche den FinTS-Server erreicht: `fetch` wie bisher, `fetch` mit eigenem
+  User-Agent, eine schlichte HTTPS-Anfrage mit eigenem User-Agent, ohne und mit `node`. Das Skript ist ein
+  Wegwerfskript außerhalb des Repositorys (Regel 1: Im Repository spricht nichts mit einer echten Bank), und
+  es gibt sich in keiner Form als Browser aus – das bleibt so. Je nach Ergebnis: Genügt der eigene
+  User-Agent, lässt er sich über den Eingriff in `fetch` mitschicken (`withWatchedFetch`), als Vorgabe mit
+  einer Einstellung im Bankzugang. Kommt nur die schlichte Anfrage durch, braucht der Node einen eigenen
+  Weg zur Bank über `node:https` statt `fetch`; das ist ein größerer Umbau (die Testbank ersetzt `fetch`,
+  die Frist von 300 s käme nicht mehr von Node.js, Umleitungen fielen weg). Kommt nichts durch, kann nur die
+  Bank helfen. Was der Lauf zeigt, gehört in die Testbank und in diese Datei. Danach stehen bei dieser Bank
+  noch die Dinge aus den Berichten an: das Verfahren 904 und die Freigabe schon bei der Anmeldung.
 - Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor seit dem 09.12.2026
   gemeldet (Issue 58 dort); eine Antwort steht aus. Der Schutz im Node ist ein Notbehelf; behoben gehört es
   dort. Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf
