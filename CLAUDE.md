@@ -294,6 +294,26 @@ So lief 0.2.1 am 07.12.2026, und was daraus folgt:
   erst nach „request refresh“ auf der Seite des Nodes.
 - npm zählte am Tag der Veröffentlichung 208 Abrufe, ähnlich wie bei 0.2.0 (206).
 
+So wurde das Testpaket 0.2.2-beta.1 am 09.12.2026 gebaut und geprüft:
+
+- Gebaut aus `bcaae89` (`npm pack`, 51.108 Bytes). Ein zweiter Bau aus einem sauberen Export desselben Commits
+  ist bytegleich (SHA-256 `22ed07002f286063c0ce9c889e4a8ef4e479d0422162d09919b035c3c0ef043c`). Der Commit
+  danach ändert nur diese Datei, das Paket also nicht.
+- In ein leeres Verzeichnis installiert (`npm install`): Die aufgelösten Abhängigkeiten gleichen denen der
+  Lock-Datei. Mit den installierten Dateien gegen die Testbank abgerufen (Freigabe je Anmeldung, Umsätze in
+  Teilen): Konten, 4 und 1 Buchungen, Kontostand; gegenüber der Bank nennt die Fassung die Produktversion 0.2.2.
+- Upload in ein leeres Node-RED 5.0.10 (Node.js 26.12.1), eingebettet wie beim Testpaket 0.2.1-beta.1
+  beschrieben: beide Node-Typen und das Beispiel vorhanden, lib-fints 1.6.0 installiert. Konten, 4 und 1
+  Buchungen, der zweite Abruf mit „nur neue Buchungen“ gab nichts aus. Antwortete statt der Testbank eine
+  HTML-Seite mit HTTP 200, bekam der Catch-Node `msg.fintsError.code` `REQUEST` und die neue Meldung
+  („… HTML-Seite mit dem Titel „Request Rejected“ (HTTP 200, text/html, 101 Zeichen) …“).
+- Der ganze Weg lief außerdem mit dem echten `fetch` von Node.js 26.12.1 gegen einen lokalen HTTPS-Server, hinter
+  dem die Testbank stand: Konten, Umsätze, Kontostand, eine HTML-Seite mit HTTP 200 und eine Umleitung (302)
+  auf eine Wartungsseite; die Meldung nannte deren Adresse ohne Abfrageteil. Die Tests selbst ersetzen `fetch`.
+- Nicht geprüft: der Umstieg von einem installierten 0.2.1 (am abgelegten Stand ändert die Fassung nichts) und
+  andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1. Die Skripte waren Wegwerfskripte außerhalb des
+  Repositorys.
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
@@ -541,9 +561,14 @@ Eigenheiten von Node-RED:
 - Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor der Bibliothek nicht
   gemeldet. Der Schutz im Node ist ein Notbehelf; behoben gehört es dort. Mit einer Fassung der Bibliothek,
   die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf den Nachrichtenkopf nicht.
-- 0.2.2-beta.1 ist nur lokal mit Node.js 26 und Node-RED 5.0 gelaufen, nicht in der CI. Das Paket ist nicht
-  so geprüft, wie „Veröffentlichung“ es für eine Fassung verlangt (Upload in ein leeres Node-RED, Umstieg von
-  0.2.1); vor einer Veröffentlichung als 0.2.2 nachholen.
+- 0.2.2-beta.1 ist nur lokal mit Node.js 26 und Node-RED 5.0 gelaufen, nicht in der CI: Der Commit ist nicht
+  gepusht. Vor einer Veröffentlichung als 0.2.2 stehen der Lauf der CI, ein Abruf des Nutzers gegen seine
+  VR-Bank (der Node prüft jetzt jede Antwort, bevor die Bibliothek sie liest) und der Umstieg von 0.2.1 aus.
+- Folgt `fetch` einer Umleitung mit dem Status 307 oder 308, schickt es die Anfrage samt PIN an die neue
+  Adresse, auch unter einem anderen Rechnernamen; bei 301 bis 303 wird daraus eine Abfrage ohne Inhalt
+  (nachgesehen am 09.12.2026 mit Node.js 26.12.1 gegen einen lokalen Server). lib-fints lässt Umleitungen zu.
+  Ob der Node sie über den Eingriff in `fetch` abweisen soll, ist nicht entschieden; beobachtet ist eine
+  solche Umleitung bei keiner Bank.
 - Flow Library: 0.2.1 steht auf npmjs.com, der Katalog der Palette führte am 09.12.2026 aber noch 0.2.0. Es
   fehlt „request refresh“ durch den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; danach
   im Katalog nachsehen (siehe „Veröffentlichung“, Schritt 6). Bis dahin bietet die Palette 0.2.0 an.
