@@ -498,9 +498,9 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
   die genaue Form `@<Ziffern>@` als Längenangabe werten. Dann geht es nur noch vorwärts. 184 gültige
   Nachrichten aus ganzen Abläufen gegen die Testbank ergaben dasselbe wie vorher, 50 000 fehlerhafte Eingaben
   endeten alle (das Original hing an der zwanzigsten), und die 146 Tests dieses Pakets liefen gegen die Kopie
-  durch. Ein Fehlerbericht für den Autor ist entworfen, mit Minimalbeispiel und diesem Vorschlag; abgeschickt
-  ist er nicht. Beim Autor gab es am 09.12.2026 weder ein Issue noch einen Pull Request dazu, und 1.6.0 war
-  weiter die neueste Fassung.
+  durch. Dem Autor gemeldet am 09.12.2026 als Issue 58 (github.com/robocode13/lib-fints/issues/58), mit
+  Minimalbeispiel und diesem Vorschlag, angelegt auf Ja des Nutzers unter seinem Konto. Vorher gab es dort
+  weder ein Issue noch einen Pull Request dazu, und 1.6.0 war weiter die neueste Fassung.
 - Eine leere Antwort (HTTP 200 ohne Inhalt) ist für die Bibliothek eine Nachricht ohne Segmente und ohne
   Fehlercode, also ein Erfolg. Die erste Anmeldung endete damit in „kein TAN-Verfahren gemeldet“, ein Auftrag
   in „Mandatory value is missing for element 'dialogId' in 'HNHBK'“. Auch von zufälligen Bytes las der
@@ -572,10 +572,10 @@ Eigenheiten von Node-RED:
   korrigieren; kommt eine Seite der Firewall, einen eigenen User-Agent mitschicken (ginge über den Eingriff in
   `fetch`, ist nicht gebaut); stehen nur Zeichen hinter der Nachricht, sie vor dem Dekodieren abschneiden
   (nicht gebaut, weil nicht beobachtet). Was der Lauf zeigt, gehört in die Testbank und in diese Datei.
-- Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor der Bibliothek nicht
-  gemeldet; der Fehlerbericht ist entworfen. Der Schutz im Node ist ein Notbehelf; behoben gehört es dort.
-  Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf den
-  Nachrichtenkopf nicht.
+- Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor seit dem 09.12.2026
+  gemeldet (Issue 58 dort); eine Antwort steht aus. Der Schutz im Node ist ein Notbehelf; behoben gehört es
+  dort. Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf
+  den Nachrichtenkopf nicht.
 - 0.2.2-beta.1 ist nur lokal mit Node.js 26 und Node-RED 5.0 gelaufen, nicht in der CI: Der Commit ist nicht
   gepusht. Vor einer Veröffentlichung als 0.2.2 stehen der Lauf der CI, ein Abruf des Nutzers gegen seine
   VR-Bank (der Node prüft jetzt jede Antwort, bevor die Bibliothek sie liest) und der Umstieg von 0.2.1 aus.
