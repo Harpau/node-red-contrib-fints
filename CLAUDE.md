@@ -9,16 +9,15 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Veröffentlicht ist 0.2.0, die erste veröffentlichte Fassung: seit dem 02.12.2026 mit Tag `v0.2.0` und Release
-auf GitHub, als `@compeso/node-red-contrib-fints` auf npmjs.com und in der Flow Library von Node-RED angemeldet
-(0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren Testfassungen unter dem Namen
-`node-red-contrib-fints`).
-Im Arbeitsstand steht seit dem 07.12.2026 die Fassung 0.2.1, zur Veröffentlichung vorbereitet, aber weder
-gepusht noch getaggt noch veröffentlicht. Sie hebt lib-fints von 1.5.3 auf 1.6.0 (Anlass und Folgen unter
-„Eigenheiten von lib-fints“). Vorausgegangen ist die Testfassung 0.2.1-beta.1 mit demselben Code: als Paket
-gebaut, geprüft und dem Nutzer übergeben (siehe „Veröffentlichung“), der damit noch am 07.12.2026 gegen
-seine Bank abgerufen und Erfolg gemeldet hat. 0.2.1 unterscheidet sich davon nur in Versionsnummer und
-Dokumentation. Push, Tag, Release und `npm publish` stehen aus; über jeden Schritt entscheidet der Nutzer.
+Veröffentlicht ist 0.2.1: seit dem 07.12.2026 mit Tag `v0.2.1` und Release auf GitHub und als
+`@compeso/node-red-contrib-fints` auf npmjs.com. In der Flow Library von Node-RED ist das Paket seit dem
+02.12.2026 angemeldet; ihr Katalog führte am 09.12.2026 noch 0.2.0 (siehe „Offene Punkte“). 0.2.0 vom
+02.12.2026 war die erste veröffentlichte Fassung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren
+Testfassungen unter dem Namen `node-red-contrib-fints`).
+0.2.1 hebt lib-fints von 1.5.3 auf 1.6.0 (Anlass und Folgen unter „Eigenheiten von lib-fints“). Vorausgegangen
+ist die Testfassung 0.2.1-beta.1 mit demselben Code: als Paket gebaut, geprüft und dem Nutzer übergeben (siehe
+„Veröffentlichung“), der damit am 07.12.2026 gegen seine Bank abgerufen und Erfolg gemeldet hat. 0.2.1
+unterscheidet sich davon nur in Versionsnummer und Dokumentation.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 viermal gelaufen,** jedes Mal ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
@@ -54,9 +53,10 @@ ersetzt der Workflow sie nach `npm ci` (`npm install --no-save node-red@4.1`), l
 01.12.2026 unter macOS mit Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und 26.12.1 gegen Node-RED 3.1.0,
 3.1.15, 4.1.18 und 5.0.10 (nicht jede Kombination): überall alle Tests bestanden. In der CI unter Ubuntu
 liefen am 02.12.2026 alle sieben Kombinationen mit je 116 Tests (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3
-und 26.13.1). Seit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen am 07.12.2026 nur lokal unter
-macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`; in der CI
-und mit älteren Fassungen von Node.js und Node-RED noch nicht.
+und 26.13.1). Seit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen am 07.12.2026 lokal unter
+macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, und für
+0.2.1 in der CI in allen sieben Kombinationen (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.13.1 mit
+Node-RED 3.1.15, 4.1.18 und 5.0.10).
 
 ## Regeln ohne Ausnahme
 
@@ -201,12 +201,12 @@ So lief 0.2.0 am 02.12.2026, und was daraus folgt:
   (`_resolved`, samt Benutzername des Rechners). So steht es bei 0.2.0 und bei vier Fassungen der
   Schwesterpakete; ändern lässt es sich nachträglich nicht. Beim nächsten Mal deshalb aus dem Verzeichnis
   veröffentlichen, auf dem sauberen Stand des Tags. Dann steht dort stattdessen der Commit (`gitHead`), und
-  `dist.integrity` sollte trotzdem der Datei aus dem Release gleichen (nicht ausprobiert; nachprüfen).
+  `dist.integrity` gleicht trotzdem der Datei aus dem Release (bei 0.2.1 so gemacht und nachgeprüft).
 - Neben 0.2.0 steht in der Registry eine Fassung `0.0.0-stage` („Temporary package placeholder for staged
   publishing“). npm legt sie an, wenn ein Paket über „staged publishing“ eingereicht und dann mit
   Zwei-Faktor-Bestätigung freigegeben wird (docs.npmjs.com/staged-publishing, gelesen am 02.12.2026). Ob sie
-  bleibt, steht dort nicht; am 07.12.2026 stand sie noch in der Registry. Installationen stört sie nicht:
-  `latest` zeigt auf 0.2.0.
+  bleibt, steht dort nicht; am 09.12.2026 stand sie noch in der Registry, neben 0.2.0 und 0.2.1.
+  Installationen stört sie nicht: `latest` zeigt auf die neueste veröffentlichte Fassung.
 - Aus der Registry installiert und gegen die Testbank abgerufen mit Node-RED 5.0.10 (Node.js 26.12.1) und
   3.1.15 (Node.js 18.20.8): ohne Abweichung.
 - Die Anmeldung der Kommandozeile bei npm war abgelaufen (`npm whoami` → E401); vor dem Veröffentlichen
@@ -246,8 +246,29 @@ So wurde das Testpaket 0.2.1-beta.1 am 07.12.2026 gebaut und geprüft:
 Das Paket 0.2.1 ist am 07.12.2026 aus dem vorbereiteten Stand gebaut und genauso geprüft: Upload in ein
 leeres Node-RED 5.0.10 mit Abruf gegen die Testbank, Umstieg vom veröffentlichten 0.2.0, Abhängigkeiten einer
 frischen Installation gleich denen der Lock-Datei. Vom getesteten Testpaket unterscheidet es sich nur in
-`package.json` (Versionsnummer) und `README.md`. Für das Release wird es aus dem sauberen Export des Tags
-neu gebaut und mit der Datei verglichen (Schritt 4).
+`package.json` (Versionsnummer) und `README.md`.
+
+So lief 0.2.1 am 07.12.2026, und was daraus folgt:
+
+- Push `b1905b0..2e49ac3`; die CI war in allen sieben Kombinationen grün, mit je 126 Tests. Damit lief
+  lib-fints 1.6.0 erstmals auch mit Node.js 18 bis 24 und mit Node-RED 3.1 und 4.1.
+- Tag `v0.2.1` auf `2e49ac3` und Release mit `compeso-node-red-contrib-fints-0.2.1.tgz` (40.722 Bytes, SHA-256
+  `6f4fdfe4d645e60d4937168dba4272554cebf8715f393d0faae5a6c3d72b2c28`), bytegleich mit einem Bau aus dem
+  sauberen Export des Commits. Der Text des Releases ist der Abschnitt aus dem CHANGELOG, zurückgelesen und
+  verglichen.
+- `npm publish --access public` durch den Nutzer, diesmal aus dem Verzeichnis auf dem sauberen Stand des Tags
+  (07.12.2026, 21:49 UTC). Die Registry nennt den Commit (`gitHead` `2e49ac3`) und keinen lokalen Pfad, und
+  `dist.integrity` gleicht der Datei aus dem Release: Aus dem Verzeichnis veröffentlicht npm bytegleich
+  dasselbe, was `npm pack` baut. Die Anmeldung der Kommandozeile war diesmal gültig (`npm whoami`).
+- Am 09.12.2026 mit Namen und Fassung aus der Registry in ein leeres Node-RED 5.0.10 (Node.js 26.12.1)
+  installiert (`POST /nodes` mit `module` und `version`) und gegen die Testbank abgerufen: ohne Abweichung.
+  Die installierten Dateien gleichen dem Export des Tags, die Abhängigkeiten denen der Lock-Datei.
+- Die Testfassung trug eine eigene Nummer (0.2.1-beta.1), damit sich ihr Paket über das installierte 0.2.0
+  laden ließ. Zwischen dem Lauf gegen die echte Bank und der Veröffentlichung lagen dadurch nur
+  Versionsnummer und Dokumentation; gegenüber der Bank nennen beide dieselbe Produktversion (0.2.1).
+- Flow Library: Der Katalog vom 09.12.2026 (09:12 UTC) führte noch 0.2.0. Die Palette findet die neue Fassung
+  erst nach „request refresh“ auf der Seite des Nodes.
+- npm zählte am Tag der Veröffentlichung 208 Abrufe, ähnlich wie bei 0.2.0 (206).
 
 ## Wissen über FinTS und Atruvia
 
@@ -419,12 +440,11 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- 0.2.1 ist vorbereitet (Schritt 1 und 2 unter „Veröffentlichung“), aber nicht veröffentlicht. Es fehlen:
-  Push mit der CI in allen sieben Kombinationen (lib-fints 1.6.0 lief bisher nur lokal mit Node.js 26 und
-  Node-RED 5.0), Tag und Release, `npm publish` durch den Nutzer – diesmal aus dem Verzeichnis, nicht aus der
-  Datei –, danach „request refresh“ in der Flow Library. Verschiebt sich die Veröffentlichung auf einen
-  anderen Tag, das Datum im CHANGELOG anpassen. Ob die Bank Teillieferungen schickt, ist weiter nicht bekannt:
-  Im Debug-Log stünde der Rückmeldecode 3040.
+- Flow Library: 0.2.1 steht auf npmjs.com, der Katalog der Palette führte am 09.12.2026 aber noch 0.2.0. Es
+  fehlt „request refresh“ durch den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; danach
+  im Katalog nachsehen (siehe „Veröffentlichung“, Schritt 6). Bis dahin bietet die Palette 0.2.0 an.
+- Ob die Bank des Nutzers Umsätze in Teilen schickt, ist weiter nicht bekannt: Im Debug-Log stünde der
+  Rückmeldecode 3040.
 - Die Testbank bildet Teillieferungen und die Prüfung der Nachrichtennummern so nach, wie lib-fints 1.6.0 sie
   umsetzt. Wie groß die Teile einer echten Bank sind und wie sie auf eine falsche Nummer antwortet, ist nicht
   bekannt.
