@@ -725,6 +725,13 @@ Eigenheiten von Node-RED:
   Atruvia, nicht beobachtete der HypoVereinsbank. Was der Lauf zeigt, gehört in die Testbank und in diese
   Datei. Die beiden Prüfskripte waren Wegwerfskripte außerhalb des Repositorys (Regel 1: Im Repository
   spricht nichts mit einer echten Bank) und gaben sich in keiner Form als Browser aus; das bleibt so.
+- Die README sagt nicht, wie eine TAN im laufenden Flow an den wartenden Node kommt. Ein Deploy in dieser
+  Zeit bricht das Warten ab; es braucht also einen Weg ohne Deploy. Ausprobiert am 10.12.2026 im
+  eingebetteten Node-RED 5.0.10 mit dem Paket 0.2.2-beta.3 gegen die Testbank (Verfahren 904, HKTAN
+  Version 6): ein `http in`-Node (`GET /fints-tan`), dahinter ein Function-Node, der `{ tan }` aus
+  `msg.req.query.tan` an den FinTS-Node gibt und die Anfrage über `http response` beantwortet. Zustände:
+  `synchronizing`, `tan-required`, `approved`, `done`. Gehört in README und Beispiel, sobald der Lauf gegen
+  die HypoVereinsbank zeigt, wie die TAN-Eingabe dort wirklich abläuft.
 - Bei den drei Versuchen gegen die HypoVereinsbank ging die zweite Anmeldung samt PIN an
   `https://hbci.hypovereinsbank.de/`, einen Webserver der Bank, der kein FinTS spricht. Der Rechner gehört
   der Bank, und sie nennt ihn selbst; ob der Nutzer die PIN trotzdem ändern will, entscheidet er.
