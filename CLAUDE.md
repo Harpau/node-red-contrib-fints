@@ -42,14 +42,19 @@ die Erstanmeldung, mit Freigabe in der App: *Konten und TAN-Verfahren* lieferte 
 dort *Kontostand* und *Umsätze* ohne weitere Freigabe. Damit läuft der Node bei allen drei Banken des Nutzers.
 0.2.2 unterscheidet sich von 0.2.2-beta.4 in Versionsnummer, Dokumentation, einem Hilfetext
 (`nodes/fints-request.html`) und dem Beispiel *TAN eingeben*; `lib/` ist unverändert.
-Arbeitsstand ist die Testfassung 0.2.3-beta.1 vom 10.12.2026, nicht veröffentlicht und nicht gepusht: zwei
+Arbeitsstand ist die Testfassung 0.2.3-beta.1 vom 10.12.2026, nicht veröffentlicht, ohne Tag und Release: zwei
 Hilfen im Dialog des Bankzugangs, die der Nutzer sich nach der Einrichtung seiner drei Banken gewünscht hat.
 Die Produkt-ID wird aus den vorhandenen Bankzugängen übernommen (nur Editor). TAN-Verfahren und TAN-Medium
 stehen zur Auswahl, sobald die Bank sie dem Node genannt hat: Der Node legt die erlaubten Verfahren schon
 nach der ersten Anmeldung der Erstanmeldung ab (`allowedTanMethods` im Stand), und ein Admin-Endpunkt gibt
 sie dem Editor (`tanOptions` in `lib/session.js`, `GET fints-config/<id>/tan-methods`). Aus dem Editor heraus
-meldet sich nichts bei der Bank an. Gegen eine echte Bank ist 0.2.3-beta.1 nicht gelaufen; die Oberfläche ist
-am 10.12.2026 im Editor von Node-RED 5.0.10 gegen die Testbank ausprobiert (siehe „Veröffentlichung“).
+meldet sich nichts bei der Bank an. Die Oberfläche ist am 10.12.2026 im Editor von Node-RED 5.0.10 gegen die
+Testbank ausprobiert (siehe „Veröffentlichung“). Der Nutzer hat das Testpaket am selben Tag bei sich
+installiert und gemeldet: „Funktioniert bei allen drei Banken“. Gefragt war nach der Auswahl in seinen drei
+Bankzugängen gleich nach dem Neustart, nach der vorbelegten Produkt-ID in einem neuen Bankzugang und,
+freigestellt, nach einem Abruf. Was davon er ausprobiert hat und ob dabei Abrufe gegen die Banken liefen, hat
+er nicht gesagt; als Lauf gegen eine echte Bank zählt die Meldung unten deshalb nicht. Änderungswünsche am
+Dialog hat er nicht genannt.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 neunmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Sechsmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
@@ -116,7 +121,8 @@ sein Log vollständig war; nachgesehen ist deshalb im Log und über die Jobs der
 an die Bibliothek; das geht auch unter Node.js 18. Seit 0.2.3-beta.1 sind es 192 Tests. Sie liefen am
 10.12.2026 lokal unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und
 `TZ=America/New_York`, dazu mit Node-RED 4.1.18 und 3.1.15 (`npm install --no-save node-red@4.1`, danach
-`npm ci`); in der CI noch nicht, weil der Stand nicht gepusht ist.
+`npm ci`). In der CI laufen sie mit dem Push vom 10.12.2026, den der Nutzer nach seinem eigenen Versuch mit
+dem Testpaket verlangt hat.
 
 ## Regeln ohne Ausnahme
 
@@ -531,8 +537,10 @@ So wurde das Testpaket 0.2.3-beta.1 am 10.12.2026 gebaut und geprüft:
 
 - Gebaut aus `d9e005d` (`npm pack`, 67.225 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export
   des Commits (SHA-256 `8e720887609b84171cde30587c78f8fdb7c6357391f10b5621cc9501132a1f13`). Die Commits danach
-  ändern nur diese Datei und den CHANGELOG, das Paket also nicht. Nicht gepusht, kein Tag, nicht
+  ändern nur diese Datei und den CHANGELOG, das Paket also nicht. Kein Tag, kein Release, nicht
   veröffentlicht.
+- Mit genau diesem Paket hat der Nutzer am 10.12.2026 in seiner Installation mit drei Banken gearbeitet und
+  gemeldet: „Funktioniert bei allen drei Banken“ (ohne Einzelheiten, siehe „Stand“).
 - In ein leeres Verzeichnis installiert: Abhängigkeiten wie in der Lock-Datei, die installierten Dateien
   gleich dem Export. Damit gegen die Testbank abgerufen: im Ablauf der VR-Bank (Freigabe je Anmeldung,
   Umsätze in Teilen; Produktversion 0.2.3), der HypoVereinsbank und der Sparkasse (ohne TAN-Medium `CONFIG`,
@@ -1111,10 +1119,13 @@ Eigenheiten von Node-RED:
 - Die zwei Wünsche des Nutzers vom 10.12.2026 für den Bankzugang sind als Testfassung 0.2.3-beta.1 gebaut
   (siehe „Stand“ und „Aufbau“): Die Produkt-ID wird aus den vorhandenen Bankzugängen übernommen, und
   TAN-Verfahren und TAN-Medium stehen zur Auswahl. Offen ist daran:
-  - Der Nutzer hat die Testfassung noch nicht ausprobiert. Ob daraus 0.2.3 wird und was er am Dialog anders
-    will, entscheidet er. Gegen eine echte Bank ist sie nicht gelaufen; am Abruf ändert sie nur, dass der
+  - Der Nutzer hat die Testfassung am 10.12.2026 ausprobiert: „Funktioniert bei allen drei Banken“ (ohne
+    Einzelheiten, siehe „Stand“). Ob daraus 0.2.3 wird, entscheidet er; dafür fehlen die Schritte der
+    Veröffentlichung ab Schritt 1 (Versionsnummer, „Stand“ in der README, Paket bauen und prüfen). Ob mit der
+    Testfassung Abrufe gegen eine echte Bank liefen, ist nicht bekannt; am Abruf ändert sie nur, dass der
     Stand nach der ersten Anmeldung der Erstanmeldung einmal mehr geschrieben wird, und die Produktversion
-    gegenüber der Bank (0.2.3).
+    gegenüber der Bank (0.2.3). Ob eine Erstanmeldung mit dem früh abgelegten Stand bei einer echten Bank
+    lief, ist ebenfalls nicht bekannt: Die drei Bankzugänge des Nutzers waren mit 0.2.2 schon angemeldet.
   - Im Browser angesehen ist der Dialog nur mit Node-RED 5.0.10 im dunklen Erscheinungsbild. Mit Node-RED 3.1
     und 4.1 laufen die Tests; wie der Dialog dort und im hellen Erscheinungsbild aussieht, ist nicht
     nachgesehen.

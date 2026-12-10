@@ -5,8 +5,11 @@
 Testfassung zu 0.2.3, nicht auf npmjs.com; veröffentlicht ist 0.2.2. Zwei Hilfen im Dialog des Bankzugangs,
 beide aus der Einrichtung dreier Banken mit 0.2.2: Die Produkt-ID musste jedes Mal neu eingetragen werden, und
 was die Bank an TAN-Verfahren und TAN-Medien erlaubt, stand nur in Fehlermeldungen und im Abruf *Konten und
-TAN-Verfahren*. Am Abruf selbst und an der Anmeldesperre ändert sich nichts. Gegen eine echte Bank ist diese
-Fassung nicht gelaufen; die Oberfläche ist im Editor von Node-RED 5.0.10 gegen die simulierte Bank ausprobiert.
+TAN-Verfahren*. Am Abruf selbst und an der Anmeldesperre ändert sich nichts. Die Oberfläche ist im Editor von
+Node-RED 5.0.10 gegen die simulierte Bank ausprobiert. Nachtrag: Am selben Tag in einer Installation mit drei
+Banken (VR-Bank, HypoVereinsbank, Sparkasse) ausprobiert, mit der Rückmeldung „funktioniert bei allen drei
+Banken“. Ob dabei Abrufe oder eine Erstanmeldung gegen die Banken liefen, ist nicht bekannt; die drei
+Bankzugänge waren mit 0.2.2 schon angemeldet.
 
 **Wer von 0.2.2 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
 gespeicherte Stand bleiben. Für Bankzugänge, die schon angemeldet waren, steht die Auswahl sofort bereit: Sie
