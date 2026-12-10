@@ -9,18 +9,17 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Veröffentlicht ist 0.2.1: seit dem 07.12.2026 mit Tag `v0.2.1` und Release auf GitHub und als
+Veröffentlicht ist 0.2.2: seit dem 10.12.2026 mit Tag `v0.2.2` und Release auf GitHub und als
 `@compeso/node-red-contrib-fints` auf npmjs.com. In der Flow Library von Node-RED ist das Paket seit dem
-02.12.2026 angemeldet; ihr Katalog führte am 09.12.2026 noch 0.2.0 (siehe „Offene Punkte“). 0.2.0 vom
+02.12.2026 angemeldet; ihr Katalog führte am 10.12.2026 noch 0.2.1 (siehe „Offene Punkte“). 0.2.0 vom
 02.12.2026 war die erste veröffentlichte Fassung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren
-Testfassungen unter dem Namen `node-red-contrib-fints`).
+Testfassungen unter dem Namen `node-red-contrib-fints`), 0.2.1 folgte am 07.12.2026.
 0.2.1 hebt lib-fints von 1.5.3 auf 1.6.0 (Anlass und Folgen unter „Eigenheiten von lib-fints“). Vorausgegangen
 ist die Testfassung 0.2.1-beta.1 mit demselben Code: als Paket gebaut, geprüft und dem Nutzer übergeben (siehe
 „Veröffentlichung“), der damit am 07.12.2026 gegen seine Bank abgerufen und Erfolg gemeldet hat. 0.2.1
 unterscheidet sich davon nur in Versionsnummer und Dokumentation.
-Im Arbeitsstand steht seit dem 10.12.2026 die Fassung 0.2.2: zur Veröffentlichung vorbereitet (Versionsnummer,
-CHANGELOG, Paket gebaut und geprüft, siehe „Veröffentlichung“), aber nicht veröffentlicht – kein Tag, kein
-Release, nicht auf npmjs.com. Sie ist aus vier Testfassungen hervorgegangen. Anlass: Der
+0.2.2 macht den Node bei der HypoVereinsbank und bei Sparkassen nutzbar; der Arbeitsstand ist der
+veröffentlichte. Die Fassung ist aus vier Testfassungen hervorgegangen. Anlass: Der
 Nutzer hat mit 0.2.1 eine zweite Bank eingerichtet, die HypoVereinsbank, und die Erstanmeldung scheiterte
 dort an einer Antwort, die keine lesbare FinTS-Nachricht war (siehe „Wissen über FinTS und Atruvia“,
 HypoVereinsbank). 0.2.2-beta.1 vom 09.12.2026 sagt in so einem Fall, was ankam, und gibt eine solche Antwort
@@ -297,7 +296,7 @@ So lief 0.2.0 am 02.12.2026, und was daraus folgt:
 - Neben 0.2.0 steht in der Registry eine Fassung `0.0.0-stage` („Temporary package placeholder for staged
   publishing“). npm legt sie an, wenn ein Paket über „staged publishing“ eingereicht und dann mit
   Zwei-Faktor-Bestätigung freigegeben wird (docs.npmjs.com/staged-publishing, gelesen am 02.12.2026). Ob sie
-  bleibt, steht dort nicht; am 09.12.2026 stand sie noch in der Registry, neben 0.2.0 und 0.2.1.
+  bleibt, steht dort nicht; am 10.12.2026 stand sie noch in der Registry, neben 0.2.0, 0.2.1 und 0.2.2.
   Installationen stört sie nicht: `latest` zeigt auf die neueste veröffentlichte Fassung.
 - Aus der Registry installiert und gegen die Testbank abgerufen mit Node-RED 5.0.10 (Node.js 26.12.1) und
   3.1.15 (Node.js 18.20.8): ohne Abweichung.
@@ -437,7 +436,7 @@ So wurde das Testpaket 0.2.2-beta.4 am 10.12.2026 gebaut und geprüft:
   laufenden Node-RED und andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1. Die CI lief danach mit
   diesem Stand (siehe „Befehle“).
 
-Das Paket 0.2.2 ist am 10.12.2026 vorbereitet, gebaut und geprüft, aber nicht veröffentlicht:
+Das Paket 0.2.2 wurde am 10.12.2026 so vorbereitet, gebaut und geprüft:
 
 - Gebaut aus `1a6972d` (`npm pack`, 60.267 Bytes), bytegleich mit einem Bau aus dem sauberen Export des Commits
   (SHA-256 `263b36e10f683632885c6edf4a980e176203291429d89e8f27cd64d0580b40ad`). Der Commit danach ändert nur
@@ -466,11 +465,34 @@ Das Paket 0.2.2 ist am 10.12.2026 vorbereitet, gebaut und geprüft, aber nicht v
 - Mit genau diesem Paket hat der Nutzer am 10.12.2026 gegen die VR-Bank und die HypoVereinsbank abgerufen
   („Abruf gegen VR-Bank und HypoVereinsbank funktioniert mit 0.2.2“; welche Abrufe, hat er nicht gesagt).
   Gegen die Sparkasse ist es nicht gelaufen; dort lief 0.2.2-beta.4, mit demselben Code unter `lib/`.
-- Es fehlen die Schritte 4 bis 6: Tag `v0.2.2` und Release, `npm publish` durch den Nutzer aus
-  dem Verzeichnis auf dem Stand des Tags, „request refresh“ in der Flow Library. Getaggt wird der Commit, aus
-  dem das Paket gebaut ist, oder ein späterer, der es nicht ändert; dann vorher neu bauen und vergleichen. Vor dem Tag den Stand in
-  README, CHANGELOG und hier auf das Datum der Veröffentlichung prüfen, falls sie nicht am 10.12.2026
-  geschieht; ändert sich dabei etwas am Paket, neu bauen und die Prüfsumme hier berichtigen.
+
+So lief 0.2.2 am 10.12.2026, und was daraus folgt:
+
+- Nach dem Abruf des Nutzers mit dem fertigen Paket: Push `96300f1..ccd48f5` (nur CHANGELOG und diese
+  Datei), die CI in allen sieben Kombinationen grün mit je 170 Tests (Lauf 48603541688; Node.js 18.20.8,
+  20.20.2, 22.23.5, 24.22.3 und 26.14.0 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen.
+- Tag `v0.2.2` auf `ccd48f5` und Release mit `compeso-node-red-contrib-fints-0.2.2.tgz` (60.267 Bytes, SHA-256
+  `263b36e10f683632885c6edf4a980e176203291429d89e8f27cd64d0580b40ad`), bytegleich mit einem Bau aus dem
+  sauberen Export des getaggten Commits und mit der Datei, die der Nutzer getestet hat. GitHub nennt für den
+  Anhang dieselbe Prüfsumme (`digest` in den Angaben zum Release); herunterladen muss man ihn dafür nicht.
+  Der Text des Releases ist der Abschnitt aus dem CHANGELOG, zurückgelesen und verglichen.
+- `npm publish --access public` durch den Nutzer aus dem Verzeichnis auf dem sauberen Stand des Tags, nach
+  `npm login` (die Anmeldung war wieder abgelaufen, `npm whoami` → E401). In der Registry seit 18:12:48 UTC:
+  `latest` zeigt auf 0.2.2, `gitHead` ist `ccd48f5`, kein lokaler Pfad, `dist.integrity` und `dist.shasum`
+  gleichen der Datei aus dem Release, 18 Dateien, Abhängigkeit `lib-fints` 1.6.0 (npm 11.20.0, Node.js
+  26.12.1). Zwischen Tag und Veröffentlichung nichts committen: Sonst trägt npm einen Commit ein, der nicht
+  auf GitHub liegt.
+- Die Registry braucht nach der Veröffentlichung einen Augenblick, und npm merkt sich ihren Eintrag fünf
+  Minuten lang: Der Nutzer meldete „durch“, die Registry kannte 0.2.2 erst rund eine Minute später, und
+  eine Installation Sekunden danach scheiterte auf diesem Rechner mit `ETARGET` („No matching version
+  found“), weil npm noch den Eintrag von vorher im Zwischenspeicher hatte. `npm view <Paket>@<Fassung>
+  --prefer-online` zeigt den wahren Stand; mit der Installation zur Prüfung fünf Minuten warten.
+- Danach mit Namen und Fassung aus der Registry in ein leeres Node-RED 5.0.10 (Node.js 26.12.1) installiert
+  (`POST /nodes` mit `module` und `version`) und gegen die Testbank abgerufen: ohne Abweichung, beide
+  Beispiele im Import-Dialog. Die installierten Dateien gleichen dem Export des Tags, die Abhängigkeiten
+  denen der Lock-Datei.
+- Flow Library: Der Katalog vom 10.12.2026 (18:12 UTC, zwei Sekunden vor der Veröffentlichung erzeugt) führte
+  0.2.1. Die Palette findet 0.2.2 erst nach „request refresh“ auf der Seite des Nodes.
 
 ## Wissen über FinTS und Atruvia
 
@@ -981,8 +1003,8 @@ Eigenheiten von Node-RED:
   Konto“). Bittet man den Nutzer um ein Log: Es enthält Namen, Kontonummern, Buchungen und die
   Benutzerkennung, die die Bank nennt. Gebraucht werden nur die Rückmeldungen (HIRMG, HIRMS), die Versionen
   der Aufträge und die Fehlermeldung.
-- Zwei Wünsche des Nutzers vom 10.12.2026 für den Bankzugang, noch nicht gebaut und noch nicht entschieden,
-  ob vor oder nach 0.2.2 (empfohlen: danach, damit 0.2.2 bleibt, was gegen die drei Banken gelaufen ist):
+- Zwei Wünsche des Nutzers vom 10.12.2026 für den Bankzugang, noch nicht gebaut; vereinbart ist, sie nach
+  0.2.2 als eigene Fassung zu bauen:
   - Die Produkt-ID beim Anlegen eines weiteren Bankzugangs aus einem vorhandenen übernehmen. Geht allein im
     Editor: Die Produkt-ID ist ein Credential vom Typ `text`, und `GET /credentials/fints-config/<id>` liefert
     sie dem Editor im Klartext (nachgesehen am 10.12.2026 mit Node-RED 5.0.10; die PIN kommt nur als
@@ -1000,14 +1022,11 @@ Eigenheiten von Node-RED:
   lib-fints“, Pull Request 55 dort); sobald die Bibliothek das anbietet, kann der Node die Namen selbst holen
   und in der Fehlermeldung nennen.
 - Dem Autor von lib-fints nicht gemeldet: der erfundene Name `default` für ein Pflicht-TAN-Medium.
-- Veröffentlichung von 0.2.2: Das Paket ist vorbereitet und geprüft (siehe „Veröffentlichung“). Es fehlen
-  noch die Schritte der Veröffentlichung selbst: Tag und Release, `npm publish` durch den Nutzer, Flow
-  Library. Erledigt am 10.12.2026: Abrufe des Nutzers gegen VR-Bank und HypoVereinsbank mit dem fertigen
-  Paket (bei der Sparkasse lief 0.2.2-beta.4), die Entscheidung über die Berichtigung der Köpfe (sie
-  bleibt, siehe unten) und der Umstieg von einem installierten 0.2.1 (siehe unten). Die CI ist mit dem Stand von
-  0.2.2 gelaufen (siehe „Befehle“); auf GitHub steht seit dem 10.12.2026 dieser Stand auf `main`
-  (`96300f1`), ohne Tag und Release, auf npmjs.com weiter 0.2.1. Der Weg für die TAN-Eingabe ohne Deploy steht in der README, und der Umstieg von einem installierten 0.2.1
-  ist im laufenden Node-RED durchgespielt (siehe unten).
+- 0.2.2 ist seit dem 10.12.2026 veröffentlicht (siehe „Veröffentlichung“). Davor erledigt: Abrufe des Nutzers
+  gegen VR-Bank und HypoVereinsbank mit dem fertigen Paket (bei der Sparkasse lief 0.2.2-beta.4), die
+  Entscheidung über die Berichtigung der Köpfe (sie bleibt, siehe unten), der Umstieg von einem installierten
+  0.2.1 (siehe unten) und die Anleitung zur TAN-Eingabe ohne Deploy. Als Nächstes vereinbart: die beiden
+  Hilfen für den Bankzugang (siehe unten) als eigene Fassung.
 - Wie eine TAN im laufenden Flow an den wartenden Node kommt, steht seit dem 10.12.2026 in der README
   (*TAN eingeben*), und das Beispiel *TAN eingeben* bringt ein Formular dafür mit (`examples/TAN
   eingeben.json`: `http in` für GET und POST unter `/fints-tan`, ein Function-Node gibt nur `{ tan }` weiter;
@@ -1051,9 +1070,10 @@ Eigenheiten von Node-RED:
   beim Autor ist dazu der Pull Request 56 offen, der sie abschaltet (`redirect: 'manual'`). Ob der Node sie
   bis dahin über den Eingriff in `fetch` selbst abweisen soll, ist nicht entschieden; beobachtet ist eine
   solche Umleitung bei keiner Bank.
-- Flow Library: 0.2.1 steht auf npmjs.com, der Katalog der Palette führte am 09.12.2026 aber noch 0.2.0. Es
+- Flow Library: 0.2.2 steht auf npmjs.com, der Katalog der Palette führte am 10.12.2026 aber noch 0.2.1. Es
   fehlt „request refresh“ durch den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; danach
-  im Katalog nachsehen (siehe „Veröffentlichung“, Schritt 6). Bis dahin bietet die Palette 0.2.0 an.
+  im Katalog nachsehen (siehe „Veröffentlichung“, Schritt 6). Bis dahin bietet die Palette 0.2.1 an, und
+  damit scheitert die Erstanmeldung bei HypoVereinsbank und Sparkassen.
 - Ob die Bank des Nutzers Umsätze in Teilen schickt, ist weiter nicht bekannt: Im Debug-Log stünde der
   Rückmeldecode 3040.
 - Die Testbank bildet Teillieferungen und die Prüfung der Nachrichtennummern so nach, wie lib-fints 1.6.0 sie
