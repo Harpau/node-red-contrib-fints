@@ -431,6 +431,36 @@ So wurde das Testpaket 0.2.2-beta.4 am 10.12.2026 gebaut und geprüft:
   laufenden Node-RED und andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1. Die CI lief danach mit
   diesem Stand (siehe „Befehle“).
 
+Das Paket 0.2.2 ist am 10.12.2026 vorbereitet, gebaut und geprüft, aber nicht veröffentlicht:
+
+- Gebaut aus `1a6972d` (`npm pack`, 60.267 Bytes), bytegleich mit einem Bau aus dem sauberen Export des Commits
+  (SHA-256 `263b36e10f683632885c6edf4a980e176203291429d89e8f27cd64d0580b40ad`). Der Commit danach ändert nur
+  diese Datei. Gegenüber dem Testpaket 0.2.2-beta.4 sind `package.json` (Versionsnummer), `README.md`,
+  `nodes/fints-request.html` (ein Hilfetext) und das Beispiel `examples/TAN eingeben.json` anders; `lib/` und
+  die übrigen Dateien unter `nodes/` sind gleich.
+- In ein leeres Verzeichnis installiert: Abhängigkeiten wie in der Lock-Datei, die installierten Dateien
+  gleich dem Export. Damit gegen die Testbank abgerufen im Ablauf der VR-Bank, der HypoVereinsbank und der
+  Sparkasse (dort auch der Weg des Nutzers: Ablehnung mit `default`, Sperre, nach dem Neustart `CONFIG`
+  ohne und Konten mit TAN-Medium).
+- Upload in ein leeres Node-RED 5.0.10 (Node.js 26.12.1), dreimal: im Ablauf der VR-Bank (Konten, 4 und 1
+  Buchungen, „nur neue Buchungen“, eine HTML-Seite statt einer Antwort; 34 Anfragen, alle an die eingestellte
+  Adresse und mit berichtigten Köpfen), im Ablauf der Sparkasse (ohne TAN-Medium `CONFIG`, nach einem Deploy
+  mit „Alle Geräte“ Konten und Umsätze) und mit dem Beispiel *TAN eingeben*, so wie es im Paket liegt
+  (Formular, TAN per POST, Konten; die TAN in keiner Antwort und keiner Ausgangsnachricht). Der Import-Dialog
+  zeigt beide Beispiele.
+- Umstieg im laufenden Node-RED: 0.2.1 aus der Registry installiert und eingerichtet, 0.2.2 darüber
+  hochgeladen (`pending_version` 0.2.2), neu gestartet: keine neue Erstanmeldung, die abgelegte
+  Kundensystem-ID, nichts gilt als neu.
+- Der ganze Weg mit dem echten `fetch` gegen einen lokalen HTTPS-Server: Konten, Umsätze, Kontostand.
+- lib-fints 1.6.0 war am 10.12.2026 weiter die neueste Fassung; in der Registry standen vom Paket 0.2.0,
+  0.2.1 und `0.0.0-stage`.
+- Nicht geprüft: andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1 (die CI mit diesem Commit steht
+  aus, bis er gepusht ist) und jede echte Bank mit genau diesem Paket.
+- Es fehlen die Schritte 3 bis 6: Push und CI, Tag `v0.2.2` und Release, `npm publish` durch den Nutzer aus
+  dem Verzeichnis auf dem Stand des Tags, „request refresh“ in der Flow Library. Vor dem Tag den Stand in
+  README, CHANGELOG und hier auf das Datum der Veröffentlichung prüfen, falls sie nicht am 10.12.2026
+  geschieht; ändert sich dabei etwas am Paket, neu bauen und die Prüfsumme hier berichtigen.
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
@@ -959,8 +989,9 @@ Eigenheiten von Node-RED:
   lib-fints“, Pull Request 55 dort); sobald die Bibliothek das anbietet, kann der Node die Namen selbst holen
   und in der Fehlermeldung nennen.
 - Dem Autor von lib-fints nicht gemeldet: der erfundene Name `default` für ein Pflicht-TAN-Medium.
-- Vor einer Veröffentlichung als 0.2.2 fehlen (bei der Sparkasse läuft seit dem 10.12.2026 alles, was der
-  Node anbietet): ein Abruf gegen VR-Bank oder HypoVereinsbank mit dem fertigen Paket (seit 0.2.2-beta.3 ist dort nichts
+- Veröffentlichung von 0.2.2: Das Paket ist vorbereitet und geprüft (siehe „Veröffentlichung“). Es fehlen
+  noch (bei der Sparkasse läuft seit dem 10.12.2026 alles, was der Node anbietet): ein Abruf gegen VR-Bank
+  oder HypoVereinsbank mit dem fertigen Paket (seit 0.2.2-beta.3 ist dort nichts
   geändert, was diese Banken betrifft: Ihre Verfahren kennen kein TAN-Medium) und die Schritte der
   Veröffentlichung selbst. Erledigt am 10.12.2026: die Entscheidung über die Berichtigung der Köpfe (sie
   bleibt, siehe unten) und der Umstieg von einem installierten 0.2.1 (siehe unten). Der Abruf gegen die
