@@ -708,7 +708,14 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
   bloß zur Auskunft heraus (`client.py`: `FinTSHTTPSConnection(server)`, `get_communication_endpoints`);
   hbci4java schickt an den Rechner aus dem Passport (`CommPinTan.java`; ob etwas ihn aus den Bankparametern
   überschreibt, ist nicht nachgelesen). Beides gelesen am 10.12.2026. Ein Test hält fest, dass die
-  Bibliothek die Adresse übernimmt; dem Autor ist es noch nicht gemeldet.
+  Bibliothek die Adresse übernimmt. Dem Autor gemeldet am 10.12.2026 als Issue 59
+  (github.com/robocode13/lib-fints/issues/59), angelegt auf Ja des Nutzers unter seinem Konto: mit
+  Minimalbeispiel ohne Netzwerk, der Zeile aus den Bankparametern der HypoVereinsbank und dem Vorschlag, alle
+  bis zu neun Einträge zu lesen und nur die Adresse eines Eintrags für HTTPS zu übernehmen. Der Vorschlag
+  ist an einer Kopie von 1.6.0 ausprobiert (zwei Einträge, nur TCP/IP, nur HTTPS, kein HIKOM). Dass HIKOM bis
+  zu neun Einträge haben darf und was die Zugangsarten bedeuten, steht so im Quelltext von python-fints
+  (`HIKOM4`, `ServiceType2`); in der Spezifikation nachgelesen ist es nicht. Übernimmt eine neue Fassung nur
+  noch Adressen für HTTPS, schlägt der Test fehl; der Node bleibt trotzdem bei der eingestellten Adresse.
 - Die Bibliothek war am 07.12.2026 in Bewegung: 1.5.4 und 1.6.0 erschienen am 04. und 05.12.2026, und zwei
   Korrekturen an der Fehlerbehandlung im Dialog waren offen (github.com/robocode13/lib-fints, Pull Requests
   56 und 57). Eine Folgefassung kann die Form der Fehler erneut ändern; dann schlagen die Tests zu `REQUEST`
@@ -770,10 +777,11 @@ Eigenheiten von Node-RED:
 - Bei den drei Versuchen gegen die HypoVereinsbank ging die zweite Anmeldung samt PIN an
   `https://hbci.hypovereinsbank.de/`, einen Webserver der Bank, der kein FinTS spricht. Der Rechner gehört
   der Bank, und sie nennt ihn selbst; ob der Nutzer die PIN trotzdem ändern will, entscheidet er.
-- Dem Autor von lib-fints nicht gemeldet: dass die Bibliothek die Adresse aus HIKOM übernimmt, ohne auf die
-  Zugangsart zu sehen, und nur den ersten Eintrag liest (an der HypoVereinsbank scheitert damit jede
-  Erstanmeldung), und die vier Abweichungen in Signatur- und Verschlüsselungskopf. Die vier Stellen geben
-  bei keiner der beiden Banken den Ausschlag; der fehlende Eintrag der Kundensystem-ID (`partyID` statt
+- Dass lib-fints die Adresse aus HIKOM übernimmt, ohne auf die Zugangsart zu sehen, und nur den ersten Eintrag
+  liest, ist dem Autor seit dem 10.12.2026 gemeldet (Issue 59 dort); eine Antwort steht aus, ebenso zu
+  Issue 58. Der Node hängt davon nicht ab: Er schickt in jedem Fall an die eingestellte Adresse.
+- Dem Autor von lib-fints nicht gemeldet: die vier Abweichungen in Signatur- und Verschlüsselungskopf. Sie
+  geben bei keiner der beiden Banken den Ausschlag; der fehlende Eintrag der Kundensystem-ID (`partyID` statt
   `partyId`) ist trotzdem ein Fehler.
 - Ob die Berichtigung der Köpfe (`lib/envelope.js`) in 0.2.2 bleibt, ist nicht entschieden. Dafür: Es ist die
   Form der anderen Programme, und die HypoVereinsbank hat sie angenommen. Dagegen: Sie behebt kein
