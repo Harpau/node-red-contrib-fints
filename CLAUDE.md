@@ -42,8 +42,9 @@ die Erstanmeldung, mit Freigabe in der App: *Konten und TAN-Verfahren* lieferte 
 dort *Kontostand* und *Umsätze* ohne weitere Freigabe. Damit läuft der Node bei allen drei Banken des Nutzers.
 0.2.2 unterscheidet sich von 0.2.2-beta.4 in Versionsnummer, Dokumentation, einem Hilfetext
 (`nodes/fints-request.html`) und dem Beispiel *TAN eingeben*; `lib/` ist unverändert.
-Arbeitsstand ist 0.2.3, am 10.12.2026 vorbereitet und noch nicht veröffentlicht: kein Tag, kein Release,
-nicht auf npmjs.com (siehe „Veröffentlichung“ und „Offene Punkte“). Vorausgegangen ist die Testfassung
+Arbeitsstand ist 0.2.3, am 10.12.2026 vorbereitet, seit dem Push `2927f59..9d5f22c` vom selben Tag auf GitHub
+(`main`) und noch nicht veröffentlicht: kein Tag, kein Release, nicht auf npmjs.com (siehe „Veröffentlichung“
+und „Offene Punkte“). Vorausgegangen ist die Testfassung
 0.2.3-beta.1 vom selben Tag, seit dem Push `ccd48f5..2927f59` auf GitHub (`main`); 0.2.3 unterscheidet sich
 davon nur in Versionsnummer und Dokumentation, `lib/` und `nodes/` sind gleich. Die Fassung bringt zwei
 Hilfen im Dialog des Bankzugangs, die der Nutzer sich nach der Einrichtung seiner drei Banken gewünscht hat.
@@ -128,7 +129,9 @@ an die Bibliothek; das geht auch unter Node.js 18. Seit 0.2.3-beta.1 sind es 192
 dem Testpaket verlangt hat, auch in der CI: alle sieben Kombinationen grün mit je 192 Tests, keiner
 übersprungen (Lauf 48627814856; Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.14.0 mit Node-RED 3.1.15,
 4.1.18 und 5.0.10), im Log nachgesehen. Damit lief der Admin-Endpunkt des Bankzugangs erstmals auch mit
-Node.js 18 bis 24.
+Node.js 18 bis 24. Mit dem Stand von 0.2.3 (Push `2927f59..9d5f22c` vom 10.12.2026) ebenso: alle sieben
+Kombinationen grün, je 192 Tests, keiner übersprungen (Lauf 48642445087; Node.js 18.20.8, 20.20.2, 22.23.5,
+24.22.3 und 26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen.
 
 ## Regeln ohne Ausnahme
 
@@ -626,9 +629,11 @@ Das Paket 0.2.3 wurde am 10.12.2026 so vorbereitet, gebaut und geprüft:
   0.2.1, 0.2.2 und `0.0.0-stage`.
 - Nicht geprüft: der Weg mit dem echten `fetch` gegen einen lokalen HTTPS-Server (zuletzt mit 0.2.2; an
   diesem Weg ändert 0.2.3 nichts), das Paket in anderen Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1,
-  ein Editor mit `adminAuth`. Die CI lief mit dem Code der Testfassung, mit dem Stand von 0.2.3 noch nicht
-  (nicht gepusht).
-- Offen bis zur Veröffentlichung, jeder Schritt erst auf Ja des Nutzers: Schritt 3 (Push, CI), Schritt 4 (Tag
+  ein Editor mit `adminAuth`.
+- Schritt 3 ist erledigt: Push `2927f59..9d5f22c` am 10.12.2026 auf Ja des Nutzers, die CI in allen sieben
+  Kombinationen grün mit je 192 Tests (siehe „Befehle“). Der Commit des Pakets (`310631c`) liegt darin;
+  `9d5f22c` und der Commit danach ändern nur diese Datei.
+- Offen bis zur Veröffentlichung, jeder Schritt erst auf Ja des Nutzers: Schritt 4 (Tag
   `v0.2.3`, Release mit dieser Datei), Schritt 5 (`npm publish` durch den Nutzer, aus dem Verzeichnis auf dem
   sauberen Stand des Tags; zwischen Tag und Veröffentlichung nichts committen), Schritt 6 („request refresh“
   in der Flow Library; der Katalog vom 10.12.2026, 20:12 UTC, führte noch 0.2.1, also auch 0.2.2 nicht).
@@ -1169,9 +1174,10 @@ Eigenheiten von Node-RED:
   übernommen, und TAN-Verfahren und TAN-Medium stehen zur Auswahl. Offen ist daran:
   - Der Nutzer hat die Testfassung am 10.12.2026 ausprobiert: „Funktioniert bei allen drei Banken“ (ohne
     Einzelheiten, siehe „Stand“). Danach hat er verlangt, 0.2.3 vorzubereiten; das ist am selben Tag
-    geschehen (Schritte 1 und 2 der Veröffentlichung, siehe dort). Es fehlen die Schritte, die nach außen
-    wirken, jeder erst auf sein Ja: Push mit CI, Tag `v0.2.3` und Release, `npm publish` durch ihn selbst,
-    „request refresh“ in der Flow Library. Ob mit der Testfassung oder mit 0.2.3 Abrufe gegen eine echte
+    geschehen (Schritte 1 und 2 der Veröffentlichung, siehe dort), ebenso auf sein Ja der Push mit grüner CI
+    (Schritt 3). Es fehlen, jeder erst auf sein Ja: Tag `v0.2.3` und Release, `npm publish` durch ihn selbst,
+    „request refresh“ in der Flow Library. Empfohlen ist vor dem Tag ein Abruf des Nutzers mit dem fertigen
+    Paket gegen seine Banken, wie bei 0.2.2. Ob mit der Testfassung oder mit 0.2.3 Abrufe gegen eine echte
     Bank liefen, ist nicht bekannt; am Abruf ändert die Fassung nur, dass der
     Stand nach der ersten Anmeldung der Erstanmeldung einmal mehr geschrieben wird, und die Produktversion
     gegenüber der Bank (0.2.3). Ob eine Erstanmeldung mit dem früh abgelegten Stand bei einer echten Bank
