@@ -6,8 +6,8 @@ Vierte Testfassung zu 0.2.2, nicht auf npmjs.com. Anlass ist eine dritte Bank: B
 die Bank am 10.12.2026 die Anmeldung mit 0.2.2-beta.3 ab – 9955 „Auftrag nicht ausgeführt - Die
 Gerätebezeichnung ist unbekannt.“ Mit 0.2.2-beta.3 lief am selben Tag ein Abruf gegen die VR-Bank.
 Nachtrag: Mit dieser Fassung und dem TAN-Medium „Alle Geräte“ ist dem Nutzer am 10.12.2026 die Erstanmeldung
-bei der Sparkasse gelungen, mit Freigabe in der App (*Konten und TAN-Verfahren*). *Kontostand* und *Umsätze*
-sind dort noch nicht gelaufen.
+bei der Sparkasse gelungen, mit Freigabe in der App (*Konten und TAN-Verfahren*), und danach liefen dort
+*Kontostand* und *Umsätze* ohne weitere Freigabe.
 
 ### Das TAN-Medium steht schon in der Anmeldung
 

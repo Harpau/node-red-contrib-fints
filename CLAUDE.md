@@ -37,8 +37,8 @@ TAN-Medium den erfundenen Namen `default` geschickt (siehe „Wissen über FinTS
 0.2.2-beta.4 nennt die Bezeichnung aus dem Bankzugang schon in der Anmeldung und meldet sich ohne
 Bezeichnung gar nicht erst an, wenn das Verfahren eine verlangt (`_chooseTanMedia`, `_applyTanMedia` in
 `lib/session.js`). Mit 0.2.2-beta.4 und dem TAN-Medium „Alle Geräte“ gelang dem Nutzer dort am 10.12.2026
-die Erstanmeldung, mit Freigabe in der App: *Konten und TAN-Verfahren* lieferte vier Konten. *Kontostand* und
-*Umsätze* sind bei der Sparkasse noch nicht gelaufen.
+die Erstanmeldung, mit Freigabe in der App: *Konten und TAN-Verfahren* lieferte vier Konten. Danach liefen
+dort *Kontostand* und *Umsätze* ohne weitere Freigabe. Damit läuft der Node bei allen drei Banken des Nutzers.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 siebenmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Fünfmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
@@ -50,8 +50,8 @@ jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Einmal gegen die HypoV
 0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren, Kontostand, Umsätze), nach drei
 Versuchen am 09. und 10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung
 scheiterten. Einmal gegen die Sparkasse: am 10.12.2026 mit 0.2.2-beta.4 (Erstanmeldung mit Freigabe in der
-App, Konten und TAN-Verfahren), nach einem Versuch am selben Tag mit 0.2.2-beta.3, der an der Anmeldung
-scheiterte. Bei dem griff zum ersten Mal in einem echten Lauf die Anmeldesperre: Der Node zählte die Ablehnung, und der
+App, Konten und TAN-Verfahren, Kontostand, Umsätze), nach einem Versuch am selben Tag mit 0.2.2-beta.3, der an
+der Anmeldung scheiterte. Bei dem griff zum ersten Mal in einem echten Lauf die Anmeldesperre: Der Node zählte die Ablehnung, und der
 nächste Auslöser fünf Minuten später endete mit `AUTH_BLOCKED`; die Sparkasse zählte danach weiter nur die
 zwei Zugriffe der ersten Anmeldung. **Was in einem gewöhnlichen Abruf nicht vorkommt, ist sonst
 nur gegen die Testbank gelaufen:** die Korrekturen an der Anmeldesperre aus
@@ -689,11 +689,21 @@ Sparkasse (eine bayerische, Rechenzentrum Finanz Informatik), dritte Bank des Nu
   - HKSPA in Version 2: drei Konten mit IBAN und BIC, das Depot fehlt. HKTAB in Version 4 (alle Medien,
     alle Klassen): eine Zeile, Klasse A, Status 1, Bezeichnung „Alle Geräte“; lib-fints liest sie richtig.
     HKEND, 0100 „Dialog beendet.“ Der Node meldete „synchronisiert, 4 Konto/Konten“.
-- Nicht bekannt: ob die Bank bei späteren Anmeldungen wieder eine Freigabe verlangt (das Gerät gilt ihr
-  jetzt als vertrauenswürdig), in welchem CAMT-Format sie Umsätze liefert, was sie zum Saldenabruf sagt
-  (HKSAL geht in Version 8 mit der IBAN hinaus, für das Depot mit der Kontonummer), ob eine Anmeldung ganz
-  ohne Bezeichnung angenommen würde und ob sie die abgelehnte Anmeldung als Fehlversuch gezählt hat (die PIN
-  hatte sie angenommen).
+- **Kontostand und Umsätze am 10.12.2026 mit 0.2.2-beta.4** (Angabe des Nutzers, ohne Log): Beide
+  „funktionieren auch bei der Sparkasse. Eine erneute Anmeldung war nicht erforderlich.“ Gemeint ist nach dem
+  Zusammenhang: keine weitere Freigabe in der App (gefragt war danach). Die Bank verzichtet nach der
+  Erstanmeldung also darauf, obwohl HIPINS für HKSAL und HKCAZ eine TAN verlangt; wie die HypoVereinsbank und
+  anders als die VR-Bank des Nutzers. Ein zeitgesteuerter Abruf ohne Zutun ist bei dieser Bank damit möglich,
+  solange das so bleibt. Was dabei gelaufen sein muss: Der Saldenabruf geht in Version 8 mit der IBAN hinaus,
+  der Umsatzabruf nennt beide CAMT-Formate, und in jedem Dialog fragt die Bibliothek vorher IBANs und
+  TAN-Medien ab (siehe „Eigenheiten von lib-fints“); HKTAB ging also in jedem Dialog durch. Die Testbank
+  bildet es mit `loginNeedsApproval: true` nach.
+- Nicht bekannt: wie lange die Bank auf die Freigabe verzichtet, in welchem CAMT-Format sie Umsätze liefert,
+  mit welchen Rückmeldungen sie antwortet (zu erwarten 3076), für welche Konten und welchen Zeitraum der
+  Nutzer abgerufen hat, ob „alle Konten“ dabei war und was die Bank zum Saldo des Depots sagt, ob „nur neue
+  Buchungen“ eingeschaltet war, ob Umsätze in Teilen kamen (3040), ob eine Anmeldung ganz ohne Bezeichnung
+  angenommen würde und ob die Bank die abgelehnte Anmeldung als Fehlversuch gezählt hat (die PIN hatte sie
+  angenommen).
 
 Aus Berichten, nicht selbst beobachtet:
 
@@ -915,22 +925,21 @@ Eigenheiten von Node-RED:
   enthält die Buchungen. Gebraucht werden daraus nur die Rückmeldungen (HIRMG, HIRMS) und die Fehlermeldung.
   Die beiden Prüfskripte waren Wegwerfskripte außerhalb des Repositorys (Regel 1: Im Repository spricht
   nichts mit einer echten Bank) und gaben sich in keiner Form als Browser aus; das bleibt so.
-- Sparkasse: Die Erstanmeldung läuft mit 0.2.2-beta.4. Offen sind *Kontostand* und *Umsätze*, zuerst für ein
-  Konto mit IBAN. Worauf dabei zu achten ist: ob die Bank wieder eine Freigabe verlangt; in welchem
-  CAMT-Format sie liefert; ob sie HKSAL in Version 8 annimmt; ob der Abruf der TAN-Medien (HKTAB) in jedem
-  Dialog durchgeht – scheitert er, scheitert mit lib-fints 1.6.0 jeder Auftrag danach. Bei „alle Konten“
-  steht das Depot an zweiter Stelle und erlaubt den Saldenabruf: Lehnt die Bank ihn dafür ab, bekommen die
-  Konten danach keinen Kontostand mehr (siehe unten, „Ein Fehler bei einem Konto“). Bittet man den Nutzer um
-  ein Log: Es enthält Namen, Kontonummern, Buchungen und die Benutzerkennung, die die Bank nennt. Gebraucht
-  werden nur die Rückmeldungen (HIRMG, HIRMS), die Versionen der Aufträge und die Fehlermeldung.
+- Sparkasse: Mit 0.2.2-beta.4 laufen dort Erstanmeldung, Kontostand und Umsätze (siehe „Wissen über FinTS und
+  Atruvia“); der Anlass für diese Testfassung ist damit erledigt. Offen ist, wie lange die Bank nach der
+  Erstanmeldung auf die Freigabe verzichtet, in welchem CAMT-Format sie liefert und was sie zum Saldenabruf
+  für das Depot sagt: Bei „alle Konten“ steht es an zweiter Stelle und erlaubt den Saldenabruf; lehnt die
+  Bank ihn dafür ab, bekommen die Konten danach keinen Kontostand mehr (siehe unten, „Ein Fehler bei einem
+  Konto“). Bittet man den Nutzer um ein Log: Es enthält Namen, Kontonummern, Buchungen und die
+  Benutzerkennung, die die Bank nennt. Gebraucht werden nur die Rückmeldungen (HIRMG, HIRMS), die Versionen
+  der Aufträge und die Fehlermeldung.
 - Ohne eingetragene Bezeichnung kommt der Node bei einer Bank mit Pflichtangabe nicht weiter: Der Nutzer muss
   sie kennen. Abrufen ließe sie sich vorab mit einem eigenen Dialog für HKTAB (siehe „Eigenheiten von
   lib-fints“, Pull Request 55 dort); sobald die Bibliothek das anbietet, kann der Node die Namen selbst holen
   und in der Fehlermeldung nennen.
 - Dem Autor von lib-fints nicht gemeldet: der erfundene Name `default` für ein Pflicht-TAN-Medium.
-- Vor einer Veröffentlichung als 0.2.2 fehlen: Kontostand und Umsätze bei der Sparkasse oder die
-  Entscheidung, ohne sie zu veröffentlichen (die Erstanmeldung ist dort am 10.12.2026 gelungen), ein Abruf
-  gegen VR-Bank oder HypoVereinsbank mit 0.2.2-beta.4 (geändert ist
+- Vor einer Veröffentlichung als 0.2.2 fehlen (bei der Sparkasse läuft seit dem 10.12.2026 alles, was der
+  Node anbietet): ein Abruf gegen VR-Bank oder HypoVereinsbank mit 0.2.2-beta.4 (geändert ist
   dort nichts, was diese Banken betrifft: Ihre Verfahren kennen kein TAN-Medium), die Entscheidung über die
   Berichtigung der Köpfe (siehe unten) und der Umstieg von einem installierten 0.2.1. Der Abruf gegen die
   VR-Bank mit 0.2.2-beta.3 ist am 10.12.2026 gelungen. Die CI ist mit dem Stand von

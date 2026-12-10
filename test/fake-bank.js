@@ -58,10 +58,11 @@
  *     IBAN, dem der Saldenabruf erlaubt ist. Angeboten sind der Saldenabruf in den Versionen 5 und 8
  *     (balanceVersion), die IBAN-Abfrage in 1 und 2 (spaVersion) und der Umsatzabruf in den Formaten
  *     camt.052.001.02 und camt.052.001.08 (camtFormats).
- *   - Nicht beobachtet: Kontostand und Umsätze. In welchem CAMT-Format die Bank liefert (camtFormat), ob sie
- *     dabei eine Freigabe verlangt und was sie zu einer Anmeldung ganz ohne Bezeichnung sagt, ist nicht
- *     bekannt; die Testbank lehnt eine fehlende Pflichtangabe ab wie eine unbekannte. Die Rückmeldecodes und
- *     die Reihenfolge der Segmente bleiben sonst die der Atruvia.
+ *   - Kontostand und Umsätze liefen danach ohne weitere Freigabe (Angabe des Nutzers vom 10.12.2026, ohne
+ *     Log); das entspricht loginNeedsApproval: true. In welchem CAMT-Format die Bank liefert (camtFormat),
+ *     mit welchen Rückmeldungen sie antwortet und was sie zu einer Anmeldung ganz ohne Bezeichnung sagt, ist
+ *     nicht bekannt; die Testbank lehnt eine fehlende Pflichtangabe ab wie eine unbekannte. Die
+ *     Rückmeldecodes und die Reihenfolge der Segmente bleiben sonst die der Atruvia.
  *
  * Signatur- und Verschlüsselungskopf verlangt die Testbank so, wie hbci4java und python-fints sie füllen
  * (strictEnvelope): Kundensystem-ID im Verschlüsselungskopf, Schlüsselart V, Schlüssel aus acht Null-Bytes,
@@ -229,7 +230,8 @@ async function createFakeBank(options = {}) {
 		spaVersion: 3,
 		balanceVersion: 7,
 		// CAMT-Formate, die die Bank für den Umsatzabruf anbietet, und das Format, in dem sie liefert. Die
-		// Sparkasse bietet camt.052.001.02 und camt.052.001.08 an; in welchem sie liefert, ist nicht beobachtet.
+		// Sparkasse bietet camt.052.001.02 und camt.052.001.08 an; in welchem sie liefert, ist nicht bekannt
+		// (der Umsatzabruf lief dort am 10.12.2026, ein Log dazu gibt es nicht).
 		// lib-fints nennt im Auftrag jedes angebotene Format.
 		camtFormats: [CAMT_FORMAT],
 		camtFormat: CAMT_FORMAT,

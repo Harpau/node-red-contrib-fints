@@ -2168,8 +2168,9 @@ test('ist das TAN-Medium freigestellt, geht die Anmeldung ohne hinaus und die Au
 // Was die Sparkasse sonst anders macht als die anderen Banken, nach den Bankparametern und der Kontenliste aus
 // dem Lauf vom 10.12.2026: Benutzerparameter mit Version 0, also bei jeder Anmeldung neu; Saldenabruf in
 // Version 8, IBAN-Abfrage in Version 2; zwei CAMT-Formate für den Umsatzabruf; ein Depot ohne IBAN, dem die
-// Bank den Saldenabruf erlaubt. Kontostand und Umsätze selbst sind dort noch nicht gelaufen: In welchem Format
-// die Bank liefert und was sie zum Saldo des Depots sagt, ist nicht beobachtet.
+// Bank den Saldenabruf erlaubt. Kontostand und Umsätze liefen dort am 10.12.2026 ohne weitere Freigabe (Angabe
+// des Nutzers, ohne Log): In welchem Format die Bank liefert und was sie zum Saldo des Depots sagt, ist nicht
+// bekannt.
 const SPK_ORDERS = ['HKSPA', 'HKCAZ', 'HKKAZ', 'HKSAL', 'HKTAB'];
 const SPK_ACCOUNT = { bic: 'GENODEF1ISV', holder: 'ERIKA MUSTERMANN', transactions: SPK_ORDERS };
 const SPARKASSE_BANK = {
