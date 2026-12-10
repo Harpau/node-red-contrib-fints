@@ -133,7 +133,9 @@ test('Beispiel-Flow: gültiges JSON, nur bekannte Node-Typen, keine Zugangsdaten
 		const flow = JSON.parse(text);
 		const ids = new Set(flow.map((n) => n.id));
 		assert.equal(ids.size, flow.length, 'IDs müssen eindeutig sein');
-		const known = new Set(['tab', 'inject', 'debug', 'catch', 'comment', ...Object.keys(pkg['node-red'].nodes)]);
+		// Nur Nodes, die Node-RED selbst mitbringt, und die eigenen: Das Beispiel soll sich ohne weiteres Paket importieren lassen.
+		const core = ['tab', 'inject', 'debug', 'catch', 'comment', 'function', 'template', 'http in', 'http response'];
+		const known = new Set([...core, ...Object.keys(pkg['node-red'].nodes)]);
 		for (const node of flow) {
 			assert.ok(known.has(node.type), `unbekannter Typ ${node.type}`);
 			for (const targets of node.wires || []) {

@@ -1,0 +1,237 @@
+[
+    {
+        "id": "f1a7c0de00000101",
+        "type": "tab",
+        "label": "FinTS: TAN eingeben",
+        "disabled": false,
+        "info": "Für Banken, deren TAN-Verfahren eine TAN erwartet statt einer Freigabe in der App, etwa die HypoVereinsbank mit dem appTAN-Verfahren."
+    },
+    {
+        "id": "f1a7c0de00000102",
+        "type": "comment",
+        "z": "f1a7c0de00000101",
+        "name": "1. Bankzugang eintragen, deployen, dann „Konten abrufen“ auslösen",
+        "info": "Doppelklick auf den FinTS-Node, dann den Stift neben „Bank“. Wer schon einen Bankzugang angelegt hat, wählt ihn dort aus.\n\nVerlangt die Bank eine TAN, meldet der zweite Ausgang `tan-required`, und unter dem FinTS-Node steht „TAN nötig“.",
+        "x": 290,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "f1a7c0de00000103",
+        "type": "comment",
+        "z": "f1a7c0de00000101",
+        "name": "2. Solange der Node wartet: /fints-tan im Browser öffnen und die TAN eintragen – nicht deployen",
+        "info": "Die Adresse ist die von Node-RED mit `/fints-tan` am Ende, zum Beispiel `http://localhost:1880/fints-tan`. Ist in `settings.js` ein `httpNodeRoot` gesetzt, steht er davor.\n\nEin Deploy bricht das Warten ab: Der FinTS-Node muss die TAN bekommen, während er wartet. Wie lange er wartet, steht im Bankzugang unter „Freigabe“.\n\nDie TAN muss an den FinTS-Node gehen, der sie angefordert hat. Hängen mehrere daran, schreibt jeder, der gerade nicht wartet, eine Warnung ins Log.\n\nWer diese Seite erreicht, kann eine TAN übergeben, und eine falsche TAN zählt bei der Bank als Fehlversuch. Ist Node-RED aus dem Netz erreichbar, die Seite deshalb mit `httpNodeAuth` schützen oder nach der Einrichtung wieder entfernen.",
+        "x": 380,
+        "y": 280,
+        "wires": []
+    },
+    {
+        "id": "f1a7c0de00000104",
+        "type": "inject",
+        "z": "f1a7c0de00000101",
+        "name": "Konten abrufen",
+        "props": [],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 140,
+        "y": 140,
+        "wires": [
+            [
+                "f1a7c0de00000105"
+            ]
+        ]
+    },
+    {
+        "id": "f1a7c0de00000105",
+        "type": "fints-request",
+        "z": "f1a7c0de00000101",
+        "name": "",
+        "bank": "f1a7c0de000001ff",
+        "operation": "accounts",
+        "account": "",
+        "days": 30,
+        "onlyNew": false,
+        "skipFirst": false,
+        "output": "array",
+        "sendEmpty": false,
+        "x": 370,
+        "y": 140,
+        "wires": [
+            [
+                "f1a7c0de00000106"
+            ],
+            [
+                "f1a7c0de00000107"
+            ]
+        ]
+    },
+    {
+        "id": "f1a7c0de00000106",
+        "type": "debug",
+        "z": "f1a7c0de00000101",
+        "name": "Konten",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 600,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "f1a7c0de00000107",
+        "type": "debug",
+        "z": "f1a7c0de00000101",
+        "name": "Status und TAN-Anforderung",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 600,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "f1a7c0de00000108",
+        "type": "http in",
+        "z": "f1a7c0de00000101",
+        "name": "Formular",
+        "url": "/fints-tan",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 120,
+        "y": 340,
+        "wires": [
+            [
+                "f1a7c0de00000109"
+            ]
+        ]
+    },
+    {
+        "id": "f1a7c0de00000109",
+        "type": "template",
+        "z": "f1a7c0de00000101",
+        "name": "TAN-Formular",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "html",
+        "syntax": "plain",
+        "template": "<!doctype html>\n<html lang=\"de\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>FinTS: TAN eingeben</title>\n</head>\n<body style=\"font-family: sans-serif; max-width: 24em; margin: 3em auto; padding: 0 1em;\">\n<h1 style=\"font-size: 1.2em;\">TAN eingeben</h1>\n<form method=\"post\" action=\"fints-tan\" autocomplete=\"off\">\n<p><label>TAN aus der Banking-App<br>\n<input name=\"tan\" inputmode=\"numeric\" autofocus required style=\"font-size: 1.4em; width: 100%; box-sizing: border-box;\"></label></p>\n<p><button type=\"submit\" style=\"font-size: 1.1em;\">Übergeben</button></p>\n</form>\n</body>\n</html>\n",
+        "output": "str",
+        "x": 300,
+        "y": 340,
+        "wires": [
+            [
+                "f1a7c0de0000010a"
+            ]
+        ]
+    },
+    {
+        "id": "f1a7c0de0000010a",
+        "type": "http response",
+        "z": "f1a7c0de00000101",
+        "name": "",
+        "statusCode": "",
+        "headers": {},
+        "x": 590,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "f1a7c0de0000010b",
+        "type": "http in",
+        "z": "f1a7c0de00000101",
+        "name": "TAN entgegennehmen",
+        "url": "/fints-tan",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 420,
+        "wires": [
+            [
+                "f1a7c0de0000010c"
+            ]
+        ]
+    },
+    {
+        "id": "f1a7c0de0000010c",
+        "type": "function",
+        "z": "f1a7c0de00000101",
+        "name": "TAN an den FinTS-Node",
+        "func": "// Erster Ausgang: nur die TAN, für den wartenden FinTS-Node.\n// Zweiter Ausgang: die Antwort an den Browser. Die TAN steht nicht darin.\nconst tan = String((msg.payload && msg.payload.tan) || '').trim();\nmsg.payload = tan\n    ? 'Die TAN ist übergeben. Das Ergebnis zeigt Node-RED im Debug-Fenster.'\n    : 'Keine TAN angegeben.';\nreturn [tan ? { tan } : null, msg];\n",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 380,
+        "y": 420,
+        "wires": [
+            [
+                "f1a7c0de00000105"
+            ],
+            [
+                "f1a7c0de0000010a"
+            ]
+        ]
+    },
+    {
+        "id": "f1a7c0de0000010d",
+        "type": "catch",
+        "z": "f1a7c0de00000101",
+        "name": "",
+        "scope": null,
+        "uncaught": false,
+        "x": 130,
+        "y": 220,
+        "wires": [
+            [
+                "f1a7c0de0000010e"
+            ]
+        ]
+    },
+    {
+        "id": "f1a7c0de0000010e",
+        "type": "debug",
+        "z": "f1a7c0de00000101",
+        "name": "Fehler",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 600,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "f1a7c0de000001ff",
+        "type": "fints-config",
+        "name": "",
+        "blz": "",
+        "url": "",
+        "customerId": "",
+        "tanMethodId": "",
+        "tanMediaName": "",
+        "approvalTimeout": 300,
+        "debug": false
+    }
+]

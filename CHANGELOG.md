@@ -36,6 +36,9 @@ bei der Sparkasse gelungen, mit Freigabe in der App (*Konten und TAN-Verfahren*)
 - README: Abschnitt zu Sparkassen; was die Anzeige „Komplettzugriff“ im Online-Banking der Sparkasse bedeutet
   und dass der Node nur liest; `tanMedia` in `msg.tanMethods`
 - Hilfetext zum Feld *TAN-Medium* im Bankzugang
+- Nachtrag, noch in keinem Testpaket: Beispiel *TAN eingeben* mit einem kleinen Formular unter `/fints-tan`,
+  über das eine TAN den wartenden Node erreicht, ohne dass deployt wird; README-Abschnitt *TAN eingeben*, der
+  auch sagt, welche Deploy-Art das Warten bestehen lässt
 
 ### Tests
 

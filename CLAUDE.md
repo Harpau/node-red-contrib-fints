@@ -168,6 +168,9 @@ an die Bibliothek; das geht auch unter Node.js 18.
   (Schwärzen der Debug-Ausgabe; ohne Debug-Option bleibt die Konsole unberührt), Fehlerklassen, Laden von
   lib-fints.
 - `lib/red.js` – `stillConfigured`: ob ein Node noch in der Konfiguration von Node-RED steht.
+- `examples/` – zwei Flows für den Import-Dialog: *Konten und Umsaetze abrufen* und *TAN eingeben* (Formular
+  unter `/fints-tan` für Banken mit TAN-Eingabe). Sie enthalten keine Bank und keine Zugangsdaten und nur
+  Nodes, die Node-RED selbst mitbringt; `test/editor.test.js` prüft das.
 - `test/fake-bank.js` – simulierte Bank. Dekodiert und erzeugt echte FinTS-Nachrichten mit lib-fints. Sie
   prüft die Nachrichtennummern jedes Dialogs und liefert Umsätze auf Wunsch in Teilen (`documentsPerMessage`).
   Statt ihrer Antwort kann etwas anderes ankommen (`garbledAnswer`, mit Content-Type und Umleitung), oder die
@@ -939,21 +942,24 @@ Eigenheiten von Node-RED:
   und in der Fehlermeldung nennen.
 - Dem Autor von lib-fints nicht gemeldet: der erfundene Name `default` für ein Pflicht-TAN-Medium.
 - Vor einer Veröffentlichung als 0.2.2 fehlen (bei der Sparkasse läuft seit dem 10.12.2026 alles, was der
-  Node anbietet): ein Abruf gegen VR-Bank oder HypoVereinsbank mit 0.2.2-beta.4 (geändert ist
-  dort nichts, was diese Banken betrifft: Ihre Verfahren kennen kein TAN-Medium), die Entscheidung über die
-  Berichtigung der Köpfe (siehe unten) und der Umstieg von einem installierten 0.2.1. Der Abruf gegen die
+  Node anbietet): ein Abruf gegen VR-Bank oder HypoVereinsbank mit dem fertigen Paket (seit 0.2.2-beta.3 ist dort nichts
+  geändert, was diese Banken betrifft: Ihre Verfahren kennen kein TAN-Medium) und die Schritte der
+  Veröffentlichung selbst. Erledigt am 10.12.2026: die Entscheidung über die Berichtigung der Köpfe (sie
+  bleibt, siehe unten) und der Umstieg von einem installierten 0.2.1 (siehe unten). Der Abruf gegen die
   VR-Bank mit 0.2.2-beta.3 ist am 10.12.2026 gelungen. Die CI ist mit dem Stand von
   0.2.2-beta.4 und den Tests zur Sparkasse gelaufen (siehe „Befehle“); auf GitHub steht seit dem 10.12.2026
-  dieser Stand auf `main` (`3121b91`), auf npmjs.com weiter 0.2.1. Die README braucht bis dahin den Weg für die TAN-Eingabe ohne Deploy ausführlicher (siehe
-  unten); die Tabelle zur HypoVereinsbank steht schon darin.
-- Die README sagt nicht, wie eine TAN im laufenden Flow an den wartenden Node kommt. Ein Deploy in dieser
-  Zeit bricht das Warten ab; es braucht also einen Weg ohne Deploy. Ausprobiert am 10.12.2026 im
-  eingebetteten Node-RED 5.0.10 mit dem Paket 0.2.2-beta.3 gegen die Testbank (Verfahren 904, HKTAN
-  Version 6): ein `http in`-Node (`GET /fints-tan`), dahinter ein Function-Node, der `{ tan }` aus
-  `msg.req.query.tan` an den FinTS-Node gibt und die Anfrage über `http response` beantwortet. Zustände:
-  `synchronizing`, `tan-required`, `approved`, `done`. Gehört in README und Beispiel; an der
-  HypoVereinsbank ist die TAN-Eingabe seit dem 10.12.2026 gelungen, auf welchem Weg der Nutzer die TAN
-  übergeben hat, ist nicht bekannt.
+  dieser Stand auf `main` (`3121b91`), auf npmjs.com weiter 0.2.1. Der Weg für die TAN-Eingabe ohne Deploy steht in der README, und der Umstieg von einem installierten 0.2.1
+  ist im laufenden Node-RED durchgespielt (siehe unten).
+- Wie eine TAN im laufenden Flow an den wartenden Node kommt, steht seit dem 10.12.2026 in der README
+  (*TAN eingeben*), und das Beispiel *TAN eingeben* bringt ein Formular dafür mit (`examples/TAN
+  eingeben.json`: `http in` für GET und POST unter `/fints-tan`, ein Function-Node gibt nur `{ tan }` weiter;
+  die TAN steht nicht in der URL und nicht in der Antwort an den Browser). Ausprobiert im eingebetteten
+  Node-RED 5.0.10 gegen die Testbank (Verfahren 904, HKTAN Version 6), mit dem Beispiel so, wie es im Paket
+  liegt. Dabei auch gesehen: Ein Deploy, der nur geänderte Nodes neu startet (`Node-RED-Deployment-Type:
+  nodes`), lässt den wartenden Node bestehen; ein Inject-Node mit `msg.tan` geht dann auch. Schickt ein Deploy
+  die Zugangsdaten des Bankzugangs mit, gilt der als geändert, und das Warten endet. Auf welchem Weg der
+  Nutzer bei der HypoVereinsbank die TAN übergeben hat, ist nicht bekannt. Das Beispiel ist in keinem
+  Testpaket; es kommt mit 0.2.2.
 - Bei den drei Versuchen gegen die HypoVereinsbank ging die zweite Anmeldung samt PIN an
   `https://hbci.hypovereinsbank.de/`, einen Webserver der Bank, der kein FinTS spricht. Der Rechner gehört
   der Bank, und sie nennt ihn selbst; ob der Nutzer die PIN trotzdem ändern will, entscheidet er.
@@ -963,11 +969,20 @@ Eigenheiten von Node-RED:
 - Dem Autor von lib-fints nicht gemeldet: die vier Abweichungen in Signatur- und Verschlüsselungskopf. Sie
   geben bei keiner der beiden Banken den Ausschlag; der fehlende Eintrag der Kundensystem-ID (`partyID` statt
   `partyId`) ist trotzdem ein Fehler.
-- Ob die Berichtigung der Köpfe (`lib/envelope.js`) in 0.2.2 bleibt, ist nicht entschieden. Dafür: Es ist die
-  Form der anderen Programme, und die HypoVereinsbank hat sie angenommen (Erstanmeldung, Kontostand und
-  Umsätze am 10.12.2026), die VR-Bank am selben Tag ebenfalls (ein Abruf mit 0.2.2-beta.3). Dagegen: Sie
-  behebt kein beobachtetes Problem und greift in jede Nachricht ein. Empfohlen ist dem Nutzer, sie zu
-  behalten, wenn der VR-Abruf klappt; geäußert hat er sich dazu nicht.
+- Die Berichtigung der Köpfe (`lib/envelope.js`) bleibt in 0.2.2 (entschieden am 10.12.2026: vorgeschlagen,
+  der Nutzer hat die Liste der offenen Punkte so übernommen). Dafür sprach: Es ist die Form der anderen
+  Programme, und alle drei Banken haben sie angenommen – HypoVereinsbank und Sparkasse in ganzen Abläufen, die
+  VR-Bank in einem Abruf mit 0.2.2-beta.3. Sie behebt kein beobachtetes Problem und greift in jede Nachricht
+  ein; das bleibt der Preis.
+- Umstieg von einem installierten 0.2.1 im laufenden Node-RED, durchgespielt am 10.12.2026 (eingebettetes
+  Node-RED 5.0.10, Node.js 26.12.1, Testbank mit Freigabe je Anmeldung): 0.2.1 aus der Registry installiert
+  (`POST /nodes` mit `module` und `version`), Konten und Umsätze mit „nur neue Buchungen“ abgerufen; dann das
+  neue Paket darüber hochgeladen (`POST /nodes` mit `tarball`): HTTP 200, Node-RED nennt weiter 0.2.1 und als
+  `pending_version` die neue Fassung, bis es neu startet. Nach dem Neustart: neue Fassung geladen, keine neue
+  Erstanmeldung, die abgelegte Kundensystem-ID in den Anfragen, nichts gilt als neu, *Konten* zeigt den
+  gespeicherten Stand ohne Anfrage an die Bank. Geprüft mit einem Paket aus dem Arbeitsstand (Code wie
+  0.2.2-beta.4, dazu das neue Beispiel); mit dem fertigen 0.2.2 zu wiederholen, falls sich `lib/` oder
+  `nodes/` bis dahin ändern.
 - Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor seit dem 09.12.2026
   gemeldet (Issue 58 dort); eine Antwort steht aus. Der Schutz im Node ist ein Notbehelf; behoben gehört es
   dort. Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf

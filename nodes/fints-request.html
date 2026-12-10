@@ -116,7 +116,9 @@
         <dd><code>true</code> hebt die Anmeldesperre auf, die nach einer abgelehnten Anmeldung greift. Die Nachricht
             löst selbst keinen Abruf aus.</dd>
         <dt class="optional">tan <span class="property-type">string</span></dt>
-        <dd>TAN als Antwort auf eine TAN-Anforderung. Bei App-Freigabe (z. B. VR SecureGo plus) nicht nötig.</dd>
+        <dd>TAN als Antwort auf eine TAN-Anforderung. Bei App-Freigabe (z. B. VR SecureGo plus) nicht nötig.
+            Die Nachricht muss diesen Node erreichen, während er wartet; ein vollständiger Deploy bricht das
+            Warten ab. Das Beispiel „TAN eingeben“ (Import → Beispiele) bringt dafür ein Formular mit.</dd>
     </dl>
 
     <h3>Ausgänge</h3>

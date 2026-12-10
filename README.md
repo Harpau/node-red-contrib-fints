@@ -110,12 +110,14 @@ Mit dem Umstieg auf 0.2.0 ändert sich eine Nachrichteneigenschaft: Die Anmeldes
    TAN-Verfahren anmeldet: Eine Anmeldung mit unbekannter Bezeichnung lehnt die Bank ab.
 
 2. Beim ersten Mal den Abruf **Konten und TAN-Verfahren** wählen, einen Inject-Node davor und Debug-Nodes an
-   beide Ausgänge hängen, deployen und auslösen. Die Bank verlangt jetzt eine Freigabe in der App. Danach
+   beide Ausgänge hängen, deployen und auslösen. Die Bank verlangt jetzt eine Freigabe in der App oder, je
+   nach TAN-Verfahren, eine TAN (siehe [TAN eingeben](#tan-eingeben)). Danach
    zeigt der Debug-Node die Konten. Später fragt dieser Abruf die Bank nicht mehr, sondern zeigt den
    gespeicherten Stand; mit `msg.resync = true` holt er ihn neu.
 
-3. Den Abruf auf **Umsätze** umstellen. Ein fertiges Beispiel liegt unter *Import → Beispiele →
-   @compeso/node-red-contrib-fints*.
+3. Den Abruf auf **Umsätze** umstellen. Zwei fertige Beispiele liegen unter *Import → Beispiele →
+   @compeso/node-red-contrib-fints*: *Konten und Umsaetze abrufen* und, für Banken mit TAN-Eingabe, *TAN
+   eingeben*.
 
 ### Volks- und Raiffeisenbanken (Atruvia)
 
@@ -136,7 +138,7 @@ Ab 0.2.2-beta.3; frühere Fassungen scheitern dort an der Erstanmeldung.
 | Bankleitzahl | 70020270. Mit ihr ist der Abruf erprobt; nach Berichten zu anderen FinTS-Programmen nimmt die Bank die Bankleitzahl einer Filiale nicht an. |
 | Benutzerkennung | die Kennung fürs Online-Banking; die Bank nennt sie in ihren Bankparametern „Onlinenummer“ |
 | TAN-Verfahren | 904 „appTAN-Verfahren“ mit TAN-Eingabe: Die Bank schickt die TAN in ihre App, der Node erwartet sie als `msg.tan`. Verlangt wurde sie bei der Erstanmeldung; *Kontostand* und *Umsätze* liefen danach ohne. Wie lange das so bleibt, ist nicht bekannt. |
-| TAN übergeben | Die TAN muss den wartenden Node erreichen, ohne dass dazwischen deployt wird; ein Deploy bricht das Warten ab. Ein Weg ist ein `http in`-Node, dessen Nachricht ein Function-Node als `msg.tan` an den FinTS-Node gibt. |
+| TAN übergeben | Die TAN muss den wartenden Node erreichen, ohne dass dazwischen vollständig deployt wird. Wie das geht, steht unter [TAN eingeben](#tan-eingeben); das Beispiel *TAN eingeben* bringt ein Formular dafür mit. |
 | Umsatzformat | CAMT (camt.052), bis zu 370 Tage zurück |
 | Konten | Ein Depot erscheint in der Kontenliste, bietet über FinTS aber weder Umsätze noch Kontostand; bei „alle Konten“ lässt der Node es aus. |
 
@@ -242,6 +244,29 @@ sagt, ob die Bank dieser Installation eine Kundensystem-ID zugeteilt hat; an ihr
 
 `approval-required` lässt sich an einen Benachrichtigungs-Node hängen (Telegram, Pushover, E-Mail), damit die
 Freigabe nicht unbemerkt bleibt.
+
+### TAN eingeben
+
+Verlangt die Bank eine TAN statt einer Freigabe in der App, meldet der zweite Ausgang `tan-required`, und unter
+dem Node steht „TAN nötig“. Der Node wartet dann darauf, dass eine Nachricht mit `msg.tan` bei ihm ankommt, so
+lange, wie im Bankzugang unter *Freigabe* eingestellt ist. Danach endet der Abruf mit `TAN_TIMEOUT`.
+
+- Die TAN muss den Node erreichen, der sie angefordert hat, und zwar während er wartet. Ein vollständiger
+  Deploy in dieser Zeit bricht das Warten ab, ebenso jeder Deploy, der den FinTS-Node oder seinen Bankzugang
+  ändert.
+- **Mit Formular:** Das Beispiel *TAN eingeben* (*Import → Beispiele → @compeso/node-red-contrib-fints*)
+  stellt unter `/fints-tan` ein kleines Formular bereit, etwa `http://localhost:1880/fints-tan`. Was dort
+  eingetragen wird, gibt ein Function-Node als `msg.tan` an den FinTS-Node. Deployt wird dabei nichts.
+- **Mit einem Inject-Node:** Ein Inject-Node, der `msg.tan` setzt, geht auch, wenn der Editor nur geänderte
+  Nodes neu startet (Deploy-Art „Modified Nodes“ im Menü neben dem Deploy-Knopf): TAN eintragen, deployen,
+  auslösen. Mit der Vorgabe „Full“ und mit „Modified Flows“ startet der wartende Node neu, und die TAN kommt
+  zu spät.
+- Hängen mehrere FinTS-Nodes an demselben Eingang für die TAN, schreibt jeder, der gerade nicht wartet, eine
+  Warnung ins Log. An die Bank geht dabei nichts.
+- Wer das Formular erreicht, kann eine TAN übergeben, und eine falsche TAN zählt bei der Bank als Fehlversuch.
+  Ist Node-RED aus dem Netz erreichbar, das Formular mit `httpNodeAuth` in `settings.js` schützen oder nach der
+  Einrichtung wieder entfernen.
+- Die TAN steht in keiner Ausgangsnachricht und in keinem Status des Nodes.
 
 ### Fehler
 
