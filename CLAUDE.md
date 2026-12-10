@@ -44,14 +44,16 @@ dort *Kontostand* und *Umsätze* ohne weitere Freigabe. Damit läuft der Node be
 0.2.2 unterscheidet sich von 0.2.2-beta.4 in Versionsnummer, Dokumentation, einem Hilfetext
 (`nodes/fints-request.html`) und dem Beispiel *TAN eingeben*; `lib/` ist unverändert.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-siebenmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Fünfmal gegen dieselbe VR-Bank: am 29.11.2026
+neunmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Sechsmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
 Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
 Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“), am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
-Kontostand, Konten und TAN-Verfahren) und am 10.12.2026 mit 0.2.2-beta.3 („der Abruf funktioniert“; welcher,
-hat der Nutzer nicht gesagt). Alles funktionierte; die Bank verlangt aber für
-jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Einmal gegen die HypoVereinsbank: am 10.12.2026 mit
-0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren, Kontostand, Umsätze), nach drei
+Kontostand, Konten und TAN-Verfahren) und am 10.12.2026 zweimal: mit 0.2.2-beta.3 („der Abruf
+funktioniert“) und mit dem fertigen Paket 0.2.2 („Abruf … funktioniert mit 0.2.2“); welche Abrufe es waren,
+hat der Nutzer beide Male nicht gesagt. Alles funktionierte; die Bank verlangt aber für
+jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Zweimal gegen die HypoVereinsbank, beide am 10.12.2026:
+mit 0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren, Kontostand, Umsätze) und mit dem
+fertigen Paket 0.2.2 (ein Abruf, nicht näher genannt), nach drei
 Versuchen am 09. und 10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung
 scheiterten. Einmal gegen die Sparkasse: am 10.12.2026 mit 0.2.2-beta.4 (Erstanmeldung mit Freigabe in der
 App, Konten und TAN-Verfahren, Kontostand, Umsätze), nach einem Versuch am selben Tag mit 0.2.2-beta.3, der an
@@ -461,7 +463,9 @@ Das Paket 0.2.2 ist am 10.12.2026 vorbereitet, gebaut und geprüft, aber nicht v
 - Schritt 3 ist erledigt: Push `3121b91..96300f1` am 10.12.2026, die CI in allen sieben Kombinationen grün
   mit je 170 Tests (siehe „Befehle“). Der Commit des Pakets (`1a6972d`) liegt darin; `96300f1` ändert danach
   nur diese Datei.
-- Nicht geprüft: jede echte Bank mit genau diesem Paket.
+- Mit genau diesem Paket hat der Nutzer am 10.12.2026 gegen die VR-Bank und die HypoVereinsbank abgerufen
+  („Abruf gegen VR-Bank und HypoVereinsbank funktioniert mit 0.2.2“; welche Abrufe, hat er nicht gesagt).
+  Gegen die Sparkasse ist es nicht gelaufen; dort lief 0.2.2-beta.4, mit demselben Code unter `lib/`.
 - Es fehlen die Schritte 4 bis 6: Tag `v0.2.2` und Release, `npm publish` durch den Nutzer aus
   dem Verzeichnis auf dem Stand des Tags, „request refresh“ in der Flow Library. Getaggt wird der Commit, aus
   dem das Paket gebaut ist, oder ein späterer, der es nicht ändert; dann vorher neu bauen und vergleichen. Vor dem Tag den Stand in
@@ -997,12 +1001,10 @@ Eigenheiten von Node-RED:
   und in der Fehlermeldung nennen.
 - Dem Autor von lib-fints nicht gemeldet: der erfundene Name `default` für ein Pflicht-TAN-Medium.
 - Veröffentlichung von 0.2.2: Das Paket ist vorbereitet und geprüft (siehe „Veröffentlichung“). Es fehlen
-  noch (bei der Sparkasse läuft seit dem 10.12.2026 alles, was der Node anbietet): ein Abruf gegen VR-Bank
-  oder HypoVereinsbank mit dem fertigen Paket (seit 0.2.2-beta.3 ist dort nichts
-  geändert, was diese Banken betrifft: Ihre Verfahren kennen kein TAN-Medium) und die Schritte der
-  Veröffentlichung selbst. Erledigt am 10.12.2026: die Entscheidung über die Berichtigung der Köpfe (sie
-  bleibt, siehe unten) und der Umstieg von einem installierten 0.2.1 (siehe unten). Der Abruf gegen die
-  VR-Bank mit 0.2.2-beta.3 ist am 10.12.2026 gelungen. Die CI ist mit dem Stand von
+  noch die Schritte der Veröffentlichung selbst: Tag und Release, `npm publish` durch den Nutzer, Flow
+  Library. Erledigt am 10.12.2026: Abrufe des Nutzers gegen VR-Bank und HypoVereinsbank mit dem fertigen
+  Paket (bei der Sparkasse lief 0.2.2-beta.4), die Entscheidung über die Berichtigung der Köpfe (sie
+  bleibt, siehe unten) und der Umstieg von einem installierten 0.2.1 (siehe unten). Die CI ist mit dem Stand von
   0.2.2 gelaufen (siehe „Befehle“); auf GitHub steht seit dem 10.12.2026 dieser Stand auf `main`
   (`96300f1`), ohne Tag und Release, auf npmjs.com weiter 0.2.1. Der Weg für die TAN-Eingabe ohne Deploy steht in der README, und der Umstieg von einem installierten 0.2.1
   ist im laufenden Node-RED durchgespielt (siehe unten).

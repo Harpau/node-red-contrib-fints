@@ -10,8 +10,9 @@ Erprobt ist der Stand gegen drei echte Banken, mit den Testfassungen vom 10.12.2
 HypoVereinsbank mit 0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Kontostand, Umsätze), gegen eine Sparkasse
 mit 0.2.2-beta.4 (Erstanmeldung mit Freigabe in der App, Kontostand, Umsätze) und gegen eine VR-Bank mit
 einem Abruf von 0.2.2-beta.3. Von 0.2.2-beta.4 unterscheidet sich 0.2.2 in Versionsnummer, Dokumentation,
-einem Hilfetext und einem zusätzlichen Beispiel. Den Weg dorthin, mit drei falschen Vermutungen, zeigen die
-Abschnitte zu den Testfassungen weiter unten.
+einem Hilfetext und einem zusätzlichen Beispiel. Mit dem fertigen Paket liefen am selben Tag Abrufe gegen die
+VR-Bank und die HypoVereinsbank. Den Weg dorthin, mit drei falschen Vermutungen, zeigen die Abschnitte zu den
+Testfassungen weiter unten.
 
 **Wer von 0.2.1 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
 gespeicherte Stand bleiben; eine neue Erstanmeldung ist nicht nötig (gegen die simulierte Bank geprüft, auch
