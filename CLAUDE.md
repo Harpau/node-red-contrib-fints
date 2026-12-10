@@ -88,10 +88,13 @@ und 26.13.1). Seit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen 
 macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, und für
 0.2.1 in der CI in allen sieben Kombinationen (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.13.1 mit
 Node-RED 3.1.15, 4.1.18 und 5.0.10). Seit 0.2.2-beta.1 sind es 146 Tests, seit 0.2.2-beta.2 155,
-seit 0.2.2-beta.3 158, seit 0.2.2-beta.4 168, nach dem Lauf gegen die Sparkasse 170 (beides nur lokal, nicht in der CI). Sie liefen am 09. und 10.12.2026 zunächst nur lokal unter macOS mit Node.js 26.12.1
+seit 0.2.2-beta.3 158, seit 0.2.2-beta.4 168, nach dem Lauf gegen die Sparkasse 170. Sie liefen am 09. und 10.12.2026 zunächst nur lokal unter macOS mit Node.js 26.12.1
 und Node-RED 5.0.10. Seit dem Push `3b0923b..5293df2` vom 10.12.2026 auch in der CI: alle sieben
 Kombinationen grün mit je 158 Tests (Lauf 48524023946; Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und
-26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Die Testbank antwortet seit
+26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Nach dem Push `5293df2..3121b91` vom
+selben Tag, mit dem Stand von 0.2.2-beta.4 und den Tests zur Sparkasse: wieder alle sieben Kombinationen grün,
+je 170 Tests, keiner übersprungen (Lauf 48586062244; Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und 26.14.0
+mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Die Testbank antwortet seit
 0.2.2-beta.1 mit `Response`-Objekten, wie `fetch` sie liefert, und der Node reicht sie durch einen `Proxy`
 an die Bibliothek; das geht auch unter Node.js 18.
 
@@ -418,7 +421,8 @@ So wurde das Testpaket 0.2.2-beta.4 am 10.12.2026 gebaut und geprüft:
   `default`, `AUTH_BLOCKED` beim nächsten Auslöser, nach einem Neustart ohne Eintrag `CONFIG`, mit Eintrag
   die Konten.
 - Nicht geprüft: der Umstieg von einem installierten 0.2.1 oder einer der früheren Testfassungen in einem
-  laufenden Node-RED, andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1 und die CI.
+  laufenden Node-RED und andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1. Die CI lief danach mit
+  diesem Stand (siehe „Befehle“).
 
 ## Wissen über FinTS und Atruvia
 
@@ -930,8 +934,8 @@ Eigenheiten von Node-RED:
   dort nichts, was diese Banken betrifft: Ihre Verfahren kennen kein TAN-Medium), die Entscheidung über die
   Berichtigung der Köpfe (siehe unten) und der Umstieg von einem installierten 0.2.1. Der Abruf gegen die
   VR-Bank mit 0.2.2-beta.3 ist am 10.12.2026 gelungen. Die CI ist mit dem Stand von
-  0.2.2-beta.3 gelaufen (siehe „Befehle“), mit 0.2.2-beta.4 und den Tests danach noch nicht; auf GitHub steht seit dem 10.12.2026
-  der Stand von 0.2.2-beta.3 auf `main` (`5293df2`), auf npmjs.com weiter 0.2.1. Die README braucht bis dahin den Weg für die TAN-Eingabe ohne Deploy ausführlicher (siehe
+  0.2.2-beta.4 und den Tests zur Sparkasse gelaufen (siehe „Befehle“); auf GitHub steht seit dem 10.12.2026
+  dieser Stand auf `main` (`3121b91`), auf npmjs.com weiter 0.2.1. Die README braucht bis dahin den Weg für die TAN-Eingabe ohne Deploy ausführlicher (siehe
   unten); die Tabelle zur HypoVereinsbank steht schon darin.
 - Die README sagt nicht, wie eine TAN im laufenden Flow an den wartenden Node kommt. Ein Deploy in dieser
   Zeit bricht das Warten ab; es braucht also einen Weg ohne Deploy. Ausprobiert am 10.12.2026 im
