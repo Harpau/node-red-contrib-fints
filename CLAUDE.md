@@ -42,7 +42,8 @@ jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Dazu kommen drei Versu
 nur gegen die Testbank gelaufen:** die Anmeldesperre nach einer abgelehnten Anmeldung samt den Korrekturen aus
 0.2.0, die Erkennung unlesbarer Umsätze, Umsätze in Teillieferungen (ob es sie in einem echten Lauf gab, ist
 nicht bekannt), die strenge Liste der gesehenen Buchungen, `msg.resetAuthBlock`, die
-Schwärzung der Debug-Ausgabe (ob sie in einem echten Lauf eingeschaltet war, ist nicht bekannt). Was darüber
+Schwärzung der TAN in der Debug-Ausgabe (Benutzerkennung, Kunden-ID, Produkt-ID und PIN standen im Log des
+Laufs gegen die HypoVereinsbank vom 10.12.2026 als `***`, so wie `lib/redact.js` sie ersetzt). Was darüber
 hinaus über die Atruvia-Server bekannt ist, stammt aus Erfahrungsberichten, nicht aus eigener Beobachtung.
 Meldet der Nutzer weitere Ergebnisse aus echten Läufen, gehören sie in die Testbank und in den Abschnitt
 „Wissen über FinTS und Atruvia“.
@@ -352,6 +353,23 @@ So wurde das Testpaket 0.2.2-beta.2 am 10.12.2026 gebaut und geprüft:
 - Nicht geprüft: der Umstieg von einem installierten 0.2.1 oder 0.2.2-beta.1 und andere Fassungen als
   Node-RED 5.0.10 mit Node.js 26.12.1.
 
+So wurde das Testpaket 0.2.2-beta.3 am 10.12.2026 gebaut und geprüft:
+
+- Gebaut aus `3043270` (`npm pack`, 55.100 Bytes), bytegleich mit einem Bau aus dem sauberen Export des Commits
+  (SHA-256 `ac0b8eecc00f975d6572f0b11181f6be6957583d242a286dfedcb54af0696ea5`). Der Commit danach ändert nur
+  diese Datei.
+- Geprüft wie 0.2.2-beta.2: in ein leeres Verzeichnis installiert (Abhängigkeiten wie in der Lock-Datei) und
+  mit den installierten Dateien gegen die Testbank abgerufen; Upload in ein leeres Node-RED 5.0.10
+  (Node.js 26.12.1) mit Konten, 4 und 1 Buchungen, „nur neue Buchungen“ und einer HTML-Seite statt einer
+  Antwort; dazu der ganze Weg mit dem echten `fetch` gegen einen lokalen HTTPS-Server.
+- Neu dabei: Die Testbank nannte in ihren Bankparametern wie die HypoVereinsbank einen fremden Rechnernamen
+  (`hbci.bank.test`, Zugangsart 2) und antwortete nur unter der eingestellten Adresse. Im Node-RED-Lauf gingen
+  alle 34 Anfragen an die eingestellte, `msg.bank.url` nannte sie, und das Skript hätte jede andere abgewiesen;
+  mit dem echten `fetch` ebenso. Mit den installierten Dateien lief außerdem ein Ablauf in der Art der
+  HypoVereinsbank: Verfahren 904 mit TAN-Eingabe bei jeder Anmeldung, HKTAN Version 6, Konten und Umsätze.
+- Nicht geprüft: der Umstieg von einem installierten 0.2.1 oder einer der beiden früheren Testfassungen und
+  andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1.
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
@@ -430,8 +448,8 @@ HypoVereinsbank (UniCredit), zweite Bank des Nutzers:
   nennen die Zeile des zweiten Aufrufs in `_initialSync`, das Debug-Log des dritten zeigt den Ablauf. Die
   Nachricht samt PIN ging dabei jedes Mal an diesen Webserver der Bank. Seit 0.2.2-beta.3 schickt der Node
   nur noch an die eingestellte FinTS-URL (`_requestAddress`); gegen die Bank gelaufen ist das noch nicht.
-- Aus dem Debug-Log vom 10.12.2026 (0.2.2-beta.2, erste Anmeldung der Erstanmeldung, geschwärzt vom Nutzer
-  hierher kopiert): Die Bank antwortet 0020 „Dialoginitialisierung erfolgreich.“, 3060, 1040 „BPD nicht mehr
+- Aus dem Debug-Log vom 10.12.2026 (0.2.2-beta.2, erste Anmeldung der Erstanmeldung, vom Nutzer hierher
+  kopiert; Zugangsdaten standen darin nur als `***`): Die Bank antwortet 0020 „Dialoginitialisierung erfolgreich.“, 3060, 1040 „BPD nicht mehr
   aktuell. Aktuelle Version folgt.“ und 3920 mit dem einen erlaubten Verfahren 904; sie teilt eine
   Kundensystem-ID zu (HISYN) und beendet den Dialog auf HKEND mit 0010 und 0100 „Dialog beendet.“
   Bankparameter: Version 1, Name „HypoVereinsbank“, HBCI 2.2 und 3.0, als Bezeichnung der Benutzerkennung
