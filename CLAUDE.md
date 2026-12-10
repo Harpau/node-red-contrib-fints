@@ -42,8 +42,10 @@ die Erstanmeldung, mit Freigabe in der App: *Konten und TAN-Verfahren* lieferte 
 dort *Kontostand* und *Umsätze* ohne weitere Freigabe. Damit läuft der Node bei allen drei Banken des Nutzers.
 0.2.2 unterscheidet sich von 0.2.2-beta.4 in Versionsnummer, Dokumentation, einem Hilfetext
 (`nodes/fints-request.html`) und dem Beispiel *TAN eingeben*; `lib/` ist unverändert.
-Arbeitsstand ist die Testfassung 0.2.3-beta.1 vom 10.12.2026, seit demselben Tag auf GitHub (`main`), nicht
-veröffentlicht, ohne Tag und Release: zwei
+Arbeitsstand ist 0.2.3, am 10.12.2026 vorbereitet und noch nicht veröffentlicht: kein Tag, kein Release,
+nicht auf npmjs.com (siehe „Veröffentlichung“ und „Offene Punkte“). Vorausgegangen ist die Testfassung
+0.2.3-beta.1 vom selben Tag, seit dem Push `ccd48f5..2927f59` auf GitHub (`main`); 0.2.3 unterscheidet sich
+davon nur in Versionsnummer und Dokumentation, `lib/` und `nodes/` sind gleich. Die Fassung bringt zwei
 Hilfen im Dialog des Bankzugangs, die der Nutzer sich nach der Einrichtung seiner drei Banken gewünscht hat.
 Die Produkt-ID wird aus den vorhandenen Bankzugängen übernommen (nur Editor). TAN-Verfahren und TAN-Medium
 stehen zur Auswahl, sobald die Bank sie dem Node genannt hat: Der Node legt die erlaubten Verfahren schon
@@ -1120,13 +1122,15 @@ Eigenheiten von Node-RED:
   Konto“). Bittet man den Nutzer um ein Log: Es enthält Namen, Kontonummern, Buchungen und die
   Benutzerkennung, die die Bank nennt. Gebraucht werden nur die Rückmeldungen (HIRMG, HIRMS), die Versionen
   der Aufträge und die Fehlermeldung.
-- Die zwei Wünsche des Nutzers vom 10.12.2026 für den Bankzugang sind als Testfassung 0.2.3-beta.1 gebaut
-  (siehe „Stand“ und „Aufbau“): Die Produkt-ID wird aus den vorhandenen Bankzugängen übernommen, und
-  TAN-Verfahren und TAN-Medium stehen zur Auswahl. Offen ist daran:
+- Die zwei Wünsche des Nutzers vom 10.12.2026 für den Bankzugang sind gebaut, als Testfassung 0.2.3-beta.1
+  und daraus 0.2.3 (siehe „Stand“ und „Aufbau“): Die Produkt-ID wird aus den vorhandenen Bankzugängen
+  übernommen, und TAN-Verfahren und TAN-Medium stehen zur Auswahl. Offen ist daran:
   - Der Nutzer hat die Testfassung am 10.12.2026 ausprobiert: „Funktioniert bei allen drei Banken“ (ohne
-    Einzelheiten, siehe „Stand“). Ob daraus 0.2.3 wird, entscheidet er; dafür fehlen die Schritte der
-    Veröffentlichung ab Schritt 1 (Versionsnummer, „Stand“ in der README, Paket bauen und prüfen). Ob mit der
-    Testfassung Abrufe gegen eine echte Bank liefen, ist nicht bekannt; am Abruf ändert sie nur, dass der
+    Einzelheiten, siehe „Stand“). Danach hat er verlangt, 0.2.3 vorzubereiten; das ist am selben Tag
+    geschehen (Schritte 1 und 2 der Veröffentlichung, siehe dort). Es fehlen die Schritte, die nach außen
+    wirken, jeder erst auf sein Ja: Push mit CI, Tag `v0.2.3` und Release, `npm publish` durch ihn selbst,
+    „request refresh“ in der Flow Library. Ob mit der Testfassung oder mit 0.2.3 Abrufe gegen eine echte
+    Bank liefen, ist nicht bekannt; am Abruf ändert die Fassung nur, dass der
     Stand nach der ersten Anmeldung der Erstanmeldung einmal mehr geschrieben wird, und die Produktversion
     gegenüber der Bank (0.2.3). Ob eine Erstanmeldung mit dem früh abgelegten Stand bei einer echten Bank
     lief, ist ebenfalls nicht bekannt: Die drei Bankzugänge des Nutzers waren mit 0.2.2 schon angemeldet.
@@ -1153,7 +1157,7 @@ Eigenheiten von Node-RED:
   gegen VR-Bank und HypoVereinsbank mit dem fertigen Paket (bei der Sparkasse lief 0.2.2-beta.4), die
   Entscheidung über die Berichtigung der Köpfe (sie bleibt, siehe unten), der Umstieg von einem installierten
   0.2.1 (siehe unten) und die Anleitung zur TAN-Eingabe ohne Deploy. Die danach vereinbarten Hilfen für den
-  Bankzugang sind als Testfassung 0.2.3-beta.1 gebaut (siehe oben).
+  Bankzugang sind als Testfassung 0.2.3-beta.1 gebaut und als 0.2.3 vorbereitet (siehe oben).
 - Wie eine TAN im laufenden Flow an den wartenden Node kommt, steht seit dem 10.12.2026 in der README
   (*TAN eingeben*), und das Beispiel *TAN eingeben* bringt ein Formular dafür mit (`examples/TAN
   eingeben.json`: `http in` für GET und POST unter `/fints-tan`, ein Function-Node gibt nur `{ tan }` weiter;

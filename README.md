@@ -7,12 +7,14 @@ möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.3-beta.1:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.2. Neu sind zwei Hilfen im
-> Dialog des Bankzugangs: Die Produkt-ID wird aus einem vorhandenen Bankzugang übernommen, und TAN-Verfahren
-> und TAN-Medium stehen zur Auswahl, sobald die Bank sie dem Node genannt hat (siehe
-> [Auswahl im Bankzugang](#auswahl-im-bankzugang)). Was der Node der Bank schickt, bleibt bis auf die
-> Versionsnummer gleich. Die Testfassung selbst ist nur gegen eine simulierte Bank gelaufen, ihre Oberfläche im
-> Editor von Node-RED 5.0. Mit 0.2.2 sind die Nodes gegen drei echte Banken erprobt:
+> **Stand 0.2.3:** Neu gegenüber 0.2.2 sind zwei Hilfen im Dialog des Bankzugangs: Die Produkt-ID wird aus
+> einem vorhandenen Bankzugang übernommen, und TAN-Verfahren und TAN-Medium stehen zur Auswahl, sobald die Bank
+> sie dem Node genannt hat (siehe [Auswahl im Bankzugang](#auswahl-im-bankzugang)). Was der Node der Bank
+> schickt, bleibt bis auf die Versionsnummer gleich. Die Hilfen sind gegen eine simulierte Bank getestet und im
+> Editor von Node-RED 5.0 ausprobiert. Als Testfassung 0.2.3-beta.1, von der sich 0.2.3 nur in Versionsnummer
+> und Dokumentation unterscheidet, lief der Stand am 10.12.2026 außerdem in einer Installation mit den drei
+> unten genannten Banken, mit dem Ergebnis „funktioniert bei allen drei Banken“; welche Abrufe dabei liefen,
+> ist nicht festgehalten. Gegen echte Banken erprobt sind die Abrufe mit 0.2.2 und seinen Testfassungen:
 > eine VR-Bank (Atruvia), die HypoVereinsbank und eine Sparkasse. Bei allen dreien liefen *Konten und
 > TAN-Verfahren*, *Kontostand* und *Umsätze*: bei der VR-Bank zuletzt am 07.12.2026 mit der Testfassung zu 0.2.1
 > und am 10.12.2026 mit einem Abruf der Testfassung 0.2.2-beta.3, bei der HypoVereinsbank am 10.12.2026 mit
