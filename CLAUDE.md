@@ -115,7 +115,8 @@ sein Log vollständig war; nachgesehen ist deshalb im Log und über die Jobs der
 0.2.2-beta.1 mit `Response`-Objekten, wie `fetch` sie liefert, und der Node reicht sie durch einen `Proxy`
 an die Bibliothek; das geht auch unter Node.js 18. Seit 0.2.3-beta.1 sind es 192 Tests. Sie liefen am
 10.12.2026 lokal unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und
-`TZ=America/New_York`; in der CI noch nicht, weil der Stand nicht gepusht ist.
+`TZ=America/New_York`, dazu mit Node-RED 4.1.18 und 3.1.15 (`npm install --no-save node-red@4.1`, danach
+`npm ci`); in der CI noch nicht, weil der Stand nicht gepusht ist.
 
 ## Regeln ohne Ausnahme
 
@@ -529,8 +530,9 @@ So lief 0.2.2 am 10.12.2026, und was daraus folgt:
 So wurde das Testpaket 0.2.3-beta.1 am 10.12.2026 gebaut und geprüft:
 
 - Gebaut aus `d9e005d` (`npm pack`, 67.225 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export
-  des Commits (SHA-256 `8e720887609b84171cde30587c78f8fdb7c6357391f10b5621cc9501132a1f13`). Der Commit danach
-  ändert nur diese Datei. Nicht gepusht, kein Tag, nicht veröffentlicht.
+  des Commits (SHA-256 `8e720887609b84171cde30587c78f8fdb7c6357391f10b5621cc9501132a1f13`). Die Commits danach
+  ändern nur diese Datei und den CHANGELOG, das Paket also nicht. Nicht gepusht, kein Tag, nicht
+  veröffentlicht.
 - In ein leeres Verzeichnis installiert: Abhängigkeiten wie in der Lock-Datei, die installierten Dateien
   gleich dem Export. Damit gegen die Testbank abgerufen: im Ablauf der VR-Bank (Freigabe je Anmeldung,
   Umsätze in Teilen; Produktversion 0.2.3), der HypoVereinsbank und der Sparkasse (ohne TAN-Medium `CONFIG`,
@@ -565,7 +567,8 @@ So wurde das Testpaket 0.2.3-beta.1 am 10.12.2026 gebaut und geprüft:
   Anfrage an die Bank, und die Datei bleibt, wie sie war. Danach keine neue Erstanmeldung, dieselbe
   Kundensystem-ID, nichts gilt als neu; der Stand hat weiter den Aufbau von 0.2.2.
 - Nicht geprüft: der Weg mit dem echten `fetch` gegen einen lokalen HTTPS-Server (daran ändert die Fassung
-  nichts), andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1, der Dialog im hellen Erscheinungsbild
+  nichts), das Paket in anderen Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1 (die Tests liefen auch mit
+  Node-RED 4.1.18 und 3.1.15, siehe „Befehle“), der Dialog im hellen Erscheinungsbild
   und in anderen Browsern, ein Editor mit `adminAuth` (dass der Endpunkt die Berechtigung verlangt, prüft nur
   ein Test an der Anmeldung der Route), die CI.
 - Die Skripte waren wieder Wegwerfskripte außerhalb des Repositorys. Das eingebettete Node-RED bekam drei
