@@ -72,7 +72,8 @@ kommt aus den Bankdaten, die 0.2.2 abgelegt hat.
 - Der Dialog des Bankzugangs läuft in den Tests gegen ein kleines Stück nachgebildetes jQuery: was er
   einträgt, was er zur Auswahl stellt, dass die freie Eingabe bleibt
 - 192 Tests, 22 mehr als in 0.2.2. Gelaufen lokal unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10, 4.1.18
-  und 3.1.15, mit Node-RED 5.0.10 auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`
+  und 3.1.15, mit Node-RED 5.0.10 auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`; danach auf GitHub in
+  allen sieben Kombinationen von Node.js 18 bis 26 und Node-RED 3.1 bis 5.0
 
 ## 0.2.2 – 2026-12-10
 

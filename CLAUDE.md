@@ -42,7 +42,8 @@ die Erstanmeldung, mit Freigabe in der App: *Konten und TAN-Verfahren* lieferte 
 dort *Kontostand* und *Umsätze* ohne weitere Freigabe. Damit läuft der Node bei allen drei Banken des Nutzers.
 0.2.2 unterscheidet sich von 0.2.2-beta.4 in Versionsnummer, Dokumentation, einem Hilfetext
 (`nodes/fints-request.html`) und dem Beispiel *TAN eingeben*; `lib/` ist unverändert.
-Arbeitsstand ist die Testfassung 0.2.3-beta.1 vom 10.12.2026, nicht veröffentlicht, ohne Tag und Release: zwei
+Arbeitsstand ist die Testfassung 0.2.3-beta.1 vom 10.12.2026, seit demselben Tag auf GitHub (`main`), nicht
+veröffentlicht, ohne Tag und Release: zwei
 Hilfen im Dialog des Bankzugangs, die der Nutzer sich nach der Einrichtung seiner drei Banken gewünscht hat.
 Die Produkt-ID wird aus den vorhandenen Bankzugängen übernommen (nur Editor). TAN-Verfahren und TAN-Medium
 stehen zur Auswahl, sobald die Bank sie dem Node genannt hat: Der Node legt die erlaubten Verfahren schon
@@ -121,8 +122,11 @@ sein Log vollständig war; nachgesehen ist deshalb im Log und über die Jobs der
 an die Bibliothek; das geht auch unter Node.js 18. Seit 0.2.3-beta.1 sind es 192 Tests. Sie liefen am
 10.12.2026 lokal unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und
 `TZ=America/New_York`, dazu mit Node-RED 4.1.18 und 3.1.15 (`npm install --no-save node-red@4.1`, danach
-`npm ci`). In der CI laufen sie mit dem Push vom 10.12.2026, den der Nutzer nach seinem eigenen Versuch mit
-dem Testpaket verlangt hat.
+`npm ci`). Seit dem Push `ccd48f5..2927f59` vom 10.12.2026, den der Nutzer nach seinem eigenen Versuch mit
+dem Testpaket verlangt hat, auch in der CI: alle sieben Kombinationen grün mit je 192 Tests, keiner
+übersprungen (Lauf 48627814856; Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.14.0 mit Node-RED 3.1.15,
+4.1.18 und 5.0.10), im Log nachgesehen. Damit lief der Admin-Endpunkt des Bankzugangs erstmals auch mit
+Node.js 18 bis 24.
 
 ## Regeln ohne Ausnahme
 
@@ -578,7 +582,7 @@ So wurde das Testpaket 0.2.3-beta.1 am 10.12.2026 gebaut und geprüft:
   nichts), das Paket in anderen Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1 (die Tests liefen auch mit
   Node-RED 4.1.18 und 3.1.15, siehe „Befehle“), der Dialog im hellen Erscheinungsbild
   und in anderen Browsern, ein Editor mit `adminAuth` (dass der Endpunkt die Berechtigung verlangt, prüft nur
-  ein Test an der Anmeldung der Route), die CI.
+  ein Test an der Anmeldung der Route). Die CI lief danach mit diesem Stand (siehe „Befehle“).
 - Die Skripte waren wieder Wegwerfskripte außerhalb des Repositorys. Das eingebettete Node-RED bekam drei
   Testbanken (`createFakeBank` je FinTS-URL, `globalThis.fetch` verteilt nach Adresse), dazu zwei Adressen
   zum Nachsehen: eine mit dem, was die Banken gesehen haben (`bank.trace()`, Adressen, Köpfe, TAN-Medien),
