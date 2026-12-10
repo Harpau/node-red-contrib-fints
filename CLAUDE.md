@@ -593,6 +593,48 @@ So wurde das Testpaket 0.2.3-beta.1 am 10.12.2026 gebaut und geprüft:
   einer Änderung an einer Editor-Datei muss Node-RED neu starten und die Seite neu geladen werden: Es liest
   die HTML-Dateien der Nodes beim Start.
 
+Das Paket 0.2.3 wurde am 10.12.2026 so vorbereitet, gebaut und geprüft:
+
+- Gebaut aus `310631c` (`npm pack`, 67.315 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export
+  des Commits (SHA-256 `a81aab33a557b59057cd70767cedace38d75b1f553891d40e34ac7e48505287d`). Der Commit danach
+  ändert nur diese Datei. Gegenüber dem Testpaket 0.2.3-beta.1 sind `package.json` (Versionsnummer) und
+  `README.md` anders; `lib/`, `nodes/` und `examples/` sind gleich, und es sind dieselben 18 Dateien.
+- In ein leeres Verzeichnis installiert: Abhängigkeiten wie in der Lock-Datei, die installierten Dateien
+  gleich dem Export. Damit gegen die Testbank abgerufen wie beim Testpaket: im Ablauf der VR-Bank, der
+  HypoVereinsbank und der Sparkasse (ohne TAN-Medium `CONFIG` und die Auswahl mit Pflichtangabe, mit „Alle
+  Geräte“ die Konten), gegen eine Bank mit zwei Verfahren und mit falscher PIN (`BANK`, dann
+  `AUTH_BLOCKED`, ein Versuch bei der Bank).
+- Upload in ein leeres Node-RED 5.0.10 (Node.js 26.12.1): beide Node-Typen, beide Beispiele, lib-fints 1.6.0.
+  Dieselben Abläufe wie beim Testpaket mit demselben Ergebnis (VR-Bank: Konten, 4 und 1 Buchungen, „nur neue
+  Buchungen“; Sparkasse: `CONFIG`, nach einem Deploy mit „Alle Geräte“ die Konten; zwei Verfahren: `CONFIG`
+  mit beiden in der Auswahl; der Endpunkt mit 404 für unbekannte, deaktivierte und fremde Nodes), alle
+  Anfragen an die eingestellte Adresse und mit berichtigten Köpfen, Produktversion 0.2.3.
+- Der Dialog aus dem hochgeladenen Paket im Browser, diesmal im hellen Erscheinungsbild von Node-RED 5.0.10
+  (`prefers-color-scheme: light`): Bankzugang nach der Erstanmeldung mit Auswahl für TAN-Verfahren und
+  TAN-Medium, Hinweiskasten und der Auswahl „übernehmen aus …“ neben der Produkt-ID, alles lesbar und in
+  einer Flucht. Im dunklen war er mit dem Testpaket angesehen.
+- Umstieg von einem installierten 0.2.2 im laufenden Node-RED: 0.2.2 aus der Registry, VR-Bank und Sparkasse
+  eingerichtet, 0.2.3 darüber hochgeladen (`pending_version` 0.2.3), neu gestartet. Die Auswahl steht sofort
+  bereit, ohne Anfrage an die Bank und ohne dass sich die Datei ändert; keine neue Erstanmeldung, dieselbe
+  Kundensystem-ID, nichts gilt als neu.
+- Umstieg von der installierten Testfassung, der Weg des Nutzers: 0.2.3-beta.1 hochgeladen, VR-Bank
+  eingerichtet, Sparkasse ohne TAN-Medium ausgelöst (`CONFIG`, im Stand liegt `allowedTanMethods`), 0.2.3
+  darüber hochgeladen (`pending_version` 0.2.3), neu gestartet. Die Auswahl steht sofort bereit, auch die
+  der unvollendeten Erstanmeldung; bei der VR-Bank keine neue Erstanmeldung, nichts gilt als neu; nach einem
+  Deploy mit „Alle Geräte“ gelingt die Erstanmeldung bei der Sparkasse.
+- lib-fints 1.6.0 war am 10.12.2026 weiter die neueste Fassung; in der Registry standen vom Paket 0.2.0,
+  0.2.1, 0.2.2 und `0.0.0-stage`.
+- Nicht geprüft: der Weg mit dem echten `fetch` gegen einen lokalen HTTPS-Server (zuletzt mit 0.2.2; an
+  diesem Weg ändert 0.2.3 nichts), das Paket in anderen Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1,
+  ein Editor mit `adminAuth`. Die CI lief mit dem Code der Testfassung, mit dem Stand von 0.2.3 noch nicht
+  (nicht gepusht).
+- Offen bis zur Veröffentlichung, jeder Schritt erst auf Ja des Nutzers: Schritt 3 (Push, CI), Schritt 4 (Tag
+  `v0.2.3`, Release mit dieser Datei), Schritt 5 (`npm publish` durch den Nutzer, aus dem Verzeichnis auf dem
+  sauberen Stand des Tags; zwischen Tag und Veröffentlichung nichts committen), Schritt 6 („request refresh“
+  in der Flow Library; der Katalog vom 10.12.2026, 20:12 UTC, führte noch 0.2.1, also auch 0.2.2 nicht).
+  Mit genau diesem Paket hat der Nutzer noch nichts ausprobiert; bei ihm lief die Testfassung mit demselben
+  Code unter `lib/` und `nodes/`.
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
@@ -1134,9 +1176,8 @@ Eigenheiten von Node-RED:
     Stand nach der ersten Anmeldung der Erstanmeldung einmal mehr geschrieben wird, und die Produktversion
     gegenüber der Bank (0.2.3). Ob eine Erstanmeldung mit dem früh abgelegten Stand bei einer echten Bank
     lief, ist ebenfalls nicht bekannt: Die drei Bankzugänge des Nutzers waren mit 0.2.2 schon angemeldet.
-  - Im Browser angesehen ist der Dialog nur mit Node-RED 5.0.10 im dunklen Erscheinungsbild. Mit Node-RED 3.1
-    und 4.1 laufen die Tests; wie der Dialog dort und im hellen Erscheinungsbild aussieht, ist nicht
-    nachgesehen.
+  - Im Browser angesehen ist der Dialog nur mit Node-RED 5.0.10, im dunklen und im hellen Erscheinungsbild.
+    Mit Node-RED 3.1 und 4.1 laufen die Tests; wie der Dialog dort aussieht, ist nicht nachgesehen.
   - Bei den drei Banken des Nutzers war je genau ein Verfahren erlaubt; gefehlt hat dort die Bezeichnung des
     TAN-Mediums. Die kennt auch die Auswahl erst nach einer gelungenen Anmeldung mit dem Verfahren (siehe den
     nächsten Punkt); bis dahin sagt der Dialog nur, dass das Verfahren sie verlangt.
@@ -1201,7 +1242,8 @@ Eigenheiten von Node-RED:
   beim Autor ist dazu der Pull Request 56 offen, der sie abschaltet (`redirect: 'manual'`). Ob der Node sie
   bis dahin über den Eingriff in `fetch` selbst abweisen soll, ist nicht entschieden; beobachtet ist eine
   solche Umleitung bei keiner Bank.
-- Flow Library: 0.2.2 steht auf npmjs.com, der Katalog der Palette führte am 10.12.2026 aber noch 0.2.1. Es
+- Flow Library: 0.2.2 steht auf npmjs.com, der Katalog der Palette führte am 10.12.2026 aber noch 0.2.1
+  (zuletzt nachgesehen im Katalog von 20:12 UTC). Es
   fehlt „request refresh“ durch den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; danach
   im Katalog nachsehen (siehe „Veröffentlichung“, Schritt 6). Bis dahin bietet die Palette 0.2.1 an, und
   damit scheitert die Erstanmeldung bei HypoVereinsbank und Sparkassen.
