@@ -5,8 +5,8 @@
 Dritte Testfassung zu 0.2.2, nicht auf npmjs.com. Ein Lauf des Nutzers mit 0.2.2-beta.2 und eingeschalteter
 Debug-Option hat gezeigt, woran die Anmeldung bei der HypoVereinsbank scheitert: nicht an der Nachricht,
 sondern an der Adresse, an die sie ging. Nachtrag: Mit dieser Fassung ist dem Nutzer am selben Tag die
-Erstanmeldung bei der HypoVereinsbank gelungen, mit TAN-Eingabe (*Konten und TAN-Verfahren*). Umsätze und
-Kontostand sind dort noch nicht abgerufen, und gegen die VR-Bank ist die Fassung nicht gelaufen.
+Erstanmeldung bei der HypoVereinsbank gelungen, mit TAN-Eingabe (*Konten und TAN-Verfahren*), und danach
+liefen dort *Kontostand* und *Umsätze* ohne weitere TAN. Gegen die VR-Bank ist die Fassung nicht gelaufen.
 
 ### Anfragen gehen nur noch an die eingestellte FinTS-URL
 

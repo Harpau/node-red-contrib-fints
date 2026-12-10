@@ -1923,8 +1923,9 @@ test('TAN-Verfahren mit Eingabe: TAN wird angefordert, eingereicht und der Abruf
 // erfunden): das Verfahren 904 mit TAN-Eingabe, HITANS höchstens in Version 6, IBAN-Abfrage in Version 1,
 // Saldenabruf höchstens in Version 6, als Adresse ein Rechnername für HBCI ohne PIN/TAN. Die Kontenliste
 // beginnt mit einem Depot, jedes Konto trägt das Unterkontomerkmal „EUR“, und am Ende steht ein Eintrag ohne
-// Konto. Beobachtet ist dort die Erstanmeldung mit TAN; wie die Bank Umsatz- und Saldenabruf beantwortet,
-// noch nicht – da antwortet die Testbank wie die Server der Atruvia.
+// Konto. Die Bank verlangte die TAN bei der Erstanmeldung; Kontostand und Umsätze liefen danach ohne
+// (Angabe des Nutzers, ohne Log). Mit welchen Rückmeldungen sie das beantwortet, ist deshalb nicht bekannt:
+// Da antwortet die Testbank wie die Server der Atruvia.
 const APP_TAN = { id: 904, name: 'appTAN-Verfahren', decoupled: false };
 const HVB_ACCOUNT = { bic: 'HYVEDEMMXXX', subAccount: 'EUR', holder: 'ERIKA MUSTERMANN' };
 const HVB_BANK = {
@@ -1934,7 +1935,7 @@ const HVB_BANK = {
 	spaVersion: 1,
 	balanceVersion: 6,
 	customerEntry: true,
-	loginNeedsApproval: 'always',
+	loginNeedsApproval: true, // einmal, bis die TAN eingegeben ist
 	accounts: [
 		{ ...HVB_ACCOUNT, iban: 'DE11700934000000999999', number: '0000999999', product: 'Depot', type: 30, transactions: ['HKSPA', 'HKWPD'] },
 		{ ...HVB_ACCOUNT, iban: GIRO, number: '0000123456', product: 'Kontokorrentkonto', type: 2, transactions: ['HKSAL', 'HKKAZ', 'HKSPA', 'HKCAZ'] },
@@ -1944,7 +1945,11 @@ const HVB_BANK = {
 
 test('wie die HypoVereinsbank: Erstanmeldung mit TAN, Depot und Unterkonten, HKTAN 6, HKSPA 1, HKSAL 6', async () => {
 	const { bank, session, events, ctx } = await setup(HVB_BANK);
-	ctx.waitForTan = async () => '123456';
+	let asked = 0;
+	ctx.waitForTan = async () => {
+		asked += 1;
+		return '123456';
+	};
 
 	const info = await session.accounts(ctx);
 	assert.deepEqual(info.tanMethods.map((m) => [m.id, m.decoupled, m.selected]), [[904, false, true]]);
@@ -1968,6 +1973,8 @@ test('wie die HypoVereinsbank: Erstanmeldung mit TAN, Depot und Unterkonten, HKT
 	assert.equal(hksal.header.version, 6);
 	assert.deepEqual([hksal.account.accountNumber, hksal.account.subAccountId, hksal.account.iban], ['0000123456', 'EUR', undefined], 'bis Version 6 mit Nummer und Unterkonto');
 	await rejectsWithCode(session.statements('DE11700934000000999999', '2026-11-01', undefined, ctx), 'ACCOUNT');
+	assert.equal(asked, 1, 'eine TAN für die Erstanmeldung, keine weitere für Umsätze und Kontostand');
+	assert.deepEqual(events.map((e) => e.state).filter((s) => s === 'tan-required'), ['tan-required']);
 
 	const tanSegments = bank.requests.filter((r) => r.hktan).map((r) => r.hktan.header.version);
 	assert.deepEqual([...new Set(tanSegments)], [6], 'HKTAN geht in der Version hinaus, die die Bank anbietet');

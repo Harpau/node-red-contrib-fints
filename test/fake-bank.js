@@ -32,8 +32,9 @@
  *     Kontokorrentkonten, jedes mit dem Unterkontomerkmal „EUR“ (subAccount, transactions), dahinter ein
  *     Eintrag ohne Konto (customerEntry). Die IBAN-Abfrage läuft in Version 1 (spaVersion), den Saldenabruf
  *     bietet die Bank höchstens in Version 6 an (balanceVersion). Nachgebildet sind diese Formen; die
- *     Rückmeldecodes und die Reihenfolge der Segmente bleiben die der Atruvia. Umsatz- und Saldenabruf sind
- *     an der HypoVereinsbank noch nicht beobachtet.
+ *     Rückmeldecodes und die Reihenfolge der Segmente bleiben die der Atruvia.
+ *   - Kontostand und Umsätze liefen danach ohne weitere TAN (Angabe des Nutzers vom 10.12.2026, ohne Log);
+ *     das entspricht loginNeedsApproval: true. Welche Rückmeldungen die Bank dabei schickt, ist nicht bekannt.
  *   - lib-fints 1.6.0 schickt nach der ersten Antwort dorthin statt an die eingestellte FinTS-URL. Dort
  *     antwortet kein FinTS-Server, sondern ein Webserver mit seiner Startseite: HTTP 200, text/html,
  *     420 Zeichen, Titel „New Project -QHI“ (onlyAt, OTHER_SERVER_PAGE). Betroffen ist die zweite Anmeldung

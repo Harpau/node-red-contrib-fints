@@ -29,8 +29,8 @@ ist der Nutzer am 10.12.2026 gegen die HypoVereinsbank gelaufen, und das Log zei
 Bibliothek schickt nach der ersten Antwort an die Adresse aus den Bankparametern, und unter der antwortet
 bei dieser Bank kein FinTS-Server. 0.2.2-beta.3 schickt deshalb jede Anfrage an die eingestellte FinTS-URL
 (`_requestAddress` in `lib/session.js`). Damit ist dem Nutzer am 10.12.2026 die Erstanmeldung bei der
-HypoVereinsbank gelungen, mit TAN-Eingabe: *Konten und TAN-Verfahren* lieferte drei Konten. Umsätze und
-Kontostand sind dort noch nicht abgerufen, und gegen die VR-Bank lief keine Fassung nach 0.2.1-beta.1.
+HypoVereinsbank gelungen, mit TAN-Eingabe: *Konten und TAN-Verfahren* lieferte drei Konten. Danach liefen
+dort *Kontostand* und *Umsätze* ohne weitere TAN. Gegen die VR-Bank lief keine Fassung nach 0.2.1-beta.1.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 fünfmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Viermal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
@@ -38,9 +38,9 @@ Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alte
 Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“) und am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
 Kontostand, Konten und TAN-Verfahren). Alles funktionierte; die Bank verlangt aber für
 jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Einmal gegen die HypoVereinsbank: am 10.12.2026 mit
-0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren), nach drei Versuchen am 09. und
-10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung scheiterten. **Was in einem
-gewöhnlichen Abruf nicht vorkommt, ist
+0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren, Kontostand, Umsätze), nach drei
+Versuchen am 09. und 10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung
+scheiterten. **Was in einem gewöhnlichen Abruf nicht vorkommt, ist
 nur gegen die Testbank gelaufen:** die Anmeldesperre nach einer abgelehnten Anmeldung samt den Korrekturen aus
 0.2.0, die Erkennung unlesbarer Umsätze, Umsätze in Teillieferungen (ob es sie in einem echten Lauf gab, ist
 nicht bekannt), die strenge Liste der gesehenen Buchungen, `msg.resetAuthBlock`. Die Schwärzung der
@@ -488,11 +488,19 @@ HypoVereinsbank (UniCredit), zweite Bank des Nutzers:
   - Im Debug-Log steht das Segment mit dem Ergebnis eines Auftrags als `PARTED` mit `rawData`. Das ist kein
     Fehler: lib-fints hält es so zurück, bis feststeht, ob Teillieferungen folgen, und dekodiert es danach
     (`handlePartedMessages` in `dialog.js`); die Debug-Ausgabe erscheint vorher.
-  - Nicht beobachtet: ein Umsatz- oder Saldenabruf (laut HIPINS verlangen beide eine TAN), ob die Bank bei
-    der nächsten Anmeldung wieder eine TAN verlangt, und wie der Nutzer die TAN übergeben hat (vorgeschlagen
-    war der Weg über `http in`, siehe „Offene Punkte“). Für Umsätze wählt lib-fints CAMT, wenn das Konto
-    HKCAZ darf (`getAccountStatements`, `preferCamt`); beide Kontokorrentkonten dürfen es. Den Saldo ruft
-    sie bis HKSAL Version 6 mit Kontonummer und Unterkonto ab statt mit der IBAN (`balanceInteraction.js`).
+  - Wie der Nutzer die TAN übergeben hat, ist nicht bekannt (vorgeschlagen war der Weg über `http in`, siehe
+    „Offene Punkte“).
+- **Kontostand und Umsätze am 10.12.2026 mit 0.2.2-beta.3** (Angabe des Nutzers, ohne Log): Beide Abrufe
+  „funktionieren ohne erneute Bestätigung in der App oder TAN-Eingabe“. Die Bank verzichtet nach der
+  Erstanmeldung also auf die TAN, obwohl HIPINS für HKCAZ und HKSAL eine verlangt; anders als die VR-Bank
+  des Nutzers, die jede Anmeldung freigeben lässt. Ein zeitgesteuerter Abruf ohne Zutun ist bei dieser Bank
+  damit möglich, solange das so bleibt. Was dabei gelaufen sein muss: Für Umsätze wählt lib-fints CAMT, wenn
+  das Konto HKCAZ darf (`getAccountStatements`, `preferCamt`); den Saldo ruft sie bis HKSAL Version 6 mit
+  Kontonummer und Unterkonto ab statt mit der IBAN (`balanceInteraction.js`). Nicht bekannt: mit welchen
+  Rückmeldungen die Bank antwortet (nach den Berichten 3076), wie lange sie auf die TAN verzichtet, für
+  welche Konten und welchen Zeitraum abgerufen wurde, ob „nur neue Buchungen“ eingeschaltet war, ob Umsätze
+  in Teilen kamen (3040) und ob im Log etwas Auffälliges stand. Die Testbank bildet es mit
+  `loginNeedsApproval: true` nach.
 - Was bis zum 10.12.2026 über die Seite vermutet wurde, war falsch, und zwar dreimal: ein System vor dem
   FinTS-Server, das Anfragen nach ihrer Form aussortiert; der Inhalt der signierten Nachricht; die vier
   Stellen in Signatur- und Verschlüsselungskopf. Der Fehler dahinter: Der Stacktrace vom 09.12.2026 wurde so
@@ -755,17 +763,20 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- HypoVereinsbank: Die Erstanmeldung gelingt seit 0.2.2-beta.3 (siehe „Wissen über FinTS und Atruvia“).
-  Nächster Schritt: Der Nutzer ruft dort *Kontostand* und *Umsätze* für eines der Kontokorrentkonten ab. Dann
-  ist zu sehen, ob die Bank bei jeder Anmeldung eine TAN verlangt (nach den Berichten ja, danach 3076 für
-  die Aufträge des Dialogs) oder zusätzlich für den Auftrag, und ob HKSAL Version 6 mit Kontonummer und
-  Unterkonto und HKCAZ so ankommen, wie lib-fints sie baut. Gegen die Testbank läuft dieser Ablauf (Test „wie
-  die HypoVereinsbank“); deren Antworten sind dabei die der Atruvia, nicht beobachtete der HypoVereinsbank.
-  Für das Log eines Umsatzabrufs gilt: Es enthält die Buchungen. Gebraucht werden daraus nur die
-  Rückmeldungen (HIRMG, HIRMS) und die Fehlermeldung, nicht die Umsätze. Was der Lauf zeigt, gehört in die
-  Testbank und in diese Datei. Die beiden Prüfskripte waren Wegwerfskripte außerhalb des Repositorys (Regel 1:
-  Im Repository spricht nichts mit einer echten Bank) und gaben sich in keiner Form als Browser aus; das
-  bleibt so.
+- HypoVereinsbank: Mit 0.2.2-beta.3 laufen dort Erstanmeldung, Kontostand und Umsätze (siehe „Wissen über
+  FinTS und Atruvia“); der Anlass für 0.2.2 ist damit erledigt. Offen ist, wie lange die Bank nach der
+  Erstanmeldung auf die TAN verzichtet und mit welchen Rückmeldungen sie Umsatz- und Saldenabruf beantwortet;
+  die Testbank antwortet dabei wie die Atruvia. Bittet man den Nutzer um das Log eines Umsatzabrufs: Es
+  enthält die Buchungen. Gebraucht werden daraus nur die Rückmeldungen (HIRMG, HIRMS) und die Fehlermeldung.
+  Die beiden Prüfskripte waren Wegwerfskripte außerhalb des Repositorys (Regel 1: Im Repository spricht
+  nichts mit einer echten Bank) und gaben sich in keiner Form als Browser aus; das bleibt so.
+- Vor einer Veröffentlichung als 0.2.2 fehlen: ein Abruf des Nutzers gegen seine VR-Bank mit 0.2.2-beta.3
+  (der Node prüft jetzt jede Antwort, bevor die Bibliothek sie liest, schickt jede Nachricht mit
+  berichtigten Köpfen und nur an die eingestellte Adresse), die Entscheidung über die Berichtigung der Köpfe
+  (siehe unten), der Lauf der CI und der Umstieg von einem installierten 0.2.1. Die Testfassungen sind nur
+  lokal mit Node.js 26 und Node-RED 5.0 gelaufen: Die Commits sind nicht gepusht. Die README braucht bis
+  dahin den Weg für die TAN-Eingabe ohne Deploy ausführlicher (siehe unten); die Tabelle zur HypoVereinsbank
+  steht schon darin.
 - Die README sagt nicht, wie eine TAN im laufenden Flow an den wartenden Node kommt. Ein Deploy in dieser
   Zeit bricht das Warten ab; es braucht also einen Weg ohne Deploy. Ausprobiert am 10.12.2026 im
   eingebetteten Node-RED 5.0.10 mit dem Paket 0.2.2-beta.3 gegen die Testbank (Verfahren 904, HKTAN
@@ -784,16 +795,13 @@ Eigenheiten von Node-RED:
   geben bei keiner der beiden Banken den Ausschlag; der fehlende Eintrag der Kundensystem-ID (`partyID` statt
   `partyId`) ist trotzdem ein Fehler.
 - Ob die Berichtigung der Köpfe (`lib/envelope.js`) in 0.2.2 bleibt, ist nicht entschieden. Dafür: Es ist die
-  Form der anderen Programme, und die HypoVereinsbank hat sie angenommen. Dagegen: Sie behebt kein
+  Form der anderen Programme, und die HypoVereinsbank hat sie angenommen (Erstanmeldung, Kontostand und
+  Umsätze am 10.12.2026). Dagegen: Sie behebt kein
   beobachtetes Problem, greift in jede Nachricht ein und ist gegen die VR-Bank nicht gelaufen.
 - Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor seit dem 09.12.2026
   gemeldet (Issue 58 dort); eine Antwort steht aus. Der Schutz im Node ist ein Notbehelf; behoben gehört es
   dort. Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf
   den Nachrichtenkopf nicht.
-- Die Testfassungen zu 0.2.2 sind nur lokal mit Node.js 26 und Node-RED 5.0 gelaufen, nicht in der CI: Die
-  Commits sind nicht gepusht. Vor einer Veröffentlichung als 0.2.2 stehen der Lauf der CI, ein Abruf des
-  Nutzers gegen seine VR-Bank (der Node prüft jetzt jede Antwort, bevor die Bibliothek sie liest, schickt
-  jede Nachricht mit berichtigten Köpfen und nur an die eingestellte Adresse) und der Umstieg von 0.2.1 aus.
 - Folgt `fetch` einer Umleitung mit dem Status 307 oder 308, schickt es die Anfrage samt PIN an die neue
   Adresse, auch unter einem anderen Rechnernamen; bei 301 bis 303 wird daraus eine Abfrage ohne Inhalt
   (nachgesehen am 09.12.2026 mit Node.js 26.12.1 gegen einen lokalen Server). lib-fints lässt Umleitungen zu;
