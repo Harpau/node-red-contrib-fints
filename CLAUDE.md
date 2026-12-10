@@ -526,6 +526,56 @@ So lief 0.2.2 am 10.12.2026, und was daraus folgt:
 - Flow Library: Der Katalog vom 10.12.2026 (18:12 UTC, zwei Sekunden vor der Veröffentlichung erzeugt) führte
   0.2.1. Die Palette findet 0.2.2 erst nach „request refresh“ auf der Seite des Nodes.
 
+So wurde das Testpaket 0.2.3-beta.1 am 10.12.2026 gebaut und geprüft:
+
+- Gebaut aus `d9e005d` (`npm pack`, 67.225 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export
+  des Commits (SHA-256 `8e720887609b84171cde30587c78f8fdb7c6357391f10b5621cc9501132a1f13`). Der Commit danach
+  ändert nur diese Datei. Nicht gepusht, kein Tag, nicht veröffentlicht.
+- In ein leeres Verzeichnis installiert: Abhängigkeiten wie in der Lock-Datei, die installierten Dateien
+  gleich dem Export. Damit gegen die Testbank abgerufen: im Ablauf der VR-Bank (Freigabe je Anmeldung,
+  Umsätze in Teilen; Produktversion 0.2.3), der HypoVereinsbank und der Sparkasse (ohne TAN-Medium `CONFIG`,
+  und `tanOptions` nennt das eine erlaubte Verfahren mit Pflichtangabe, nicht die vier chipTAN-Verfahren aus
+  den Bankparametern; nach einem Deploy mit „Alle Geräte“ Konten, und die Auswahl nennt die Bezeichnung),
+  gegen eine Bank mit zwei Verfahren (`CONFIG`, Auswahl mit beiden, mit dem gewählten die Konten) und mit
+  falscher PIN (`BANK`, dann `AUTH_BLOCKED`, ein Versuch bei der Bank).
+- Upload in ein leeres Node-RED 5.0.10 (Node.js 26.12.1), eingebettet wie bei den früheren Testpaketen,
+  diesmal mit drei Testbanken in einem Prozess, unterschieden an der FinTS-URL; jede andere Adresse hätte das
+  Skript abgewiesen, angefragt wurde keine. Beide Node-Typen und beide Beispiele vorhanden, lib-fints 1.6.0.
+  Im Ablauf der VR-Bank: Konten, 4 und 1 Buchungen, der zweite Abruf mit „nur neue Buchungen“ gab nichts aus
+  (33 Anfragen). Im Ablauf der Sparkasse: ohne TAN-Medium `CONFIG`, der Endpunkt nennt 923 mit Pflichtangabe;
+  nach einem Deploy der geänderten Nodes mit „Alle Geräte“ die Konten, und der Endpunkt nennt die
+  Bezeichnung. Mit zwei Verfahren: `CONFIG`, der Endpunkt nennt beide und kein automatisches. Der Endpunkt
+  selbst: vor dem ersten Abruf eine leere Auswahl, 404 für eine unbekannte ID, einen deaktivierten
+  Bankzugang und einen anderen Node-Typ, keine Zugangsdaten in den Antworten. Alle Anfragen gingen an die
+  eingestellte Adresse und mit berichtigten Köpfen hinaus.
+- Die Oberfläche im Browser (eingebauter Browser der Claude-App, Node-RED 5.0.10, dunkles Erscheinungsbild),
+  erst mit den Nodes aus dem Arbeitsverzeichnis (`nodesDir`), am Ende mit dem hochgeladenen Paket. Neuer
+  Bankzugang neben einem vorhandenen: Die Produkt-ID ist vorbelegt, darunter steht die Herkunft; nach
+  „Hinzufügen“ und Deploy liefert Node-RED sie für den neuen Bankzugang, und die erste Anmeldung gelingt
+  damit. Der Abruf endet mit `CONFIG` (TAN-Medium fehlt); beim nächsten Öffnen zeigt der Dialog das Verfahren
+  923 als Auswahl und den Hinweis auf die Pflichtangabe. „Alle Geräte“ eingetragen, deployt, Erstanmeldung
+  gelungen; danach steht das TAN-Medium als Auswahl da. „andere Nummer …“ und „andere Bezeichnung …“ zeigen
+  das Feld neben der Auswahl. Bei der Bank mit zwei Verfahren: Auswahl ohne Vorgabe, 972 gewählt und
+  gespeichert (`tanMethodId` im Flow), die Anmeldung ging mit 972 hinaus. Mit verschiedenen Produkt-IDs:
+  Auswahl neben dem Feld, die Übernahme wurde gespeichert. Zwei Dinge am Aussehen fielen dabei auf und sind
+  behoben: Die Zeilen mit Auswahl waren breiter als die übrigen, und der Hinweiskasten blieb bei 450 px.
+- Umstieg im laufenden Node-RED: 0.2.2 aus der Registry installiert (`POST /nodes` mit `module` und
+  `version`), VR-Bank und Sparkasse eingerichtet, das Testpaket darüber hochgeladen (`pending_version`
+  0.2.3-beta.1), neu gestartet. Die Auswahl steht sofort bereit, aus dem Stand, den 0.2.2 abgelegt hat: ohne
+  Anfrage an die Bank, und die Datei bleibt, wie sie war. Danach keine neue Erstanmeldung, dieselbe
+  Kundensystem-ID, nichts gilt als neu; der Stand hat weiter den Aufbau von 0.2.2.
+- Nicht geprüft: der Weg mit dem echten `fetch` gegen einen lokalen HTTPS-Server (daran ändert die Fassung
+  nichts), andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1, der Dialog im hellen Erscheinungsbild
+  und in anderen Browsern, ein Editor mit `adminAuth` (dass der Endpunkt die Berechtigung verlangt, prüft nur
+  ein Test an der Anmeldung der Route), die CI.
+- Die Skripte waren wieder Wegwerfskripte außerhalb des Repositorys. Das eingebettete Node-RED bekam drei
+  Testbanken (`createFakeBank` je FinTS-URL, `globalThis.fetch` verteilt nach Adresse), dazu zwei Adressen
+  zum Nachsehen: eine mit dem, was die Banken gesehen haben (`bank.trace()`, Adressen, Köpfe, TAN-Medien),
+  und eine mit dem, was ein Function-Node aus den Ausgängen gesammelt hat. Telemetrie, Touren und Katalog
+  waren abgeschaltet (`telemetry.enabled: false`, `editorTheme.tours: false`, `palette.catalogues: []`). Nach
+  einer Änderung an einer Editor-Datei muss Node-RED neu starten und die Seite neu geladen werden: Es liest
+  die HTML-Dateien der Nodes beim Start.
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
