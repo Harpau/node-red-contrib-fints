@@ -1,5 +1,42 @@
 # Änderungen
 
+## 0.2.2-beta.3 – 2026-12-10
+
+Dritte Testfassung zu 0.2.2, nicht auf npmjs.com. Ein Lauf des Nutzers mit 0.2.2-beta.2 und eingeschalteter
+Debug-Option hat gezeigt, woran die Anmeldung bei der HypoVereinsbank scheitert: nicht an der Nachricht,
+sondern an der Adresse, an die sie ging. Gelaufen ist diese Fassung nur gegen die simulierte Bank.
+
+### Anfragen gehen nur noch an die eingestellte FinTS-URL
+
+- Bisher schickte der Node nach der ersten Antwort der Bank an die Adresse, die sie in ihren Bankparametern
+  nennt: So macht es die Bibliothek lib-fints, und zwar ohne darauf zu sehen, für welche Zugangsart die
+  Adresse gilt. Bei der HypoVereinsbank steht dort an erster Stelle `hbci.hypovereinsbank.de`, eine Adresse
+  für HBCI ohne PIN/TAN, und nur den ersten Eintrag liest die Bibliothek. Die zweite Anmeldung der
+  Erstanmeldung ging deshalb samt PIN an `https://hbci.hypovereinsbank.de`, und dort antwortet ein Webserver
+  mit seiner Startseite („New Project -QHI“). Jetzt geht jede Anfrage an die FinTS-URL aus dem Bankzugang.
+  Auch python-fints schickt nur an die Adresse, die man ihm nennt
+- Nennt die Bank eine andere Adresse als die eingestellte, steht das einmal im Log. `msg.bank.url` nennt die
+  Adresse, an die die Anfragen gehen, also die eingestellte
+- Bei Banken, die in ihren Bankparametern dieselbe Adresse nennen, ändert sich nichts; so war es bei der
+  VR-Bank der bisherigen Läufe (`fints2.atruvia.de`)
+
+### Berichtigung zu 0.2.2-beta.2
+
+- Die Köpfe der Nachricht waren nicht die Ursache. Nach den Fehlermeldungen vom 09.12.2026 hatte die
+  HypoVereinsbank die erste Anmeldung auch in der Form angenommen, die lib-fints von sich aus schickt;
+  gescheitert ist jedes Mal die zweite. Die Berichtigung der Köpfe bleibt vorerst: Die Bank hat sie am
+  10.12.2026 angenommen, und es ist die Form, die andere FinTS-Programme schicken. Gegen die VR-Bank ist sie
+  weiter nicht gelaufen
+- Die Fehlermeldungen bis hierher nannten die Seite eine Antwort „der Bank“ und rieten, die FinTS-URL zu
+  prüfen. Die war richtig; die Seite kam von einer anderen Adresse
+
+### Tests
+
+- Die simulierte Bank kann in ihren Bankparametern eine andere Adresse nennen und nur unter ihrer eigenen
+  antworten; unter jeder anderen kommt die Seite, die der Nutzer im Log hatte
+- Sie kann das TAN-Verfahren wie die HypoVereinsbank mit HKTAN Version 6 anbieten statt mit Version 7
+- 158 Tests statt 155
+
 ## 0.2.2-beta.2 – 2026-12-10
 
 Zweite Testfassung zu 0.2.2, nicht auf npmjs.com. Mit 0.2.2-beta.1 stand fest, was die HypoVereinsbank auf die

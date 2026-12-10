@@ -1613,20 +1613,64 @@ test('resync mit unvollständigen Einstellungen: die Bankdaten bleiben erhalten'
 	assert.equal(first.store.data.bankingInformation.upd.bankAccounts.length, 2);
 });
 
-test('nach der ersten Antwort gilt die Adresse aus den Bankparametern, nicht die eingestellte', async () => {
-	// lib-fints übernimmt die Adresse aus dem Segment HIKOM der Bank; die Testbank nennt dort
-	// fints.bank.test/cgi-bin/hbciservlet. Der Test hält fest, wohin die Anmeldedaten gehen.
-	const configured = 'https://eingestellt.bank.test/fints';
-	const announced = 'https://fints.bank.test/cgi-bin/hbciservlet';
-	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false }, { url: configured });
+// Die HypoVereinsbank nennt in ihren Bankparametern nur einen Rechnernamen für HBCI ohne PIN/TAN, und unter
+// ihm antwortet ein Webserver mit seiner Startseite (beobachtet am 10.12.2026, siehe test/fake-bank.js).
+const HVB_LIKE = { announced: { service: 2, address: 'hbci.bank.test' }, onlyAt: 'https://fints.bank.test/cgi-bin/hbciservlet' };
+
+test('lib-fints nimmt die Adresse aus den Bankparametern, gleich für welche Zugangsart sie gilt', async () => {
+	// Hält fest, wovor _requestAddress schützt. Übernimmt eine neue Fassung der Bibliothek nur noch Adressen
+	// für HTTPS (Zugangsart 3), schlägt der Test fehl; die eingestellte Adresse zu erzwingen bleibt trotzdem
+	// richtig, weil die Anmeldung samt PIN sonst an eine Adresse geht, die niemand eingetragen hat.
+	const lib = await loader.load();
+	const bank = await createFakeBank({ ...HVB_LIKE, strictEnvelope: false });
+	globalThis.fetch = bank.fetch;
+	const config = lib.FinTSConfig.forFirstTimeUse('PRODUCT123', '0.2.2', HVB_LIKE.onlyAt, bank.blz, bank.userId, bank.pin);
+	const client = new lib.FinTSClient(config);
+
+	const response = await client.synchronize();
+
+	assert.equal(response.success, true);
+	assert.deepEqual(bank.urls, [HVB_LIKE.onlyAt, HVB_LIKE.onlyAt], 'Anmeldung und Dialogende gehen noch an die eingestellte Adresse');
+	assert.equal(config.bankingUrl, 'https://hbci.bank.test', 'die nächste Anmeldung ginge an den Rechner aus den Bankparametern');
+});
+
+test('Anfragen gehen an die eingestellte FinTS-URL, auch wenn die Bank eine andere Adresse nennt', async () => {
+	const { bank, session, store, logs, ctx } = await setup({ loginNeedsApproval: false, ...HVB_LIKE });
 	const info = await session.accounts(ctx);
 
-	assert.equal(bank.trace()[1], 'HKEND', 'die ersten beiden Anfragen sind die Einschritt-Anmeldung und ihr Dialogende');
-	assert.deepEqual(bank.urls.slice(0, 2), [configured, configured]);
-	assert.ok(bank.urls.length > 2);
-	assert.deepEqual([...new Set(bank.urls.slice(2))], [announced]);
-	assert.equal(info.bank.url, announced, 'msg.bank.url nennt die tatsächlich verwendete Adresse');
-	assert.equal(store.data.owner.url, configured);
+	assert.equal(info.accounts.length, 2);
+	assert.ok(bank.urls.length > 2, 'mehr als die erste Anmeldung und ihr Dialogende');
+	assert.deepEqual([...new Set(bank.urls)], [HVB_LIKE.onlyAt]);
+	assert.equal(info.bank.url, HVB_LIKE.onlyAt, 'msg.bank.url nennt die Adresse, an die die Anfragen gehen');
+	assert.equal(store.data.bankingInformation.bpd.url, 'https://hbci.bank.test', 'bei den Bankdaten liegt, was die Bank genannt hat');
+	const noted = logs.filter((l) => l.text.includes('hbci.bank.test'));
+	assert.equal(noted.length, 1, 'die abweichende Adresse steht einmal im Log, nicht bei jeder Anfrage');
+	assert.equal(noted[0].level, 'log');
+	assert.match(noted[0].text, /andere Adresse \(https:\/\/hbci\.bank\.test\) als die eingestellte FinTS-URL/);
+
+	// Eine neue Sitzung mit den gespeicherten Bankdaten: Dort steht die Adresse der Bank, benutzt wird sie nicht.
+	const later = await setup(bank, {}, store);
+	const statement = await later.session.statements(GIRO, '2026-11-01', undefined, later.ctx);
+	const balance = await later.session.balance(GIRO, later.ctx);
+	assert.equal(statement.transactions.length, 4);
+	assert.equal(balance.balance.amount, 1675.01);
+	assert.deepEqual([...new Set(bank.urls)], [HVB_LIKE.onlyAt]);
+	assert.equal((await later.session.accounts(later.ctx)).bank.url, HVB_LIKE.onlyAt);
+});
+
+test('Gegenprobe: an der Adresse aus den Bankparametern scheitert die Anmeldung wie bei der HypoVereinsbank', async () => {
+	// So lief es bis 0.2.2-beta.2: Die zweite Anmeldung der Erstanmeldung ging an den Rechner aus den
+	// Bankparametern, und die Meldung des Nodes lautete wie hier (Lauf des Nutzers am 09.12.2026).
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false, ...HVB_LIKE });
+	session._requestAddress = (wanted) => wanted;
+
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(err.message, /HTML-Seite mit dem Titel „New Project -QHI“ \(HTTP 200, text\/html, 420 Zeichen\)/);
+		return true;
+	});
+	assert.deepEqual(bank.urls, [HVB_LIKE.onlyAt, HVB_LIKE.onlyAt, 'https://hbci.bank.test']);
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKSYN', 'HKEND'], 'die Bank sieht nur die erste Anmeldung und ihr Dialogende');
 });
 
 test('Abrufe laufen nacheinander, nie gleichzeitig', async () => {
@@ -1873,6 +1917,28 @@ test('TAN-Verfahren mit Eingabe: TAN wird angefordert, eingereicht und der Abruf
 	assert.deepEqual(waits, [], 'kein Statusabfragen-Takt bei TAN-Eingabe');
 	const submit = bank.requests.find((r) => r.hktan && r.hktan.tanProcess === '2');
 	assert.equal(submit.tan, '123456');
+});
+
+test('wie die HypoVereinsbank: fremde Adresse in den Bankparametern, TAN-Eingabe mit HKTAN Version 6', async () => {
+	// Nachgebildet nach den Bankparametern aus dem Lauf des Nutzers am 10.12.2026: das Verfahren 904 mit
+	// TAN-Eingabe, HITANS höchstens in Version 6, als Adresse ein Rechnername für HBCI ohne PIN/TAN. Wie die
+	// Bank die Anmeldung mit diesem Verfahren beantwortet, ist dort noch nicht beobachtet.
+	const APP_TAN = { id: 904, name: 'appTAN-Verfahren', decoupled: false };
+	const { bank, session, events, ctx } = await setup({ ...HVB_LIKE, tanMethods: [APP_TAN], tanVersion: 6, loginNeedsApproval: 'always' });
+	ctx.waitForTan = async () => '123456';
+
+	const info = await session.accounts(ctx);
+	assert.equal(info.accounts.length, 2);
+	assert.deepEqual(info.tanMethods.map((m) => [m.id, m.decoupled, m.selected]), [[904, false, true]]);
+	assert.deepEqual(events.map((e) => e.state), ['synchronizing', 'tan-required', 'approved']);
+
+	const statement = await session.statements(GIRO, '2026-11-01', undefined, ctx);
+	assert.equal(statement.transactions.length, 4);
+
+	const tanSegments = bank.requests.filter((r) => r.hktan).map((r) => r.hktan.header.version);
+	assert.ok(tanSegments.length >= 4, 'Anmeldung und TAN, je für die Erstanmeldung und den Abruf');
+	assert.deepEqual([...new Set(tanSegments)], [6], 'HKTAN geht in der Version hinaus, die die Bank anbietet');
+	assert.deepEqual([...new Set(bank.urls)], [HVB_LIKE.onlyAt]);
 });
 
 test('falsche TAN: Fehler der Bank, aber keine Anmeldesperre', async () => {

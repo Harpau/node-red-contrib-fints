@@ -18,26 +18,58 @@
  *     Nachrichtenende (HNHBS) nennt dieselbe Nummer wie der Kopf (HNHBK). Sonst bricht die Bank den
  *     Dialog ab. Ob und mit welchem Rückmeldecode eine echte Bank das tut, ist nicht bekannt.
  *
- * Antworten, die keine lesbare FinTS-Nachricht sind (garbledAnswer, alterAnswer), sind bis auf eine
- * ausgedacht. Beobachtet ist nur dies, in zwei Versuchen des Nutzers gegen die HypoVereinsbank am 09.12.2026:
- * Auf die erste Nachricht der Erstanmeldung antwortete ein System vor dem FinTS-Server mit HTTP 200,
- * Content-Type text/html und einer HTML-Seite von 420 Zeichen mit dem Titel „New Project -QHI“. Ihr Inhalt
- * ist nicht bekannt; die Seiten in den Tests sind deshalb erfunden. Mit 0.2.1 lautete die Meldung dazu noch
- * „Not all mandatory values are present in 'segHeader', expected a value for element 'segNr'“: So meldet
- * der Dekoder von lib-fints 1.6.0 unter anderem eine HTML-Seite und Zeichen hinter der Nachricht.
+ * Antworten, die keine lesbare FinTS-Nachricht sind (garbledAnswer, alterAnswer), sind ausgedacht.
+ *
+ * An der HypoVereinsbank beobachtet (Läufe des Nutzers am 09. und 10.12.2026, der letzte mit Debug-Ausgabe):
+ *   - Die Bankparameter nennen als Adresse (HIKOM) zuerst einen Rechnernamen mit der Zugangsart 2,
+ *     hbci.hypovereinsbank.de, nicht die Adresse für PIN/TAN (announced). Ob weitere Einträge folgen, ist
+ *     nicht bekannt: lib-fints liest nur den ersten. Die Testbank nennt immer nur einen.
+ *   - Dem Zugang erlaubt die Bank das Verfahren 904 „appTAN-Verfahren“ mit TAN-Eingabe; HITANS bietet sie
+ *     höchstens in Version 6 an (tanVersion). Wie sie eine Anmeldung damit beantwortet, ist nicht beobachtet.
+ *   - lib-fints 1.6.0 schickt nach der ersten Antwort dorthin statt an die eingestellte FinTS-URL. Dort
+ *     antwortet kein FinTS-Server, sondern ein Webserver mit seiner Startseite: HTTP 200, text/html,
+ *     420 Zeichen, Titel „New Project -QHI“ (onlyAt, OTHER_SERVER_PAGE). Betroffen ist die zweite Anmeldung
+ *     der Erstanmeldung, die mit dem TAN-Verfahren; die erste und ihr Dialogende kommen noch richtig an.
+ *   - Mit 0.2.1 lautete die Meldung dazu „Not all mandatory values are present in 'segHeader', expected a
+ *     value for element 'segNr'“: So meldet der Dekoder von lib-fints 1.6.0 unter anderem eine HTML-Seite.
  *
  * Signatur- und Verschlüsselungskopf verlangt die Testbank so, wie hbci4java und python-fints sie füllen
  * (strictEnvelope): Kundensystem-ID im Verschlüsselungskopf, Schlüsselart V, Schlüssel aus acht Null-Bytes,
  * Hashalgorithmus 999. Das ist eine Vorsichtsmaßnahme der Tests, kein beobachtetes Bankverhalten: So fällt
- * auf, wenn eine Nachricht hinausgeht, die der Node nicht berichtigt hat (lib/envelope.js). Die Server der
- * Atruvia nahmen in vier echten Läufen bis zum 07.12.2026 auch die Form an, die lib-fints 1.6.0 von sich
- * aus schickt; warum die HypoVereinsbank auf sie mit einer HTML-Seite antwortet, ist nicht geklärt.
+ * auf, wenn eine Nachricht hinausgeht, die der Node nicht berichtigt hat (lib/envelope.js). Echte Banken
+ * nahmen bisher beide Formen an: die Server der Atruvia in vier Läufen bis zum 07.12.2026 die Form, die
+ * lib-fints 1.6.0 von sich aus schickt, die HypoVereinsbank am 09.12.2026 diese und am 10.12.2026 die
+ * berichtigte (jeweils die erste Anmeldung der Erstanmeldung).
  *
  * Gesprochen wird echtes FinTS: Die Anfragen der Bibliothek lib-fints werden dekodiert, die
  * Antworten mit deren Kodierer erzeugt. Ersetzt wird nur fetch().
  */
 
 const CAMT_FORMAT = 'urn:iso:std:iso:20022:tech:xsd:camt.052.001.08';
+
+/**
+ * Was unter https://hbci.hypovereinsbank.de/ statt einer FinTS-Nachricht antwortet, aus dem Log des Nutzers
+ * vom 10.12.2026 (HTTP 200, text/html). Mit LF als Zeilenende und einer Leerzeile am Schluss sind es die
+ * 420 Zeichen, die der Node gemeldet hat.
+ */
+const OTHER_SERVER_PAGE = `<HEAD>
+<meta http-equiv="refresh"
+      content="0; URL=/index.jsp">
+<TITLE>New Project -QHI</TITLE>
+
+</HEAD>
+
+<BODY BGCOLOR="#FFFFFF" LINK="#000000" VLINK="#7F7F7F" ALINK="#000000">
+<H1> Project -QHI</H1>
+
+Falls Sie nicht automatisch zur Start-Seite von -QHI
+weitergeleitet werden, weil Sie z.B. JavaScript in Ihrem
+Browser abgeschaltet haben, finden sie die Start-Seite
+<A HREF="/index.jsp">hier</A>.
+
+</BODY>
+</HTML>
+`;
 
 function xmlEscape(text) {
 	return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -144,10 +176,20 @@ async function createFakeBank(options = {}) {
 		// TAN-Verfahren, die die Bank dem Benutzer anbietet; ohne decoupled ist eine TAN einzugeben
 		tanMethods: [{ id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true }],
 		tan: '123456',
+		// Version von HITANS und HITAN, und damit die von HKTAN, die der Kunde schickt. Die Atruvia bietet 7
+		// an, die HypoVereinsbank höchstens 6 (ohne entkoppelte Verfahren, die es erst ab 7 gibt).
+		tanVersion: 7,
 		// Version der Bankparameter. Erhöht die Bank sie, schickt sie die Parameter bei der nächsten Anmeldung neu.
 		bpdVersion: 78,
 		// Kundensystem-ID, unter der die Bank diese Installation wiedererkennt; null: Sie teilt keine zu.
 		systemId: 'SYSTEM-4711',
+		// Adresse, die die Bank in ihren Bankparametern nennt (HIKOM): Zugangsart und Adresse. Zugangsart 3 ist
+		// HTTPS, also PIN/TAN. Die HypoVereinsbank nennt { service: 2, address: 'hbci.hypovereinsbank.de' }.
+		announced: { service: 3, address: 'fints.bank.test/cgi-bin/hbciservlet' },
+		// Nur unter dieser Adresse antwortet der FinTS-Server; unter jeder anderen ein fremder Webserver mit
+		// seiner Startseite (OTHER_SERVER_PAGE), und die Bank sieht die Anfrage nicht. null: Die Bank antwortet
+		// unter jeder Adresse.
+		onlyAt: null,
 		// Daten
 		accounts: [
 			{ iban: 'DE02700934000000123456', bic: 'GENODEF1ISV', number: '123456', holder: 'ERIKA MUSTERMANN', product: 'VR-Girokonto', type: 1 },
@@ -215,7 +257,7 @@ async function createFakeBank(options = {}) {
 	function bpdSegments() {
 		return [
 			seg('HIBPA', 3, { bpdVersion: bank.bpdVersion, bank: { country: 280, bankId: bank.blz }, bankName: bank.name, maxNumTransactions: 3, supportedLanguages: [1], supportedHbciVersions: [300] }, 4),
-			seg('HIKOM', 4, { bank: { country: 280, bankId: bank.blz }, defLang: 1, comParams: { service: 3, address: 'fints.bank.test/cgi-bin/hbciservlet' } }, 4),
+			seg('HIKOM', 4, { bank: { country: 280, bankId: bank.blz }, defLang: 1, comParams: { service: bank.announced.service, address: bank.announced.address } }, 4),
 			parameter('HIPINS', 1, {
 				minPinLen: 5,
 				maxPinLen: 20,
@@ -228,7 +270,7 @@ async function createFakeBank(options = {}) {
 					{ transId: 'HKTAN', tanRequired: false },
 				],
 			}),
-			parameter('HITANS', 7, {
+			parameter('HITANS', bank.tanVersion, {
 				oneStepAllowed: false,
 				multipleTansactions: false,
 				hashMethod: 0,
@@ -300,7 +342,7 @@ async function createFakeBank(options = {}) {
 	}
 
 	const hitan = (process, reference, challenge) =>
-		seg('HITAN', 7, { tanProcess: process, orderReference: reference, challenge }, 5);
+		seg('HITAN', bank.tanVersion, { tanProcess: process, orderReference: reference, challenge }, 5);
 	const isDecoupled = (secFunc) => bank.tanMethods.some((m) => m.id === secFunc && m.decoupled);
 	const challengeAnswer = (secFunc) =>
 		isDecoupled(secFunc) ? [3955, 'Sicherheitsfreigabe erfolgt über anderen Kanal.'] : [30, 'Auftrag empfangen - Sicherheitsfreigabe erforderlich.'];
@@ -628,6 +670,9 @@ async function createFakeBank(options = {}) {
 
 	bank.fetch = async (url, init) => {
 		bank.urls.push(String(url));
+		if (bank.onlyAt && String(url) !== bank.onlyAt) {
+			return httpAnswer(OTHER_SERVER_PAGE, 200, 'text/html');
+		}
 		if (bank.failNextRequests > 0) {
 			bank.failNextRequests -= 1;
 			throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
@@ -659,4 +704,4 @@ async function createFakeBank(options = {}) {
 	return bank;
 }
 
-module.exports = { createFakeBank };
+module.exports = { createFakeBank, OTHER_SERVER_PAGE };

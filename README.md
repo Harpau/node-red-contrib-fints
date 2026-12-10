@@ -6,14 +6,15 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.2-beta.2:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.1. Antwortet die Bank mit
+> **Stand 0.2.2-beta.3:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.1. Antwortet die Bank mit
 > etwas, das keine lesbare FinTS-Nachricht ist, sagt die Fehlermeldung jetzt, was ankam, und der Node gibt eine
-> solche Antwort nicht mehr an die Bibliothek lib-fints weiter, die daran hängen bleiben kann. Außerdem füllt
-> der Node Signatur- und Verschlüsselungskopf jeder Nachricht so, wie andere FinTS-Programme es tun; die
-> Bibliothek weicht dort an vier Stellen ab. Anlass ist die HypoVereinsbank: Sie beantwortet die erste
-> Anmeldung seit dem 09.12.2026 mit einer HTML-Seite statt mit FinTS. Ob es an diesen vier Stellen liegt, ist
-> offen, und die Testfassung ist bisher nur gegen eine simulierte Bank gelaufen, die sich wie die Server der
-> Atruvia (Volks- und Raiffeisenbanken) verhält, auch nicht gegen die VR-Bank. Gegen eine
+> solche Antwort nicht mehr an die Bibliothek lib-fints weiter, die daran hängen bleiben kann. Der Node schickt
+> jede Anfrage an die eingestellte FinTS-URL, auch wenn die Bank in ihren Bankparametern eine andere Adresse
+> nennt, und füllt Signatur- und Verschlüsselungskopf jeder Nachricht so, wie andere FinTS-Programme es tun.
+> Anlass ist die HypoVereinsbank: Dort scheiterte die Erstanmeldung, weil die Bibliothek die zweite Anmeldung
+> an eine Adresse schickte, unter der kein FinTS-Server für PIN/TAN antwortet. Ob die Anmeldung dort jetzt
+> gelingt, ist nicht ausprobiert: Die Testfassung ist nur gegen eine simulierte Bank gelaufen, nicht gegen
+> die HypoVereinsbank und nicht gegen die VR-Bank. Gegen eine
 > echte VR-Bank erprobt ist 0.2.1: Dort liefen am 07.12.2026 die Abrufe *Umsätze*, *Kontostand* und *Konten und
 > TAN-Verfahren*, und zwar mit der Testfassung 0.2.1-beta.1, von der sich 0.2.1 nur in Versionsnummer und
 > Dokumentation unterscheidet. Mit „nur neue Buchungen“ lief dort zuletzt 0.2.0 am 02.12.2026. Nur gegen die
@@ -182,7 +183,8 @@ Beim Umsatzabruf je Konto eine Nachricht:
 
 Beim Abruf *Kontostand* ist `payload` ein Objekt wie `{ "iban": "…", "amount": 1675.01, "currency": "EUR", "date": "2026-11-18" }`,
 beim Abruf *Konten* die Liste der Konten; `msg.tanMethods` nennt dann die TAN-Verfahren mit ihren Nummern.
-`msg.bank` enthält Name, Bankleitzahl und die tatsächlich verwendete FinTS-Adresse (`url`). `msg.bank.hasSystemId`
+`msg.bank` enthält Name, Bankleitzahl und die FinTS-Adresse, an die die Anfragen gehen (`url`): die FinTS-URL aus
+dem Bankzugang, auch wenn die Bank in ihren Bankparametern eine andere nennt. `msg.bank.hasSystemId`
 sagt, ob die Bank dieser Installation eine Kundensystem-ID zugeteilt hat; an ihr erkennt sie sie wieder.
 
 ### Ausgang 2: Status und Freigabe-Anforderungen
@@ -332,10 +334,12 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   (Direktfreigabe)“ und Umsätzen im Format CAMT, in vier Läufen am 29.11., 01.12., 02.12. und 07.12.2026.
   Andere Banken, TAN-Verfahren mit TAN-Eingabe und das Format MT940 sind gegen keine echte Bank gelaufen.
   lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken stehen dort nicht.
-- Die HypoVereinsbank funktioniert bisher nicht. Sie beantwortet die erste Anmeldung mit einer HTML-Seite statt
-  mit FinTS (Versuche am 09.12.2026 mit 0.2.1 und 0.2.2-beta.1). Adresse, Bankleitzahl und die Form der
-  HTTP-Anfrage sind es nicht: Eine anonyme Anfrage ohne Zugangsdaten beantwortet die Bank mit FinTS. Ob die
-  berichtigten Köpfe der Nachricht in 0.2.2-beta.2 das beheben, ist noch nicht ausprobiert.
+- Die HypoVereinsbank funktioniert bisher nicht. Bis 0.2.2-beta.2 scheiterte die Erstanmeldung, weil die
+  zweite Anmeldung an die Adresse aus den Bankparametern ging (`hbci.hypovereinsbank.de`), unter der eine
+  HTML-Seite antwortet statt FinTS (Versuche am 09. und 10.12.2026). Die erste Anmeldung kommt an: Dem
+  erprobten Zugang erlaubt die Bank das TAN-Verfahren 904 „appTAN-Verfahren“. Seit 0.2.2-beta.3 gehen alle Anfragen an die
+  eingestellte FinTS-URL (`https://hbci-01.hypovereinsbank.de/bank/hbci`, Bankleitzahl 70020270); ob die
+  Anmeldung damit gelingt und wie die TAN-Eingabe dort abläuft, ist noch nicht ausprobiert.
 - Verteilt eine Bank die Umsätze auf mehrere Nachrichten, holt der Node alle Teile oder meldet einen Fehler.
   Das ist nur gegen die simulierte Bank gelaufen; ob es in den echten Läufen vorkam, ist nicht bekannt.
 - Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto
