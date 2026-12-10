@@ -1,5 +1,87 @@
 # Änderungen
 
+## 0.2.2 – 2026-12-10
+
+Macht den Node bei zwei weiteren Banken nutzbar, der HypoVereinsbank und den Sparkassen. Mit 0.2.1
+scheiterte dort schon die Erstanmeldung, aus zwei verschiedenen Gründen. Dazu sagt der Node jetzt, was
+ankam, wenn eine Bank nicht mit einer FinTS-Nachricht antwortet.
+
+Erprobt ist der Stand gegen drei echte Banken, mit den Testfassungen vom 10.12.2026: gegen die
+HypoVereinsbank mit 0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Kontostand, Umsätze), gegen eine Sparkasse
+mit 0.2.2-beta.4 (Erstanmeldung mit Freigabe in der App, Kontostand, Umsätze) und gegen eine VR-Bank mit
+einem Abruf von 0.2.2-beta.3. Von 0.2.2-beta.4 unterscheidet sich 0.2.2 in Versionsnummer, Dokumentation,
+einem Hilfetext und einem zusätzlichen Beispiel. Den Weg dorthin, mit drei falschen Vermutungen, zeigen die
+Abschnitte zu den Testfassungen weiter unten.
+
+**Wer von 0.2.1 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
+gespeicherte Stand bleiben; eine neue Erstanmeldung ist nicht nötig (gegen die simulierte Bank geprüft, auch
+als Upload über ein installiertes 0.2.1 in einem laufenden Node-RED). Für Volks- und Raiffeisenbanken ändert
+sich am Ablauf nichts.
+
+**Was sich im Verhalten ändert:**
+
+- Jede Anfrage geht an die FinTS-URL aus dem Bankzugang, auch wenn die Bank in ihren Bankparametern eine
+  andere Adresse nennt. `msg.bank.url` nennt die eingestellte
+- Verlangt die Bank für das TAN-Verfahren die Bezeichnung eines TAN-Mediums und steht keine im Bankzugang,
+  endet der Abruf mit `CONFIG`, bevor sich der Node mit dem Verfahren anmeldet. Wer bei einer solchen Bank
+  bisher ohne Eintrag auskam, weil sie den Namen `default` hinnahm, trägt ihn jetzt selbst ein
+- Signatur- und Verschlüsselungskopf jeder Nachricht sind so gefüllt, wie andere FinTS-Programme es tun
+- Was keine lesbare FinTS-Nachricht ist, gibt der Node nicht mehr an die Bibliothek lib-fints weiter
+
+### HypoVereinsbank
+
+- Die Bank nennt in ihren Bankparametern an erster Stelle eine Adresse für HBCI ohne PIN/TAN
+  (`hbci.hypovereinsbank.de`). Die Bibliothek lib-fints übernimmt die erste Adresse, ohne auf die Zugangsart
+  zu sehen, und schickte die zweite Anmeldung der Erstanmeldung samt PIN dorthin; dort antwortet ein Webserver
+  mit einer HTML-Seite. Der Node schickt jetzt jede Anfrage an die eingestellte FinTS-URL
+- Eingerichtet wird die Bank mit der FinTS-URL `https://hbci-01.hypovereinsbank.de/bank/hbci` und der
+  Bankleitzahl 70020270. Das TAN-Verfahren 904 „appTAN-Verfahren“ erwartet eine TAN; verlangt wurde sie bei
+  der Erstanmeldung, Kontostand und Umsätze liefen danach ohne
+
+### Sparkassen
+
+- Das Verfahren 923 „pushTAN 2.0“ verlangt die Bezeichnung des TAN-Mediums schon in der Anmeldung. Die
+  Bibliothek trägt den erfundenen Namen `default` ein, solange keine gewählt ist, und der Node wählte bisher
+  erst nach der Anmeldung; die Bank lehnte ab mit 9955 „Die Gerätebezeichnung ist unbekannt“. Jetzt gilt die
+  Bezeichnung aus dem Feld *TAN-Medium* des Bankzugangs von der ersten Anmeldung mit dem Verfahren an
+- Einzutragen ist `Alle Geräte`; so führt es die Bank auch in ihrer Liste der TAN-Medien. Freigegeben wird in
+  der S-pushTAN-App, bei der Erstanmeldung; Kontostand und Umsätze liefen danach ohne weitere Freigabe
+- Eine Bezeichnung, die sich mit FinTS nicht übertragen lässt (Zeichen außerhalb von ISO 8859-1, mehr als 32
+  Zeichen), weist der Node vor der Anmeldung ab
+- Im Online-Banking zeigt die Sparkasse den Node mit dem Kontozugriff „Komplettzugriff“. Das beschreibt, was
+  ein FinTS-Zugang dürfte, nicht was der Node tut: Er liest nur. Die README sagt dazu mehr
+
+### Antworten, die keine FinTS-Nachricht sind
+
+- Kommt unter der FinTS-URL mit einem HTTP-Status für Erfolg etwas anderes an als eine FinTS-Nachricht, nennt
+  die Fehlermeldung (`REQUEST`), was es war: eine HTML-Seite mit ihrem Titel, Text, Daten oder nichts, dazu
+  HTTP-Status, Content-Type, Länge und eine Umleitung. Aus der Antwort zitiert sie höchstens den Titel oder
+  einen kurzen Text, geschwärzt wie die Debug-Ausgabe
+- Der Dekoder von lib-fints 1.6.0 kann an solchen Antworten hängen bleiben, statt zu scheitern, und hält
+  dann ganz Node-RED an. Der Node gibt der Bibliothek deshalb nur noch Antworten, die mit einem
+  Nachrichtenkopf beginnen und nichts enthalten, woran der Dekoder hängen bleibt. Dem Autor der Bibliothek
+  ist der Fehler gemeldet
+
+### TAN eingeben
+
+- Neues Beispiel *TAN eingeben*: ein kleines Formular unter `/fints-tan`, über das eine TAN den wartenden
+  Node erreicht, ohne dass deployt wird
+- Die README beschreibt den Weg und sagt, welche Deploy-Art das Warten auf die TAN bestehen lässt
+
+### Dokumentation
+
+- README: Abschnitte zur HypoVereinsbank und zu Sparkassen; *TAN eingeben*; `tanMedia` in `msg.tanMethods`;
+  was „Komplettzugriff“ bedeutet
+- Hilfetexte zum Feld *TAN-Medium* im Bankzugang und zu `msg.tan`
+
+### Tests
+
+- 170 Tests, 44 mehr als in 0.2.1. Die simulierte Bank bildet nach, was an HypoVereinsbank und Sparkasse
+  beobachtet ist: eine fremde Adresse in den Bankparametern, TAN-Eingabe mit HKTAN Version 6, ein
+  Pflicht-TAN-Medium und die Liste der TAN-Medien, Benutzerparameter mit Version 0, zwei CAMT-Formate, ein
+  Depot ohne IBAN
+- Gelaufen in der CI in allen sieben Kombinationen von Node.js 18 bis 26 mit Node-RED 3.1 bis 5.0
+
 ## 0.2.2-beta.4 – 2026-12-10
 
 Vierte Testfassung zu 0.2.2, nicht auf npmjs.com. Anlass ist eine dritte Bank: Bei einer Sparkasse lehnte

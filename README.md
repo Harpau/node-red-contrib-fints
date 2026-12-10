@@ -1,36 +1,26 @@
 # @compeso/node-red-contrib-fints
 
 Node-RED-Nodes, die über FinTS 3.0 (früher HBCI) mit PIN/TAN Kontoumsätze, Kontostände und die Kontenliste
-einer Bank abrufen. Freigaben per Banking-App (entkoppelte TAN-Verfahren wie VR SecureGo plus) werden
-unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
+einer Bank abrufen. Freigaben per Banking-App (entkoppelte TAN-Verfahren wie VR SecureGo plus oder pushTAN der
+Sparkassen) werden unterstützt, ebenso die Eingabe einer TAN. Die Nodes lesen nur; Überweisungen sind nicht
+möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.2-beta.4:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.1. Antwortet die Bank mit
-> etwas, das keine lesbare FinTS-Nachricht ist, sagt die Fehlermeldung jetzt, was ankam, und der Node gibt eine
-> solche Antwort nicht mehr an die Bibliothek lib-fints weiter, die daran hängen bleiben kann. Der Node schickt
-> jede Anfrage an die eingestellte FinTS-URL, auch wenn die Bank in ihren Bankparametern eine andere Adresse
-> nennt, und füllt Signatur- und Verschlüsselungskopf jeder Nachricht so, wie andere FinTS-Programme es tun.
-> Verlangt ein TAN-Verfahren die Bezeichnung eines TAN-Mediums, steht sie jetzt schon in der Anmeldung; fehlt
-> sie im Bankzugang, meldet der Node das, statt sich mit einer erfundenen Bezeichnung anzumelden.
-> Anlass sind zwei weitere Banken. Bei der HypoVereinsbank scheiterte die Erstanmeldung, weil die Bibliothek
-> die zweite Anmeldung an eine Adresse schickte, unter der kein FinTS-Server für PIN/TAN antwortet; mit
-> 0.2.2-beta.3 liefen dort am 10.12.2026 die Erstanmeldung mit TAN-Eingabe (*Konten und TAN-Verfahren*) und
-> danach *Kontostand* und *Umsätze* ohne weitere TAN. Eine Sparkasse lehnte am selben Tag die Anmeldung mit
-> 0.2.2-beta.3 ab, weil die Bibliothek als TAN-Medium den erfundenen Namen „default“ schickte; mit
-> 0.2.2-beta.4 und dem TAN-Medium „Alle Geräte“ gelang dort die Erstanmeldung mit Freigabe in der App
-> (*Konten und TAN-Verfahren*), und danach liefen *Kontostand* und *Umsätze* ohne weitere Freigabe. Gegen
-> die VR-Bank lief am 10.12.2026 ein Abruf mit 0.2.2-beta.3. Mit dem
-> veröffentlichten 0.2.1 liefen gegen die
-> VR-Bank am 07.12.2026 die Abrufe *Umsätze*, *Kontostand* und *Konten und
-> TAN-Verfahren*, und zwar mit der Testfassung 0.2.1-beta.1, von der sich 0.2.1 nur in Versionsnummer und
-> Dokumentation unterscheidet. Mit „nur neue Buchungen“ lief dort zuletzt 0.2.0 am 02.12.2026. Nur gegen die
-> simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht vorkommt: die Korrekturen an der
-> Anmeldesperre aus 0.2.0, die Meldung unlesbarer Umsätze oder einer beschädigten Liste der ausgegebenen
-> Buchungen, `msg.resetAuthBlock` und Umsätze, die die Bank auf mehrere Nachrichten verteilt. Was sich
-> geändert hat, steht im
-> [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die erprobte
-> VR-Bank verlangt für jede Anmeldung eine Freigabe über VR SecureGo plus, also je Abruf und Konto eine; siehe
+> **Stand 0.2.2:** Die Nodes sind gegen eine simulierte Bank getestet und gegen drei echte Banken erprobt:
+> eine VR-Bank (Atruvia), die HypoVereinsbank und eine Sparkasse. Bei allen dreien liefen *Konten und
+> TAN-Verfahren*, *Kontostand* und *Umsätze*: bei der VR-Bank zuletzt am 07.12.2026 mit der Testfassung zu 0.2.1
+> und am 10.12.2026 mit einem Abruf der Testfassung 0.2.2-beta.3, bei der HypoVereinsbank am 10.12.2026 mit
+> 0.2.2-beta.3, bei der Sparkasse am 10.12.2026 mit 0.2.2-beta.4. Von dieser letzten Testfassung unterscheidet
+> sich 0.2.2 in Versionsnummer, Dokumentation und einem zusätzlichen Beispiel. Mit 0.2.1 scheiterte bei der
+> HypoVereinsbank und bei Sparkassen schon die Erstanmeldung; was 0.2.2 dafür ändert, steht im
+> [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md) und unter
+> [Einrichtung](#einrichtung) bei den einzelnen Banken. Mit „nur neue Buchungen“ lief gegen die VR-Bank zuletzt
+> 0.2.0 am 02.12.2026. Nur gegen die simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht
+> vorkommt: die Korrekturen an der Anmeldesperre aus 0.2.0, die Meldung unlesbarer Umsätze oder einer
+> beschädigten Liste der ausgegebenen Buchungen, `msg.resetAuthBlock` und Umsätze, die die Bank auf mehrere
+> Nachrichten verteilt. Die VR-Bank verlangt für jede Anmeldung eine Freigabe über VR SecureGo plus, also je
+> Abruf und Konto eine; HypoVereinsbank und Sparkasse verlangten sie nur bei der Erstanmeldung. Siehe
 > [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und [Grenzen](#grenzen).
 
 ## Voraussetzungen
@@ -130,7 +120,7 @@ Mit dem Umstieg auf 0.2.0 ändert sich eine Nachrichteneigenschaft: Die Anmeldes
 
 ### HypoVereinsbank
 
-Ab 0.2.2-beta.3; frühere Fassungen scheitern dort an der Erstanmeldung.
+Ab 0.2.2; frühere Fassungen scheitern dort an der Erstanmeldung.
 
 | | |
 | --- | --- |
@@ -144,14 +134,14 @@ Ab 0.2.2-beta.3; frühere Fassungen scheitern dort an der Erstanmeldung.
 
 ### Sparkassen
 
-Ab 0.2.2-beta.4; frühere Fassungen scheitern dort an der Anmeldung. Erprobt an einer bayerischen Sparkasse am
+Ab 0.2.2; frühere Fassungen scheitern dort an der Anmeldung. Erprobt an einer bayerischen Sparkasse am
 10.12.2026: Erstanmeldung (*Konten und TAN-Verfahren*), *Kontostand* und *Umsätze*.
 
 | | |
 | --- | --- |
 | FinTS-URL | nennt die Sparkasse; die Server betreibt die Finanz Informatik. Erprobt ist `https://banking-by2.s-fints-pt-by.de/fints30`. |
 | TAN-Verfahren | 923 „pushTAN 2.0“ mit Freigabe in der S-pushTAN-App. Der Node wählt es selbst, wenn die Bank dem Zugang nur dieses erlaubt. Die Bank lässt die Freigabe bis zu 180-mal im Sekundentakt abfragen; länger als etwa drei Minuten wartet der Node deshalb nicht, auch wenn im Bankzugang mehr eingestellt ist. |
-| TAN-Medium | Pflichtangabe: `Alle Geräte`. So führt es die Bank auch in ihrer Liste der TAN-Medien. Ohne Eintrag meldet der Node `CONFIG`. Bis 0.2.2-beta.3 schickte er stattdessen den Namen `default`, den die Bibliothek lib-fints erfindet, wenn keine Bezeichnung gewählt ist, und die Bank lehnte die Anmeldung ab: 9955 „Die Gerätebezeichnung ist unbekannt“. |
+| TAN-Medium | Pflichtangabe: `Alle Geräte`. So führt es die Bank auch in ihrer Liste der TAN-Medien. Ohne Eintrag meldet der Node `CONFIG`. Bis 0.2.1 schickte er stattdessen den Namen `default`, den die Bibliothek lib-fints erfindet, wenn keine Bezeichnung gewählt ist, und die Bank lehnte die Anmeldung ab: 9955 „Die Gerätebezeichnung ist unbekannt“. |
 | Freigabe | Bei der Erstanmeldung. Danach meldete die Bank, das Gerät sei als vertrauenswürdig gespeichert; *Kontostand* und *Umsätze* liefen ohne weitere Freigabe. Wie lange das so bleibt, ist nicht bekannt. |
 | Umsatzformat | CAMT (camt.052), bis zu 450 Tage zurück. Die Bank bietet zwei Fassungen des Formats an; der Node liest beide. |
 | Konten | Ein Depot erscheint in der Kontenliste ohne IBAN. Ansprechen lässt es sich mit seiner Kontonummer; Umsätze bietet die Bank dafür über FinTS nicht an. |
@@ -406,17 +396,17 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 
 - Erprobt sind drei Banken. Eine VR-Bank (Atruvia) mit dem Verfahren 946 „SecureGo plus (Direktfreigabe)“
   und Umsätzen im Format CAMT, in fünf Läufen am 29.11., 01.12., 02.12., 07.12. und 10.12.2026, zuletzt mit
-  0.2.2-beta.3. Eine Sparkasse am 10.12.2026 mit 0.2.2-beta.4: Erstanmeldung mit dem Verfahren 923
-  „pushTAN 2.0“ und Freigabe in der App, danach *Kontostand* und *Umsätze* ohne weitere Freigabe (siehe
-  [Sparkassen](#sparkassen)).
-  Und die HypoVereinsbank am 10.12.2026 mit 0.2.2-beta.3: Erstanmeldung mit dem Verfahren 904
-  „appTAN-Verfahren“ und TAN-Eingabe, danach *Kontostand* und *Umsätze* ohne weitere TAN. Eine TAN für einen
-  einzelnen Auftrag ist gegen keine echte Bank gelaufen, das Format MT940 auch nicht.
-  lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken und die
-  HypoVereinsbank stehen dort nicht.
-- Bei der HypoVereinsbank scheitern Fassungen bis 0.2.2-beta.2 an der Erstanmeldung, weil die zweite
-  Anmeldung an die Adresse aus den Bankparametern ging (`hbci.hypovereinsbank.de`), unter der eine HTML-Seite
-  antwortet statt FinTS. Das veröffentlichte 0.2.1 gehört dazu.
+  der Testfassung 0.2.2-beta.3. Die HypoVereinsbank am 10.12.2026 mit der Testfassung 0.2.2-beta.3:
+  Erstanmeldung mit dem Verfahren 904 „appTAN-Verfahren“ und TAN-Eingabe, danach *Kontostand* und *Umsätze*
+  ohne weitere TAN. Und eine Sparkasse am 10.12.2026 mit der Testfassung 0.2.2-beta.4: Erstanmeldung mit dem
+  Verfahren 923 „pushTAN 2.0“ und Freigabe in der App, danach *Kontostand* und *Umsätze* ohne weitere
+  Freigabe. Eine TAN für einen einzelnen Auftrag ist gegen keine echte Bank gelaufen, das Format MT940 auch
+  nicht. lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken, die
+  HypoVereinsbank und Sparkassen stehen dort nicht.
+- Bei der HypoVereinsbank und bei Sparkassen scheitern Fassungen bis 0.2.1 an der Erstanmeldung: bei der
+  HypoVereinsbank, weil die zweite Anmeldung an die Adresse aus den Bankparametern ging
+  (`hbci.hypovereinsbank.de`), unter der eine HTML-Seite antwortet statt FinTS; bei Sparkassen, weil als
+  TAN-Medium ein erfundener Name hinausging.
 - Verteilt eine Bank die Umsätze auf mehrere Nachrichten, holt der Node alle Teile oder meldet einen Fehler.
   Das ist nur gegen die simulierte Bank gelaufen; ob es in den echten Läufen vorkam, ist nicht bekannt.
 - Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto

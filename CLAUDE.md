@@ -18,7 +18,9 @@ Testfassungen unter dem Namen `node-red-contrib-fints`).
 ist die Testfassung 0.2.1-beta.1 mit demselben Code: als Paket gebaut, geprüft und dem Nutzer übergeben (siehe
 „Veröffentlichung“), der damit am 07.12.2026 gegen seine Bank abgerufen und Erfolg gemeldet hat. 0.2.1
 unterscheidet sich davon nur in Versionsnummer und Dokumentation.
-Im Arbeitsstand steht seit dem 10.12.2026 die Testfassung 0.2.2-beta.4, nicht veröffentlicht. Anlass: Der
+Im Arbeitsstand steht seit dem 10.12.2026 die Fassung 0.2.2: zur Veröffentlichung vorbereitet (Versionsnummer,
+CHANGELOG, Paket gebaut und geprüft, siehe „Veröffentlichung“), aber nicht veröffentlicht – kein Tag, kein
+Release, nicht auf npmjs.com. Sie ist aus vier Testfassungen hervorgegangen. Anlass: Der
 Nutzer hat mit 0.2.1 eine zweite Bank eingerichtet, die HypoVereinsbank, und die Erstanmeldung scheiterte
 dort an einer Antwort, die keine lesbare FinTS-Nachricht war (siehe „Wissen über FinTS und Atruvia“,
 HypoVereinsbank). 0.2.2-beta.1 vom 09.12.2026 sagt in so einem Fall, was ankam, und gibt eine solche Antwort
@@ -39,6 +41,8 @@ Bezeichnung gar nicht erst an, wenn das Verfahren eine verlangt (`_chooseTanMedi
 `lib/session.js`). Mit 0.2.2-beta.4 und dem TAN-Medium „Alle Geräte“ gelang dem Nutzer dort am 10.12.2026
 die Erstanmeldung, mit Freigabe in der App: *Konten und TAN-Verfahren* lieferte vier Konten. Danach liefen
 dort *Kontostand* und *Umsätze* ohne weitere Freigabe. Damit läuft der Node bei allen drei Banken des Nutzers.
+0.2.2 unterscheidet sich von 0.2.2-beta.4 in Versionsnummer, Dokumentation, einem Hilfetext
+(`nodes/fints-request.html`) und dem Beispiel *TAN eingeben*; `lib/` ist unverändert.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 siebenmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Fünfmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
