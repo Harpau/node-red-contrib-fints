@@ -43,8 +43,9 @@ dort *Kontostand* und *Umsätze* ohne weitere Freigabe. Damit läuft der Node be
 0.2.2 unterscheidet sich von 0.2.2-beta.4 in Versionsnummer, Dokumentation, einem Hilfetext
 (`nodes/fints-request.html`) und dem Beispiel *TAN eingeben*; `lib/` ist unverändert.
 Arbeitsstand ist 0.2.3, am 10.12.2026 vorbereitet, seit dem Push `2927f59..9d5f22c` vom selben Tag auf GitHub
-(`main`) und noch nicht veröffentlicht: kein Tag, kein Release, nicht auf npmjs.com (siehe „Veröffentlichung“
-und „Offene Punkte“). Vorausgegangen ist die Testfassung
+(`main`) und noch nicht auf npmjs.com. Tag `v0.2.3` und Release hat der Nutzer am 10.12.2026 verlangt, nach
+seinen Abrufen mit dem fertigen Paket; ob sie stehen, zeigt `git tag` (siehe „Veröffentlichung“ und „Offene
+Punkte“). Vorausgegangen ist die Testfassung
 0.2.3-beta.1 vom selben Tag, seit dem Push `ccd48f5..2927f59` auf GitHub (`main`); 0.2.3 unterscheidet sich
 davon nur in Versionsnummer und Dokumentation, `lib/` und `nodes/` sind gleich. Die Fassung bringt zwei
 Hilfen im Dialog des Bankzugangs, die der Nutzer sich nach der Einrichtung seiner drei Banken gewünscht hat.
@@ -58,21 +59,25 @@ installiert und gemeldet: „Funktioniert bei allen drei Banken“. Gefragt war 
 Bankzugängen gleich nach dem Neustart, nach der vorbelegten Produkt-ID in einem neuen Bankzugang und,
 freigestellt, nach einem Abruf. Was davon er ausprobiert hat und ob dabei Abrufe gegen die Banken liefen, hat
 er nicht gesagt; als Lauf gegen eine echte Bank zählt die Meldung unten deshalb nicht. Änderungswünsche am
-Dialog hat er nicht genannt.
+Dialog hat er nicht genannt. Mit dem fertigen Paket 0.2.3 hat er am 10.12.2026 gegen alle drei Banken
+abgerufen und gemeldet: „Abruf funktioniert bei allen drei Banken“. Vorgeschlagen war je Bank ein
+gewöhnlicher Abruf, *Umsätze* oder *Kontostand*; welche es waren, hat er nicht gesagt.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-neunmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Sechsmal gegen dieselbe VR-Bank: am 29.11.2026
+zwölfmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Siebenmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
 Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
 Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“), am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
-Kontostand, Konten und TAN-Verfahren) und am 10.12.2026 zweimal: mit 0.2.2-beta.3 („der Abruf
-funktioniert“) und mit dem fertigen Paket 0.2.2 („Abruf … funktioniert mit 0.2.2“); welche Abrufe es waren,
-hat der Nutzer beide Male nicht gesagt. Alles funktionierte; die Bank verlangt aber für
-jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Zweimal gegen die HypoVereinsbank, beide am 10.12.2026:
-mit 0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren, Kontostand, Umsätze) und mit dem
-fertigen Paket 0.2.2 (ein Abruf, nicht näher genannt), nach drei
+Kontostand, Konten und TAN-Verfahren) und am 10.12.2026 dreimal: mit 0.2.2-beta.3 („der Abruf
+funktioniert“), mit dem fertigen Paket 0.2.2 („Abruf … funktioniert mit 0.2.2“) und mit dem fertigen Paket
+0.2.3 („Abruf funktioniert bei allen drei Banken“); welche Abrufe es waren,
+hat der Nutzer alle drei Male nicht gesagt. Alles funktionierte; die Bank verlangt aber für
+jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Dreimal gegen die HypoVereinsbank, alle am 10.12.2026:
+mit 0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren, Kontostand, Umsätze), mit dem
+fertigen Paket 0.2.2 und mit dem fertigen Paket 0.2.3 (je ein Abruf, nicht näher genannt), nach drei
 Versuchen am 09. und 10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung
-scheiterten. Einmal gegen die Sparkasse: am 10.12.2026 mit 0.2.2-beta.4 (Erstanmeldung mit Freigabe in der
-App, Konten und TAN-Verfahren, Kontostand, Umsätze), nach einem Versuch am selben Tag mit 0.2.2-beta.3, der an
+scheiterten. Zweimal gegen die Sparkasse, beide am 10.12.2026: mit 0.2.2-beta.4 (Erstanmeldung mit Freigabe
+in der App, Konten und TAN-Verfahren, Kontostand, Umsätze) und mit dem fertigen Paket 0.2.3 (ein Abruf, nicht
+näher genannt), nach einem Versuch am selben Tag mit 0.2.2-beta.3, der an
 der Anmeldung scheiterte. Bei dem griff zum ersten Mal in einem echten Lauf die Anmeldesperre: Der Node zählte die Ablehnung, und der
 nächste Auslöser fünf Minuten später endete mit `AUTH_BLOCKED`; die Sparkasse zählte danach weiter nur die
 zwei Zugriffe der ersten Anmeldung. **Was in einem gewöhnlichen Abruf nicht vorkommt, ist sonst
@@ -632,13 +637,16 @@ Das Paket 0.2.3 wurde am 10.12.2026 so vorbereitet, gebaut und geprüft:
   ein Editor mit `adminAuth`.
 - Schritt 3 ist erledigt: Push `2927f59..9d5f22c` am 10.12.2026 auf Ja des Nutzers, die CI in allen sieben
   Kombinationen grün mit je 192 Tests (siehe „Befehle“). Der Commit des Pakets (`310631c`) liegt darin;
-  `9d5f22c` und der Commit danach ändern nur diese Datei.
-- Offen bis zur Veröffentlichung, jeder Schritt erst auf Ja des Nutzers: Schritt 4 (Tag
-  `v0.2.3`, Release mit dieser Datei), Schritt 5 (`npm publish` durch den Nutzer, aus dem Verzeichnis auf dem
-  sauberen Stand des Tags; zwischen Tag und Veröffentlichung nichts committen), Schritt 6 („request refresh“
-  in der Flow Library; der Katalog vom 10.12.2026, 20:12 UTC, führte noch 0.2.1, also auch 0.2.2 nicht).
-  Mit genau diesem Paket hat der Nutzer noch nichts ausprobiert; bei ihm lief die Testfassung mit demselben
-  Code unter `lib/` und `nodes/`.
+  `9d5f22c` und die Commits danach ändern nur diese Datei und den CHANGELOG.
+- Mit genau diesem Paket hat der Nutzer am 10.12.2026 gegen die VR-Bank, die HypoVereinsbank und die
+  Sparkasse abgerufen („Abruf funktioniert bei allen drei Banken“; welche Abrufe, hat er nicht gesagt). Bei
+  der Sparkasse ist damit zum ersten Mal ein fertiges Paket gelaufen; mit 0.2.2 lief dort nur die
+  Testfassung 0.2.2-beta.4. Danach hat er Tag und Release verlangt (Schritt 4); sie folgen auf den Commit,
+  der das festhält, sobald die CI dazu grün ist.
+- Offen danach, jeder Schritt erst auf Ja des Nutzers: Schritt 5 (`npm publish` durch den Nutzer, aus dem
+  Verzeichnis auf dem sauberen Stand des Tags; zwischen Tag und Veröffentlichung nichts committen, deshalb
+  steht hier bis dahin nichts über Tag und Release), Schritt 6 („request refresh“ in der Flow Library; der
+  Katalog vom 10.12.2026, 20:12 UTC, führte noch 0.2.1, also auch 0.2.2 nicht).
 
 ## Wissen über FinTS und Atruvia
 
@@ -921,6 +929,18 @@ Sparkasse (eine bayerische, Rechenzentrum Finanz Informatik), dritte Bank des Nu
   angenommen würde und ob die Bank die abgelehnte Anmeldung als Fehlversuch gezählt hat (die PIN hatte sie
   angenommen).
 
+Mit dem fertigen Paket 0.2.3 (10.12.2026, alle drei Banken, Angaben des Nutzers):
+
+- „Abruf funktioniert bei allen drei Banken“: VR-Bank, HypoVereinsbank und Sparkasse. Vorgeschlagen war je
+  Bank ein gewöhnlicher Abruf, *Umsätze* oder *Kontostand*, weil *Konten und TAN-Verfahren* nur den
+  gespeicherten Stand zeigt; welche Abrufe es waren, hat der Nutzer nicht gesagt.
+- Mehr hat er nicht gemeldet. Offen ist damit: ob HypoVereinsbank und Sparkasse weiter auf TAN und Freigabe
+  verzichten, mit welchen Rückmeldungen die Banken antworten, ob im Log etwas stand. Über das Verhalten der
+  Banken sagt der Lauf nichts Neues; an der Testbank war deshalb nichts zu ändern.
+- Gegenüber der Bank nennt 0.2.3 die Produktversion 0.2.3. Bei der Sparkasse dürfte unter „Dienste und
+  Anwendungen“ weiter derselbe Eintrag stehen (er hängt an der Produkt-ID, nicht an der Version); nachgesehen
+  ist das nicht.
+
 Aus Berichten, nicht selbst beobachtet:
 
 - Ob eine Bank nach einer Freigabe 90 oder 180 Tage lang darauf verzichtet, entscheidet jedes Institut
@@ -1176,12 +1196,11 @@ Eigenheiten von Node-RED:
     Einzelheiten, siehe „Stand“). Danach hat er verlangt, 0.2.3 vorzubereiten; das ist am selben Tag
     geschehen (Schritte 1 und 2 der Veröffentlichung, siehe dort), ebenso auf sein Ja der Push mit grüner CI
     (Schritt 3). Es fehlen, jeder erst auf sein Ja: Tag `v0.2.3` und Release, `npm publish` durch ihn selbst,
-    „request refresh“ in der Flow Library. Empfohlen ist vor dem Tag ein Abruf des Nutzers mit dem fertigen
-    Paket gegen seine Banken, wie bei 0.2.2. Ob mit der Testfassung oder mit 0.2.3 Abrufe gegen eine echte
-    Bank liefen, ist nicht bekannt; am Abruf ändert die Fassung nur, dass der
+    „request refresh“ in der Flow Library. Vor dem Tag hat der Nutzer mit dem fertigen Paket gegen seine
+    drei Banken abgerufen, wie bei 0.2.2 (siehe „Stand“). Am Abruf ändert die Fassung nur, dass der
     Stand nach der ersten Anmeldung der Erstanmeldung einmal mehr geschrieben wird, und die Produktversion
     gegenüber der Bank (0.2.3). Ob eine Erstanmeldung mit dem früh abgelegten Stand bei einer echten Bank
-    lief, ist ebenfalls nicht bekannt: Die drei Bankzugänge des Nutzers waren mit 0.2.2 schon angemeldet.
+    lief, ist nicht bekannt: Die drei Bankzugänge des Nutzers waren mit 0.2.2 schon angemeldet.
   - Im Browser angesehen ist der Dialog nur mit Node-RED 5.0.10, im dunklen und im hellen Erscheinungsbild.
     Mit Node-RED 3.1 und 4.1 laufen die Tests; wie der Dialog dort aussieht, ist nicht nachgesehen.
   - Bei den drei Banken des Nutzers war je genau ein Verfahren erlaubt; gefehlt hat dort die Bezeichnung des

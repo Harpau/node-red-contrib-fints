@@ -11,7 +11,8 @@ Die Oberfläche ist im Editor von Node-RED 5.0.10 gegen die simulierte Bank ausp
 0.2.3-beta.1 lief der Stand am 10.12.2026 außerdem in einer Installation mit drei Banken (VR-Bank,
 HypoVereinsbank, Sparkasse), mit der Rückmeldung „funktioniert bei allen drei Banken“. Ob dabei Abrufe oder
 eine Erstanmeldung gegen die Banken liefen, ist nicht bekannt; die drei Bankzugänge waren mit 0.2.2 schon
-angemeldet. 0.2.3 unterscheidet sich von der Testfassung nur in Versionsnummer und Dokumentation.
+angemeldet. 0.2.3 unterscheidet sich von der Testfassung nur in Versionsnummer und Dokumentation. Mit dem
+fertigen Paket liefen am selben Tag Abrufe gegen alle drei Banken.
 
 **Wer von 0.2.2 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
 gespeicherte Stand bleiben. Für Bankzugänge, die schon angemeldet waren, steht die Auswahl sofort bereit: Sie
