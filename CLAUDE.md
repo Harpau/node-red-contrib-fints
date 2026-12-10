@@ -74,11 +74,13 @@ liefen am 02.12.2026 alle sieben Kombinationen mit je 116 Tests (Node.js 18.20.8
 und 26.13.1). Seit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen am 07.12.2026 lokal unter
 macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, und für
 0.2.1 in der CI in allen sieben Kombinationen (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.13.1 mit
-Node-RED 3.1.15, 4.1.18 und 5.0.10). Seit 0.2.2-beta.1 sind es 146 Tests, seit 0.2.2-beta.2 155, seit 0.2.2-beta.3 158. Sie liefen
-am 09. und 10.12.2026 nur lokal unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10; in der CI und mit
-Node.js 18 bis 24 noch nicht. Die
-Testbank antwortet seither mit `Response`-Objekten, wie `fetch` sie liefert, und der Node reicht sie durch
-einen `Proxy` an die Bibliothek: Ob das unter Node.js 18 genauso geht, zeigt erst die CI.
+Node-RED 3.1.15, 4.1.18 und 5.0.10). Seit 0.2.2-beta.1 sind es 146 Tests, seit 0.2.2-beta.2 155,
+seit 0.2.2-beta.3 158. Sie liefen am 09. und 10.12.2026 zunächst nur lokal unter macOS mit Node.js 26.12.1
+und Node-RED 5.0.10. Seit dem Push `3b0923b..5293df2` vom 10.12.2026 auch in der CI: alle sieben
+Kombinationen grün mit je 158 Tests (Lauf 48524023946; Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und
+26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Die Testbank antwortet seit
+0.2.2-beta.1 mit `Response`-Objekten, wie `fetch` sie liefert, und der Node reicht sie durch einen `Proxy`
+an die Bibliothek; das geht auch unter Node.js 18.
 
 ## Regeln ohne Ausnahme
 
@@ -773,10 +775,10 @@ Eigenheiten von Node-RED:
 - Vor einer Veröffentlichung als 0.2.2 fehlen: ein Abruf des Nutzers gegen seine VR-Bank mit 0.2.2-beta.3
   (der Node prüft jetzt jede Antwort, bevor die Bibliothek sie liest, schickt jede Nachricht mit
   berichtigten Köpfen und nur an die eingestellte Adresse), die Entscheidung über die Berichtigung der Köpfe
-  (siehe unten), der Lauf der CI und der Umstieg von einem installierten 0.2.1. Die Testfassungen sind nur
-  lokal mit Node.js 26 und Node-RED 5.0 gelaufen: Die Commits sind nicht gepusht. Die README braucht bis
-  dahin den Weg für die TAN-Eingabe ohne Deploy ausführlicher (siehe unten); die Tabelle zur HypoVereinsbank
-  steht schon darin.
+  (siehe unten) und der Umstieg von einem installierten 0.2.1. Die CI ist mit dem Stand der Testfassung
+  gelaufen (siehe „Befehle“); auf GitHub steht seit dem 10.12.2026 dieser Stand auf `main`, auf npmjs.com
+  weiter 0.2.1. Die README braucht bis dahin den Weg für die TAN-Eingabe ohne Deploy ausführlicher (siehe
+  unten); die Tabelle zur HypoVereinsbank steht schon darin.
 - Die README sagt nicht, wie eine TAN im laufenden Flow an den wartenden Node kommt. Ein Deploy in dieser
   Zeit bricht das Warten ab; es braucht also einen Weg ohne Deploy. Ausprobiert am 10.12.2026 im
   eingebetteten Node-RED 5.0.10 mit dem Paket 0.2.2-beta.3 gegen die Testbank (Verfahren 904, HKTAN
