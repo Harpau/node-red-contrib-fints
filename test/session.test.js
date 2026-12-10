@@ -2312,3 +2312,222 @@ test('mehrere TAN-Verfahren: App-Freigabe wird bevorzugt, sonst muss die Nummer 
 	assert.deepEqual(result.tanMethods.filter((m) => m.selected).map((m) => m.id), [972]);
 	assert.equal(chosen.bank.requests[2].secFunc, 972);
 });
+
+// ---------------------------------------------------------------- Auswahl im Editor (tanOptions)
+//
+// Der Editor bietet im Bankzugang an, was die Bank dem Zugang erlaubt. Dafür liest er den Stand; bei der Bank
+// meldet er sich nie an. Bekannt sind die TAN-Verfahren nach der ersten Anmeldung der Erstanmeldung, auch wenn
+// die Wahl danach mit einem Fehler endet.
+
+const NOTHING_KNOWN = { blz: '70093400', complete: false, automatic: null, tanMethods: [] };
+// Wie bei der Sparkasse des Nutzers: Die Bankparameter nennen vier chipTAN-Verfahren neben pushTAN, erlaubt
+// ist dem Zugang nur pushTAN.
+const CHIP_TAN = [
+	{ id: 910, name: 'chipTAN manuell', decoupled: false, allowed: false },
+	{ id: 911, name: 'chipTAN optisch', decoupled: false, allowed: false },
+	{ id: 912, name: 'chipTAN-USB', decoupled: false, allowed: false },
+	{ id: 913, name: 'chipTAN-QR', decoupled: false, allowed: false },
+];
+/** Der Stand, wie 0.2.2 ihn nach einer abgeschlossenen Erstanmeldung ablegt. */
+const STATE_KEYS_0_2_2 = ['authFailures', 'bankingInformation', 'owner', 'salt', 'syncedAt', 'tanMediaName', 'tanMethodId', 'version'];
+
+test('mehrere TAN-Verfahren, keines eindeutig: Die erlaubten stehen nach der ersten Anmeldung im Stand, obwohl der Abruf mit CONFIG endet', async () => {
+	const { bank, session, store, ctx } = await setup({ tanMethods: [SMART_TAN, SMART_TAN_OPTISCH] });
+	assert.deepEqual(session.tanOptions(), NOTHING_KNOWN, 'vor dem ersten Abruf ist nichts bekannt');
+	assert.equal(store.data, undefined, 'und nachzusehen legt nichts ab');
+
+	await rejectsWithCode(session.accounts(ctx), 'CONFIG');
+
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKSYN', 'HKEND']);
+	assert.deepEqual(store.data.allowedTanMethods.methods.map((m) => m.id), [962, 972]);
+	assert.equal(store.data.bankingInformation, undefined, 'die Erstanmeldung ist nicht abgeschlossen');
+	const options = session.tanOptions();
+	assert.match(options.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+	assert.deepEqual(options, {
+		blz: '70093400',
+		complete: false,
+		automatic: null, // keines eindeutig: Die Nummer muss im Bankzugang stehen
+		tanMethods: [
+			{ id: 962, name: 'Smart-TAN plus manuell', decoupled: false, tanMediaRequirement: 'none', tanMedia: [] },
+			{ id: 972, name: 'Smart-TAN plus optisch', decoupled: false, tanMediaRequirement: 'none', tanMedia: [] },
+		],
+		at: options.at,
+		bankName: 'VR-Bank Testhausen eG',
+	});
+	assert.equal(bank.requests.length, 2, 'die Auswahl fragt die Bank nicht');
+	for (const secret of ['vrnetkey1', '12345', 'PRODUCT123']) {
+		assert.ok(!JSON.stringify(options).includes(secret), 'keine Zugangsdaten in der Auswahl');
+	}
+
+	// Der Nutzer wählt im Editor ein Verfahren und deployt. Die neue Sitzung kennt die Auswahl aus der Ablage,
+	// schon bevor sie etwas abgerufen hat.
+	const later = await setup(bank, { tanMethodId: 972 }, store);
+	assert.deepEqual(later.session.tanOptions(), options);
+	later.ctx.waitForTan = async () => '123456';
+	assert.equal((await later.session.accounts(later.ctx)).accounts.length, 2);
+
+	// Abgeschlossen: Die Auswahl kommt jetzt aus den Bankdaten, und der Stand sieht aus wie bei 0.2.2.
+	assert.deepEqual(Object.keys(store.data).sort(), STATE_KEYS_0_2_2);
+	const done = later.session.tanOptions();
+	assert.equal(done.complete, true);
+	assert.equal(done.automatic, 972, 'ohne Eintrag bliebe es bei dem Verfahren der Erstanmeldung');
+	assert.equal(done.at, store.data.syncedAt);
+	assert.deepEqual(done.tanMethods, options.tanMethods);
+});
+
+test('genau ein Verfahren mit App-Freigabe unter mehreren: Die Auswahl nennt, was der Node ohne Eintrag nimmt', async () => {
+	const { session, ctx } = await setup({ tanMethods: [SMART_TAN, SECUREGO, SMART_TAN_OPTISCH], loginNeedsApproval: false });
+	await session.accounts(ctx);
+	const options = session.tanOptions();
+	assert.deepEqual(options.tanMethods.map((m) => [m.id, m.decoupled]), [[962, false], [946, true], [972, false]]);
+	assert.equal(options.automatic, 946);
+});
+
+test('wie die Sparkasse: Schon vor dem TAN-Medium kennt der Stand das erlaubte Verfahren und die Pflichtangabe, danach die Bezeichnung', async () => {
+	const { bank, session, store, ctx } = await setup({ ...SPARKASSE_LIKE, tanMethods: [...CHIP_TAN, PUSH_TAN] });
+
+	await rejectsWithCode(session.accounts(ctx), 'CONFIG');
+
+	const before = session.tanOptions();
+	assert.deepEqual(before.tanMethods, [{ id: 923, name: 'pushTAN 2.0', decoupled: true, tanMediaRequirement: 'required', tanMedia: [] }], 'nur das erlaubte Verfahren, nicht die vier, die die Bankparameter sonst nennen');
+	assert.equal(before.automatic, 923);
+	assert.equal(before.complete, false);
+	assert.ok(!bank.requests.some((r) => r.secFunc === 923), 'keine Anmeldung mit dem Verfahren');
+
+	const later = await setup(bank, { tanMediaName: 'Alle Geräte' }, store);
+	assert.equal((await later.session.accounts(later.ctx)).accounts.length, 2);
+	const after = later.session.tanOptions();
+	assert.equal(after.complete, true);
+	assert.deepEqual(after.tanMethods, [{ id: 923, name: 'pushTAN 2.0', decoupled: true, tanMediaRequirement: 'required', tanMedia: ['Alle Geräte'] }]);
+	assert.equal(store.data.allowedTanMethods, undefined);
+	assert.equal(bank.unknownMedia, 0);
+});
+
+test('lehnt die Bank die Anmeldung mit dem Verfahren ab, bleibt die Auswahl im Stand, und die Ablehnung zählt wie bisher', async () => {
+	const { bank, session, store, ctx } = await setup(SPARKASSE_LIKE, { tanMediaName: 'Handy' });
+
+	await assert.rejects(session.accounts(ctx), (err) => err.code === 'BANK' && err.authFailure === true);
+
+	assert.equal(store.data.authFailures, 1);
+	assert.equal(session.tanOptions().tanMethods[0].tanMediaRequirement, 'required');
+	assert.deepEqual(session.tanOptions().tanMethods[0].tanMedia, [], 'die Bezeichnungen nennt die Bank erst nach einer gelungenen Anmeldung');
+
+	// Die Anmeldesperre greift; nachsehen lässt sich trotzdem, und zwar ohne die Bank zu fragen.
+	const requests = bank.requests.length;
+	await rejectsWithCode(session.accounts(ctx), 'AUTH_BLOCKED');
+	assert.equal(session.tanOptions().tanMethods.length, 1);
+	assert.equal(bank.requests.length, requests);
+	assert.equal(store.data.authFailures, 1, 'nachsehen ändert am Zähler nichts');
+});
+
+test('nennt die Bank ihre TAN-Medien erst nach der Anmeldung und passt die eingetragene Bezeichnung nicht: Die Namen stehen trotzdem zur Auswahl', async () => {
+	const optional = { ...SPARKASSE_LIKE, tanMethods: [{ ...PUSH_TAN, mediaRequired: 1 }], tanMedia: ['Alle Geräte', 'Tablet'] };
+	const { session, store, ctx } = await setup(optional, { tanMediaName: 'Handy' });
+
+	await rejectsWithCode(session.accounts(ctx), 'CONFIG');
+
+	assert.equal(store.data.bankingInformation, undefined);
+	assert.deepEqual(session.tanOptions().tanMethods, [
+		{ id: 923, name: 'pushTAN 2.0', decoupled: true, tanMediaRequirement: 'optional', tanMedia: ['Alle Geräte', 'Tablet'] },
+	]);
+});
+
+test('bietet die Bank keine Liste der TAN-Medien an, nennt die Auswahl die Bezeichnung, mit der die Anmeldung gelang', async () => {
+	const { session, ctx } = await setup({ ...SPARKASSE_LIKE, offersTanMediaList: false }, { tanMediaName: 'Alle Geräte' });
+	await session.accounts(ctx);
+	assert.deepEqual(session.tanOptions().tanMethods[0].tanMedia, ['Alle Geräte']);
+
+	// Nennt die Liste der Bank die angenommene Bezeichnung nicht, steht sie hinter den Namen der Bank.
+	const listed = await setup({ ...SPARKASSE_LIKE, listedTanMedia: ['Sparkassen-Card', 'Mobiltelefon'] }, { tanMediaName: 'Alle Geräte' });
+	await listed.session.accounts(listed.ctx);
+	assert.deepEqual(listed.session.tanOptions().tanMethods[0].tanMedia, ['Sparkassen-Card', 'Mobiltelefon', 'Alle Geräte']);
+});
+
+test('Stand einer früheren Fassung: Die Auswahl kommt aus den abgelegten Bankdaten, ohne Kontakt zur Bank', async () => {
+	// 0.2.2 legt nach der Erstanmeldung genau diese Angaben ab; mehr braucht die Auswahl nicht.
+	const first = await setup({ loginNeedsApproval: false });
+	await first.session.accounts(first.ctx);
+	const { bank, store } = first;
+	assert.deepEqual(Object.keys(store.data).sort(), STATE_KEYS_0_2_2);
+	const stored = JSON.stringify(store.data);
+	const requests = bank.requests.length;
+
+	const upgraded = await setup(bank, {}, store); // Neustart mit der neuen Fassung
+	assert.deepEqual(upgraded.session.tanOptions().tanMethods, [
+		{ id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true, tanMediaRequirement: 'none', tanMedia: [] },
+	]);
+	assert.equal(upgraded.session.tanOptions().automatic, 946);
+	assert.equal(bank.requests.length, requests);
+	assert.equal(JSON.stringify(store.data), stored, 'nachsehen ändert die Ablage nicht');
+});
+
+test('Auswahl für einen anderen Zugang, aus einem unlesbaren Stand oder nach dem Löschen: nichts bekannt, nichts geändert', async () => {
+	const first = await setup({ tanMethods: [SMART_TAN, SMART_TAN_OPTISCH] });
+	await rejectsWithCode(first.session.accounts(first.ctx), 'CONFIG');
+	const { bank, store } = first;
+	assert.equal(first.session.tanOptions().tanMethods.length, 2);
+	const stored = JSON.stringify(store.data);
+
+	// Benutzerkennung, Bankleitzahl oder Adresse geändert und deployt: Was im Stand liegt, gilt einem anderen Zugang.
+	for (const changed of [{ userId: 'anderer-nutzer' }, { blz: '70020270' }, { url: 'https://fints.andere-bank.test/fints' }]) {
+		const other = await setup(bank, changed, store);
+		assert.deepEqual(other.session.tanOptions(), { ...NOTHING_KNOWN, blz: changed.blz || '70093400' });
+	}
+	assert.equal(JSON.stringify(store.data), stored);
+
+	// Ein Stand, der sich nicht lesen lässt oder einen unbekannten Aufbau hat: kein Fehler hier, den meldet der Abruf.
+	const unreadable = new FailingStore();
+	unreadable.unreadable = true;
+	assert.deepEqual((await setup(bank, {}, unreadable)).session.tanOptions(), NOTHING_KNOWN);
+	const foreign = new MemoryStore({ version: 2, konten: {} });
+	const strange = await setup(bank, {}, foreign);
+	assert.deepEqual(strange.session.tanOptions(), NOTHING_KNOWN);
+	assert.deepEqual(foreign.data, { version: 2, konten: {} });
+	await rejectsWithCode(strange.session.accounts(strange.ctx), 'STORAGE');
+
+	// Eine Liste, die jemand von Hand verändert hat, bringt nichts zum Scheitern.
+	const edited = JSON.parse(stored);
+	edited.allowedTanMethods.methods = [null, { id: 'x' }, { id: 962 }];
+	const tolerant = await setup(bank, {}, new MemoryStore(edited));
+	assert.deepEqual(tolerant.session.tanOptions().tanMethods, [{ id: 962, name: '', decoupled: false, tanMediaRequirement: 'none', tanMedia: [] }]);
+
+	first.session.forget();
+	assert.deepEqual(first.session.tanOptions(), NOTHING_KNOWN);
+});
+
+test('resync verwirft auch die vorab abgelegten TAN-Verfahren', async () => {
+	const { bank, session, store, ctx } = await setup({ tanMethods: [SMART_TAN, SMART_TAN_OPTISCH] });
+	await rejectsWithCode(session.accounts(ctx), 'CONFIG');
+	assert.equal(session.tanOptions().tanMethods.length, 2);
+
+	bank.failNextRequests = 1; // die Bank ist gerade nicht erreichbar
+	await rejectsWithCode(session.accounts(ctx, { resync: true }), 'REQUEST');
+	assert.equal(store.data.allowedTanMethods, undefined);
+	assert.deepEqual(session.tanOptions(), NOTHING_KNOWN);
+
+	// Mit der nächsten ersten Anmeldung steht die Auswahl wieder da.
+	await rejectsWithCode(session.accounts(ctx), 'CONFIG');
+	assert.deepEqual(session.tanOptions().tanMethods.map((m) => m.id), [962, 972]);
+});
+
+test('Speichern fällt nach der ersten Anmeldung aus: Die Wahl des Verfahrens läuft trotzdem, danach gibt es keinen Kontakt zur Bank', async () => {
+	const store = new FailingStore();
+	const { bank, session, logs, ctx } = await setup({ tanMethods: [SMART_TAN, SMART_TAN_OPTISCH] }, {}, store);
+	bank.onAnswer = () => {
+		store.failing = true;
+	};
+
+	await rejectsWithCode(session.accounts(ctx), 'CONFIG'); // nicht STORAGE: Gemeldet wird, woran es liegt
+
+	assert.equal(store.data.allowedTanMethods, undefined, 'ablegen ließ es sich nicht');
+	assert.equal(session.tanOptions().tanMethods.length, 2, 'die laufende Sitzung weiß es trotzdem');
+	assert.ok(logs.some((l) => l.level === 'warn' && /nicht speichern/.test(l.text)));
+	const requests = bank.requests.length;
+	await rejectsWithCode(session.accounts(ctx), 'STORAGE');
+	assert.equal(bank.requests.length, requests);
+
+	store.failing = false;
+	bank.onAnswer = null;
+	await rejectsWithCode(session.accounts(ctx), 'CONFIG');
+	assert.deepEqual(store.data.allowedTanMethods.methods.map((m) => m.id), [962, 972]);
+});

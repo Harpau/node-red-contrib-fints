@@ -42,6 +42,14 @@ die Erstanmeldung, mit Freigabe in der App: *Konten und TAN-Verfahren* lieferte 
 dort *Kontostand* und *Umsätze* ohne weitere Freigabe. Damit läuft der Node bei allen drei Banken des Nutzers.
 0.2.2 unterscheidet sich von 0.2.2-beta.4 in Versionsnummer, Dokumentation, einem Hilfetext
 (`nodes/fints-request.html`) und dem Beispiel *TAN eingeben*; `lib/` ist unverändert.
+Arbeitsstand ist die Testfassung 0.2.3-beta.1 vom 10.12.2026, nicht veröffentlicht und nicht gepusht: zwei
+Hilfen im Dialog des Bankzugangs, die der Nutzer sich nach der Einrichtung seiner drei Banken gewünscht hat.
+Die Produkt-ID wird aus den vorhandenen Bankzugängen übernommen (nur Editor). TAN-Verfahren und TAN-Medium
+stehen zur Auswahl, sobald die Bank sie dem Node genannt hat: Der Node legt die erlaubten Verfahren schon
+nach der ersten Anmeldung der Erstanmeldung ab (`allowedTanMethods` im Stand), und ein Admin-Endpunkt gibt
+sie dem Editor (`tanOptions` in `lib/session.js`, `GET fints-config/<id>/tan-methods`). Aus dem Editor heraus
+meldet sich nichts bei der Bank an. Gegen eine echte Bank ist 0.2.3-beta.1 nicht gelaufen; die Oberfläche ist
+am 10.12.2026 im Editor von Node-RED 5.0.10 gegen die Testbank ausprobiert (siehe „Veröffentlichung“).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 neunmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Sechsmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
@@ -105,7 +113,9 @@ Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.13.1 mit Node-RED 3.1.15, 4.1.
 sieben Jobs führte GitHub dabei noch gut eine Minute als laufend, als der Lauf schon als beendet galt und
 sein Log vollständig war; nachgesehen ist deshalb im Log und über die Jobs der API. Die Testbank antwortet seit
 0.2.2-beta.1 mit `Response`-Objekten, wie `fetch` sie liefert, und der Node reicht sie durch einen `Proxy`
-an die Bibliothek; das geht auch unter Node.js 18.
+an die Bibliothek; das geht auch unter Node.js 18. Seit 0.2.3-beta.1 sind es 192 Tests. Sie liefen am
+10.12.2026 lokal unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und
+`TZ=America/New_York`; in der CI noch nicht, weil der Stand nicht gepusht ist.
 
 ## Regeln ohne Ausnahme
 
@@ -149,7 +159,12 @@ an die Bibliothek; das geht auch unter Node.js 18.
 ## Aufbau
 
 - `nodes/fints-config.*` – Konfigurationsknoten „Bankzugang“. Hält eine `BankSession`; Produkt-ID,
-  Benutzerkennung und PIN sind Node-RED-Credentials.
+  Benutzerkennung und PIN sind Node-RED-Credentials. Die Laufzeit-Datei meldet einen Admin-Endpunkt an
+  (`GET fints-config/<id>/tan-methods`, Berechtigung `fints-config.read`): Er gibt dem Editor, was
+  `session.tanOptions()` aus dem Stand liest, und sonst nichts. Das Skript der Editor-Datei belegt die
+  Produkt-ID aus den anderen Bankzugängen vor (`prepareProductId`) und stellt TAN-Verfahren und TAN-Medium
+  zur Auswahl (`prepareTanChoice`): eine Auswahl vor dem Eingabefeld, gespeichert wird weiter, was im Feld
+  steht (`showChoice`, `bindChoice`).
 - `nodes/fints-request.*` – der sichtbare Node „FinTS“. Dünn: Eingaben prüfen, Session aufrufen, Nachrichten
   und Status erzeugen, bereits ausgegebene Buchungen merken.
 - `lib/session.js` – die eigentliche Logik je Bankzugang: Erstanmeldung in zwei Schritten, Wahl des
@@ -157,7 +172,12 @@ an die Bibliothek; das geht auch unter Node.js 18.
   nacheinander, auch über eine Zeitüberschreitung oder ein Deploy hinweg. Jede Anfrage geht an die
   eingestellte FinTS-URL (`_requestAddress`), nicht an die Adresse aus den Bankparametern. Verlangt das
   TAN-Verfahren die Bezeichnung eines TAN-Mediums, legt der Node sie fest, bevor er sich mit dem Verfahren
-  anmeldet (`_chooseTanMedia`), und trägt sie selbst bei der Bibliothek ein (`_applyTanMedia`).
+  anmeldet (`_chooseTanMedia`), und trägt sie selbst bei der Bibliothek ein (`_applyTanMedia`). Welche
+  TAN-Verfahren die Bank erlaubt, steht schon nach der ersten Anmeldung der Erstanmeldung im Stand
+  (`_noteAllowedTanMethods`, Feld `allowedTanMethods`), nach der Anmeldung mit dem Verfahren samt dessen
+  TAN-Medien; mit der abgeschlossenen Erstanmeldung entfällt das Feld wieder, weil dann alles in
+  `bankingInformation` steht. `tanOptions()` liest daraus die Auswahl für den Editor, ohne etwas zu ändern
+  und ohne die Bank zu fragen; ein Stand ohne das Feld, wie 0.2.2 ihn ablegt, genügt ihr.
 - `lib/normalize.js` – Buchungen in flache JSON-Objekte umformen, stabile IDs berechnen, Datumsumrechnung,
   `SeenTracker` für „nur neue Buchungen“. Eine beschädigte Liste oder eine mit unbekanntem Aufbau ist ein
   Fehler; der Node prüft das vor dem Kontakt zur Bank (`verify`) und meldet `STORAGE`. Als leer behandelt,
@@ -190,7 +210,8 @@ an die Bibliothek; das geht auch unter Node.js 18.
   Versionen (`spaVersion`, `balanceVersion`); Konten können ein Unterkontomerkmal tragen und eigene Aufträge
   erlauben (`subAccount`, `transactions`), und die Kontenliste kann mit einem Eintrag ohne Konto enden
   (`customerEntry`). Ein TAN-Verfahren kann die Bezeichnung eines TAN-Mediums verlangen oder freistellen
-  (`mediaRequired`); die Bank nennt ihre TAN-Medien auf Anfrage (`tanMedia`, `listedTanMedia`,
+  (`mediaRequired`) und in den Bankparametern stehen, ohne dem Zugang erlaubt zu sein (`allowed: false`, wie
+  die vier chipTAN-Verfahren der Sparkasse); die Bank nennt ihre TAN-Medien auf Anfrage (`tanMedia`, `listedTanMedia`,
   `offersTanMediaList`) und lehnt eine unbekannte Bezeichnung ab wie die Sparkasse. Wie bei der Sparkasse
   können die Benutzerparameter die Version 0 tragen (`updVersion`), kann die Bank zwei CAMT-Formate anbieten
   und im älteren liefern (`camtFormats`, `camtFormat`), kann ein Konto ohne IBAN in der Liste stehen und ein
@@ -213,7 +234,18 @@ an die Bibliothek; das geht auch unter Node.js 18.
 - Fehler sind `FintsError` mit einem `code` aus der Liste in `lib/errors.js`. Ein neuer Code gehört auch in
   die README und in den Hilfetext von `nodes/fints-request.html`; `test/editor.test.js` prüft das.
 - Jede Eigenschaft in `defaults` oder `credentials` einer Editor-Datei braucht ein Eingabefeld mit passender
-  `id`; `test/editor.test.js` prüft das.
+  `id`; `test/editor.test.js` prüft das. Umgekehrt darf kein Element mit der Vorsilbe `node-config-input-`
+  oder `node-input-` ohne Eigenschaft dastehen: Hilfselemente des Dialogs heißen `fints-config-…`.
+- Der Editor meldet sich nie bei der Bank an, auch nicht über einen Knopf „jetzt abfragen“: Das liefe am Flow
+  und an der Anmeldesperre vorbei (Regel 4). Der Admin-Endpunkt für die Auswahl im Bankzugang liest nur den
+  abgelegten Stand (`tanOptions`) und gibt keine Zugangsdaten heraus; Tests prüfen beides.
+- Was im Dialog von der Bank stammt (Namen von TAN-Verfahren und TAN-Medien, Bankname), kommt nur als Text in
+  die Seite (`.text()`, `.val()`), nie als HTML; ein Test sieht das am Skript nach.
+- Das Skript des Bankzugangs läuft in `test/editor.test.js` gegen ein kleines nachgebildetes jQuery
+  (`fakePage`: `val`, `text`, `show`, `hide`, `toggle`, `empty`, `append`, `on`, `trigger`, `$.getJSON` mit
+  `done` und `always`). Benutzt das Skript mehr von jQuery, muss `fakePage` es lernen. Wie der Dialog
+  aussieht, zeigt nur ein Browser; nach Änderungen am Formular deshalb in einem Node-RED mit leerem
+  Benutzerverzeichnis gegen die Testbank ansehen (siehe „Veröffentlichung“, Testpaket 0.2.3-beta.1).
 - Neue Einstellungen und Nachrichteneigenschaften immer zusammen ändern: Laufzeit, Editor-HTML mit Hilfetext,
   README, Tests, `CHANGELOG.md`.
 - Tests mit `node:test`. Neues Bankverhalten wird in `test/fake-bank.js` nachgebildet, lib-fints wird nicht
@@ -985,6 +1017,26 @@ Eigenheiten von Node-RED:
   `editorTheme.palette.catalogues`, nachgesehen im Quelltext von 5.0.10). In den Katalog kommt ein Paket nur,
   wenn es auf npmjs.com liegt und auf flows.nodered.org angemeldet wurde; von selbst geschieht das seit
   April 2020 nicht mehr (nodered.org, „Packaging“).
+- Der Editor und die Zugangsdaten eines Konfigurationsknotens (nachgesehen am 10.12.2026 im Quelltext des
+  Editors von 5.0.10, `red.js`, und im Browser ausprobiert):
+  - Beim Öffnen eines Dialogs holt der Editor die Credentials mit `GET credentials/<Typ>/<id>` (Berechtigung
+    `credentials.read`). Ein Credential vom Typ `text` kommt im Klartext, eines vom Typ `password` nur als
+    `has_<Name>`. Für einen Node, den Node-RED nicht kennt (neu, noch nicht deployt), ist die Antwort `{}`.
+  - Was er geholt hat, hängt der Editor als `credentials` an das Objekt des Nodes (`RED.nodes.node(id)`),
+    ebenso, was in dieser Sitzung eingetragen wurde. Fehlt `credentials` dort, ist der Dialog des Nodes in
+    dieser Sitzung noch nicht geöffnet worden.
+  - `oneditprepare` läuft, nachdem die Felder der Credentials gefüllt sind. Danach löst der Editor an jedem
+    Feld einmal `change` aus.
+  - Ein neuer Konfigurationsknoten steht erst nach „Hinzufügen“ in `RED.nodes`; bis dahin ist
+    `RED.nodes.node(id)` leer. `RED.nodes.eachConfig` nennt ihn dann noch nicht.
+  - Einen Hinweiskasten (`.form-tips`) begrenzt der Editor im Dialog auf 450 px, mit einer Regel aus zwei
+    Klassen; wer das ändern will, braucht eine ebenso starke Regel.
+- Admin-Endpunkte eines Nodes: `RED.httpAdmin.get(…, RED.auth.needsPermission('<name>.read'), …)`. Wer in
+  Node-RED nur lesen darf, bekommt alles, was auf `.read` endet (`@node-red/editor-api`, `permissions.js`);
+  ohne `adminAuth` ist die Schnittstelle offen wie der Editor. Der Test-Helfer legt bei jedem `helper.load()`
+  eine neue Admin-Schnittstelle an und ruft die Datei des Nodes erneut auf; `helper.request()` fragt sie ab.
+  Ein Node, der nicht deployt oder deaktiviert ist, hat in der Laufzeit kein Objekt (`RED.nodes.getNode`
+  liefert nichts).
 
 ## Offene Punkte
 
@@ -1003,30 +1055,37 @@ Eigenheiten von Node-RED:
   Konto“). Bittet man den Nutzer um ein Log: Es enthält Namen, Kontonummern, Buchungen und die
   Benutzerkennung, die die Bank nennt. Gebraucht werden nur die Rückmeldungen (HIRMG, HIRMS), die Versionen
   der Aufträge und die Fehlermeldung.
-- Zwei Wünsche des Nutzers vom 10.12.2026 für den Bankzugang, noch nicht gebaut; vereinbart ist, sie nach
-  0.2.2 als eigene Fassung zu bauen:
-  - Die Produkt-ID beim Anlegen eines weiteren Bankzugangs aus einem vorhandenen übernehmen. Geht allein im
-    Editor: Die Produkt-ID ist ein Credential vom Typ `text`, und `GET /credentials/fints-config/<id>` liefert
-    sie dem Editor im Klartext (nachgesehen am 10.12.2026 mit Node-RED 5.0.10; die PIN kommt nur als
-    `has_pin`). Für einen Bankzugang, der in derselben Sitzung angelegt und noch nicht deployt ist, steht der
-    Wert im Editor selbst (`RED.nodes.node(id).credentials`).
-  - Hilfe bei der Wahl des TAN-Verfahrens. Welche Verfahren die Bank dem Zugang erlaubt, weiß der Node erst
-    nach der ersten Anmeldung, und abgelegt wird das bisher erst nach der ganzen Erstanmeldung. Vorschlag:
-    die Verfahren nach der ersten Anmeldung ablegen, auch wenn die Wahl dann scheitert, über einen
-    Admin-Endpunkt an den Editor geben und dort als Auswahl anbieten, mit den TAN-Medien, soweit bekannt.
-    Keine Anmeldung aus dem Editor heraus: Die liefe an Flow und Anmeldesperre vorbei. Bei den drei Banken
-    des Nutzers war je genau ein Verfahren erlaubt; gefehlt hat dort die Bezeichnung des TAN-Mediums, und die
-    nennt die Bank erst nach einer gelungenen Anmeldung (siehe den nächsten Punkt).
+- Die zwei Wünsche des Nutzers vom 10.12.2026 für den Bankzugang sind als Testfassung 0.2.3-beta.1 gebaut
+  (siehe „Stand“ und „Aufbau“): Die Produkt-ID wird aus den vorhandenen Bankzugängen übernommen, und
+  TAN-Verfahren und TAN-Medium stehen zur Auswahl. Offen ist daran:
+  - Der Nutzer hat die Testfassung noch nicht ausprobiert. Ob daraus 0.2.3 wird und was er am Dialog anders
+    will, entscheidet er. Gegen eine echte Bank ist sie nicht gelaufen; am Abruf ändert sie nur, dass der
+    Stand nach der ersten Anmeldung der Erstanmeldung einmal mehr geschrieben wird, und die Produktversion
+    gegenüber der Bank (0.2.3).
+  - Im Browser angesehen ist der Dialog nur mit Node-RED 5.0.10 im dunklen Erscheinungsbild. Mit Node-RED 3.1
+    und 4.1 laufen die Tests; wie der Dialog dort und im hellen Erscheinungsbild aussieht, ist nicht
+    nachgesehen.
+  - Bei den drei Banken des Nutzers war je genau ein Verfahren erlaubt; gefehlt hat dort die Bezeichnung des
+    TAN-Mediums. Die kennt auch die Auswahl erst nach einer gelungenen Anmeldung mit dem Verfahren (siehe den
+    nächsten Punkt); bis dahin sagt der Dialog nur, dass das Verfahren sie verlangt.
+  - Die Auswahl gilt dem deployten Bankzugang. Ändert jemand im Dialog die Bankleitzahl, blendet der Dialog
+    sie aus; eine geänderte Benutzerkennung oder FinTS-URL bemerkt er erst nach dem Deploy (dann ist der
+    Stand einem anderen Zugang zugeordnet, und `tanOptions` nennt nichts).
+  - Bis die Erstanmeldung abgeschlossen ist, wiederholt jeder Auslöser die erste Anmeldung (mit HKSYN), und
+    die Bank teilt jedes Mal eine Kundensystem-ID zu. Das war schon vor 0.2.3-beta.1 so. Mit den vorab
+    abgelegten Verfahren ließe sich die erste Anmeldung beim zweiten Versuch sparen; gebaut ist das nicht.
+  - Die Beschriftungen *TAN-Verfahren* und *TAN-Medium* zeigen mit `for` auf das Eingabefeld, auch wenn
+    gerade nur die Auswahl zu sehen ist.
 - Ohne eingetragene Bezeichnung kommt der Node bei einer Bank mit Pflichtangabe nicht weiter: Der Nutzer muss
   sie kennen. Abrufen ließe sie sich vorab mit einem eigenen Dialog für HKTAB (siehe „Eigenheiten von
-  lib-fints“, Pull Request 55 dort); sobald die Bibliothek das anbietet, kann der Node die Namen selbst holen
-  und in der Fehlermeldung nennen.
+  lib-fints“, Pull Request 55 dort); sobald die Bibliothek das anbietet, kann der Node die Namen selbst holen,
+  in der Fehlermeldung nennen und im Dialog des Bankzugangs zur Auswahl stellen.
 - Dem Autor von lib-fints nicht gemeldet: der erfundene Name `default` für ein Pflicht-TAN-Medium.
 - 0.2.2 ist seit dem 10.12.2026 veröffentlicht (siehe „Veröffentlichung“). Davor erledigt: Abrufe des Nutzers
   gegen VR-Bank und HypoVereinsbank mit dem fertigen Paket (bei der Sparkasse lief 0.2.2-beta.4), die
   Entscheidung über die Berichtigung der Köpfe (sie bleibt, siehe unten), der Umstieg von einem installierten
-  0.2.1 (siehe unten) und die Anleitung zur TAN-Eingabe ohne Deploy. Als Nächstes vereinbart: die beiden
-  Hilfen für den Bankzugang (siehe unten) als eigene Fassung.
+  0.2.1 (siehe unten) und die Anleitung zur TAN-Eingabe ohne Deploy. Die danach vereinbarten Hilfen für den
+  Bankzugang sind als Testfassung 0.2.3-beta.1 gebaut (siehe oben).
 - Wie eine TAN im laufenden Flow an den wartenden Node kommt, steht seit dem 10.12.2026 in der README
   (*TAN eingeben*), und das Beispiel *TAN eingeben* bringt ein Formular dafür mit (`examples/TAN
   eingeben.json`: `http in` für GET und POST unter `/fints-tan`, ein Function-Node gibt nur `{ tan }` weiter;

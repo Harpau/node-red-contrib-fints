@@ -614,6 +614,88 @@ test('fehlt das TAN-Medium, das die Bank verlangt: Fehler CONFIG, und keine Anme
 	assert.equal(t.bank.unknownMedia, 0);
 });
 
+/** Fragt den Admin-Endpunkt ab, über den der Editor die Auswahl für TAN-Verfahren und TAN-Medium holt. */
+async function tanMethodsFor(id) {
+	const response = await helper.request().get(`/fints-config/${id}/tan-methods`);
+	return { status: response.status, body: response.body, text: response.text, cache: response.headers['cache-control'] };
+}
+
+test('Auswahl für den Editor: Der Endpunkt nennt die erlaubten TAN-Verfahren, sobald die Bank sie genannt hat – ohne sie selbst zu fragen', async () => {
+	const two = [
+		{ id: 962, name: 'Smart-TAN plus manuell', decoupled: false },
+		{ id: 972, name: 'Smart-TAN plus optisch', decoupled: false },
+	];
+	const t = await start({ loginNeedsApproval: true, tanMethods: two }, { operation: 'accounts' });
+
+	// Vor dem ersten Abruf: nichts bekannt, und die Bank bleibt ungefragt.
+	const before = await tanMethodsFor('bank');
+	assert.equal(before.status, 200);
+	assert.equal(before.cache, 'no-store');
+	assert.deepEqual(before.body, { blz: '70093400', complete: false, automatic: null, tanMethods: [] });
+	assert.equal(t.bank.requests.length, 0);
+	assert.ok(!fs.existsSync(path.join(stateDir, 'bank-bank.json')), 'nachsehen legt nichts ab');
+
+	// Der erste Abruf endet mit CONFIG: zwei Verfahren, keines eindeutig. Die Auswahl steht trotzdem bereit.
+	await t.run();
+	assert.equal(t.errors.length, 1);
+	assert.equal(t.errors[0].fintsError.code, 'CONFIG');
+	const requests = t.bank.requests.length;
+	const known = await tanMethodsFor('bank');
+	assert.equal(known.status, 200);
+	assert.deepEqual(known.body.tanMethods, [
+		{ id: 962, name: 'Smart-TAN plus manuell', decoupled: false, tanMediaRequirement: 'none', tanMedia: [] },
+		{ id: 972, name: 'Smart-TAN plus optisch', decoupled: false, tanMediaRequirement: 'none', tanMedia: [] },
+	]);
+	assert.deepEqual([known.body.blz, known.body.complete, known.body.automatic, known.body.bankName], ['70093400', false, null, 'VR-Bank Testhausen eG']);
+	assert.equal(t.bank.requests.length, requests, 'der Endpunkt meldet sich nicht bei der Bank an');
+	// Keine Zugangsdaten: weder Benutzerkennung noch PIN noch Produkt-ID
+	for (const secret of Object.values(credentials.bank)) {
+		assert.ok(!known.text.includes(secret), 'Zugangsdaten in der Antwort');
+	}
+
+	// Der Nutzer wählt im Editor 972 und deployt: Der neue Bankzugang kennt die Auswahl aus der Ablage.
+	const bank = t.bank;
+	await helper.unload();
+	const next = await start(bank, { operation: 'accounts' }, credentials, { tanMethodId: '972' });
+	assert.deepEqual((await tanMethodsFor('bank')).body.tanMethods.map((m) => m.id), [962, 972]);
+	next.trigger();
+	await until(() => next.states().includes('tan-required'));
+	next.node.receive({ tan: '123456' });
+	await until(() => next.states().includes('done'));
+	const done = await tanMethodsFor('bank');
+	assert.deepEqual([done.body.complete, done.body.automatic], [true, 972]);
+	assert.ok(!done.text.includes('123456'), 'auch die TAN steht nicht in der Antwort');
+});
+
+test('Auswahl für den Editor: unbekannter oder fremder Node – 404, und nichts über andere Nodes', async () => {
+	await start({}, { operation: 'accounts' });
+	// noch nicht deployt (der Editor kennt die ID schon, Node-RED nicht), ein anderer Node-Typ
+	for (const id of ['gibt-es-nicht', 'req', 'out']) {
+		const answer = await tanMethodsFor(id);
+		assert.equal(answer.status, 404, id);
+		assert.deepEqual(answer.body, { error: 'not_found' });
+	}
+});
+
+test('Auswahl für den Editor, wie bei der Sparkasse: Pflichtangabe schon nach dem ersten Abruf, die Bezeichnung nach der Erstanmeldung', async () => {
+	const sparkasse = { tanMethods: [{ id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 5 }], tanMedia: ['Alle Geräte'] };
+	const t = await start(sparkasse, { operation: 'accounts' });
+	await t.run();
+	assert.equal(t.errors[0].fintsError.code, 'CONFIG');
+	const before = await tanMethodsFor('bank');
+	assert.deepEqual(before.body.tanMethods, [{ id: 923, name: 'pushTAN 2.0', decoupled: true, tanMediaRequirement: 'required', tanMedia: [] }]);
+	assert.equal(before.body.automatic, 923);
+
+	const bank = t.bank;
+	await helper.unload();
+	const next = await start(bank, { operation: 'accounts' }, credentials, { tanMediaName: 'Alle Geräte' });
+	await next.run();
+	assert.deepEqual(next.errors, []);
+	const after = await tanMethodsFor('bank');
+	assert.equal(after.body.complete, true);
+	assert.deepEqual(after.body.tanMethods[0].tanMedia, ['Alle Geräte']);
+});
+
 // Die beiden letzten Tests benutzen helper.setFlows(). Danach kommen bei keinem späteren helper.load() mehr
 // Credentials an. Sie müssen deshalb die letzten bleiben, und nur der erste von ihnen darf Credentials brauchen.
 test('gelöschte Nodes räumen ihre Dateien auf', async () => {

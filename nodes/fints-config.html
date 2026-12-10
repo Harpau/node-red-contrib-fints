@@ -1,26 +1,265 @@
 <script type="text/javascript">
-    RED.nodes.registerType('fints-config', {
-        category: 'config',
-        defaults: {
-            name: { value: '' },
-            blz: { value: '', required: true, validate: RED.validators.regex(/^\s*\d{8}\s*$/) },
-            url: { value: '', required: true, validate: RED.validators.regex(/^\s*https:\/\/\S+\s*$/i) },
-            customerId: { value: '' },
-            tanMethodId: { value: '', validate: RED.validators.regex(/^\s*\d*\s*$/) },
-            tanMediaName: { value: '' },
-            // mindestens 10 Sekunden, wie die Laufzeit es verlangt
-            approvalTimeout: { value: 300, validate: function (v) { return /^\s*\d+\s*$/.test(v) && Number(v) >= 10; } },
-            debug: { value: false }
-        },
-        credentials: {
-            productId: { type: 'text' },
-            userId: { type: 'text' },
-            pin: { type: 'password' }
-        },
-        label: function () {
-            return this.name || (this.blz ? 'FinTS ' + this.blz : 'FinTS-Bankzugang');
+    (function () {
+        // Wert der Auswahl für „andere …“: gibt das Eingabefeld zur freien Eingabe frei
+        var OTHER = '__andere__';
+
+        function trimmed(value) {
+            return String(value === undefined || value === null ? '' : value).trim();
         }
-    });
+
+        function labelOf(node) {
+            return node.name || (node.blz ? 'FinTS ' + node.blz : 'FinTS-Bankzugang');
+        }
+
+        // Namen von TAN-Verfahren und TAN-Medien stammen von der Bank: Sie kommen nur als Text in die Seite
+        // (text, val), nie als HTML.
+        function option(value, label) {
+            return $('<option></option>').val(value).text(label);
+        }
+
+        /**
+         * Auswahl vor einem Eingabefeld. Gespeichert wird, was im Feld steht; die Auswahl trägt es dort nur ein.
+         * „andere …“ gibt das Feld zur freien Eingabe frei. Ohne Einträge bleibt das Feld allein stehen.
+         * @param entries [{ value, label }]
+         */
+        function showChoice(select, input, entries, emptyLabel, otherLabel) {
+            var value = trimmed(input.val());
+            select.empty();
+            if (entries.length === 0) {
+                select.hide();
+                input.show();
+                return;
+            }
+            select.append(option('', emptyLabel));
+            entries.forEach(function (entry) {
+                select.append(option(entry.value, entry.label));
+            });
+            select.append(option(OTHER, otherLabel));
+            var listed = value === '' || entries.some(function (entry) { return entry.value === value; });
+            select.val(listed ? value : OTHER).show();
+            input.toggle(!listed);
+        }
+
+        function bindChoice(select, input) {
+            select.on('change', function () {
+                var chosen = select.val();
+                if (chosen === OTHER) {
+                    input.show().trigger('focus');
+                } else {
+                    input.val(chosen).hide().trigger('change');
+                }
+            });
+        }
+
+        function methodLabel(method) {
+            return method.id + ' – ' + method.name + (method.decoupled ? ' (Freigabe in der App)' : ' (TAN-Eingabe)');
+        }
+
+        /**
+         * Die Produkt-IDs der anderen Bankzugänge, gleiche zusammengefasst: [{ productId, names }]. Für einen
+         * Bankzugang, der in dieser Sitzung des Editors schon geöffnet oder angelegt wurde, steht der Wert im
+         * Editor; für die übrigen liefert ihn Node-RED so, wie es ihn auch dem Dialog des Bankzugangs liefert.
+         */
+        function otherProductIds(self, done) {
+            var found = [];
+            var pending = 1;
+            function finish() {
+                pending -= 1;
+                if (pending > 0) {
+                    return;
+                }
+                var groups = [];
+                found.forEach(function (entry) {
+                    var productId = entry && trimmed(entry.productId);
+                    if (!productId) {
+                        return;
+                    }
+                    var group = groups.filter(function (g) { return g.productId === productId; })[0];
+                    if (!group) {
+                        group = { productId: productId, names: [] };
+                        groups.push(group);
+                    }
+                    group.names.push(entry.name);
+                });
+                done(groups);
+            }
+            RED.nodes.eachConfig(function (other) {
+                if (other.type !== 'fints-config' || other.id === self.id) {
+                    return;
+                }
+                var entry = { name: labelOf(other) };
+                found.push(entry);
+                if (other.credentials) {
+                    entry.productId = other.credentials.productId;
+                    return;
+                }
+                pending += 1;
+                $.getJSON('credentials/fints-config/' + other.id)
+                    .done(function (data) { entry.productId = data && data.productId; })
+                    .always(finish);
+            });
+            finish();
+        }
+
+        /** Belegt die Produkt-ID vor, wenn alle anderen Bankzugänge dieselbe tragen; sonst bietet es sie zur Auswahl an. */
+        function prepareProductId(node) {
+            var input = $('#node-config-input-productId');
+            var select = $('#fints-config-productId-choice');
+            var note = $('#fints-config-productId-note');
+            select.on('change', function () {
+                var chosen = select.val();
+                if (chosen) {
+                    input.val(chosen).trigger('change');
+                    select.val('');
+                }
+            });
+            otherProductIds(node, function (groups) {
+                var value = trimmed(input.val());
+                if (value === '' && groups.length === 1) {
+                    input.val(groups[0].productId).trigger('change');
+                    note.text('Übernommen aus: ' + groups[0].names.join(', ') + '. Die Produkt-ID gehört zu Ihrer Registrierung, nicht zur Bank.').show();
+                    return;
+                }
+                var others = groups.filter(function (group) { return group.productId !== value; });
+                if (others.length === 0) {
+                    return;
+                }
+                select.empty().append(option('', 'übernehmen aus …'));
+                others.forEach(function (group) {
+                    select.append(option(group.productId, group.names.join(', ') + ': ' + group.productId));
+                });
+                select.val('').show();
+            });
+        }
+
+        /**
+         * Bietet TAN-Verfahren und TAN-Medien zur Auswahl an, soweit die Bank sie dem deployten Bankzugang schon
+         * genannt hat. Der Editor fragt dafür nur den abgelegten Stand ab; bei der Bank meldet er sich nie an.
+         */
+        function prepareTanChoice(node) {
+            var blzInput = $('#node-config-input-blz');
+            var methodInput = $('#node-config-input-tanMethodId');
+            var methodSelect = $('#fints-config-tanMethod-choice');
+            var mediaInput = $('#node-config-input-tanMediaName');
+            var mediaSelect = $('#fints-config-tanMedia-choice');
+            var hint = $('#fints-config-tan-hint');
+            var known = null;
+            var asked = false; // Node-RED hat geantwortet; vorher gibt es noch nichts zu sagen
+
+            // Was abgelegt ist, gilt der Bank, für die deployt wurde – nicht einer Bankleitzahl, die gerade erst eingetragen wird.
+            function methods() {
+                return known && known.blz === trimmed(blzInput.val()) ? known.tanMethods || [] : [];
+            }
+
+            function byId(id) {
+                return methods().filter(function (method) { return method.id === id; })[0] || null;
+            }
+
+            function renderMedia() {
+                var list = methods();
+                if (list.length === 0) {
+                    showChoice(mediaSelect, mediaInput, []);
+                    if (!asked) {
+                        hint.hide();
+                        return;
+                    }
+                    hint.text(
+                        'Welche TAN-Verfahren und TAN-Medien die Bank diesem Zugang erlaubt, steht hier zur Auswahl, sobald der ' +
+                            'Bankzugang deployt und ein Abruf gelaufen ist, am besten „Konten und TAN-Verfahren“. Bis dahin gilt, ' +
+                            'was in den Feldern steht; meist bleiben beide leer.'
+                    ).show();
+                    return;
+                }
+                var value = trimmed(methodInput.val());
+                var method = byId(value === '' ? known.automatic : Number(value));
+                var names = method && method.tanMediaRequirement !== 'none' ? method.tanMedia || [] : [];
+                showChoice(
+                    mediaSelect,
+                    mediaInput,
+                    names.map(function (name) { return { value: name, label: name }; }),
+                    names.length === 1 ? 'nicht festlegen: der Node nimmt „' + names[0] + '“' : 'nicht festlegen',
+                    'andere Bezeichnung …'
+                );
+
+                var when = known.at ? new Date(known.at) : null;
+                var text = 'Auswahl nach den Angaben der Bank' + (known.bankName ? ' (' + known.bankName + ')' : '');
+                if (when && !isNaN(when.getTime())) {
+                    text += ' vom ' + when.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+                }
+                text += known.complete ? '.' : '; die Erstanmeldung ist noch nicht abgeschlossen.';
+                if (!method) {
+                    text += value === ''
+                        ? ' Die Bank erlaubt mehrere TAN-Verfahren, und keines ist eindeutig: bitte eines wählen.'
+                        : ' Das TAN-Verfahren ' + value + ' nennt die Bank für diesen Zugang nicht.';
+                } else if (method.tanMediaRequirement === 'none') {
+                    text += ' Für „' + method.name + '“ lässt die Bank kein TAN-Medium zu; das Feld bleibt leer.';
+                } else {
+                    text += method.tanMediaRequirement === 'required'
+                        ? ' „' + method.name + '“ verlangt die Bezeichnung eines TAN-Mediums.'
+                        : ' Für „' + method.name + '“ ist das TAN-Medium freigestellt.';
+                    if (names.length === 0) {
+                        text += ' Welche Bezeichnungen es gibt, nennt die Bank erst nach der ersten gelungenen Anmeldung mit dem Verfahren; ' +
+                            'Sparkassen führen für pushTAN in der Regel „Alle Geräte“.';
+                    }
+                }
+                hint.text(text).show();
+            }
+
+            function render() {
+                var list = methods();
+                var automatic = list.length > 0 ? byId(known.automatic) : null;
+                showChoice(
+                    methodSelect,
+                    methodInput,
+                    list.map(function (method) { return { value: String(method.id), label: methodLabel(method) }; }),
+                    automatic ? 'nicht festlegen: der Node nimmt ' + methodLabel(automatic) : 'nicht festlegen: nicht eindeutig, bitte wählen',
+                    'andere Nummer …'
+                );
+                renderMedia();
+            }
+
+            bindChoice(methodSelect, methodInput);
+            bindChoice(mediaSelect, mediaInput);
+            methodInput.on('change', renderMedia);
+            blzInput.on('change', render);
+            render();
+            // Für einen Bankzugang, der noch nicht deployt oder deaktiviert ist, antwortet Node-RED mit 404:
+            // Dann bleibt es beim Hinweis.
+            $.getJSON('fints-config/' + node.id + '/tan-methods')
+                .done(function (data) { known = data && Array.isArray(data.tanMethods) ? data : null; })
+                .always(function () {
+                    asked = true;
+                    render();
+                });
+        }
+
+        RED.nodes.registerType('fints-config', {
+            category: 'config',
+            defaults: {
+                name: { value: '' },
+                blz: { value: '', required: true, validate: RED.validators.regex(/^\s*\d{8}\s*$/) },
+                url: { value: '', required: true, validate: RED.validators.regex(/^\s*https:\/\/\S+\s*$/i) },
+                customerId: { value: '' },
+                tanMethodId: { value: '', validate: RED.validators.regex(/^\s*\d*\s*$/) },
+                tanMediaName: { value: '' },
+                // mindestens 10 Sekunden, wie die Laufzeit es verlangt
+                approvalTimeout: { value: 300, validate: function (v) { return /^\s*\d+\s*$/.test(v) && Number(v) >= 10; } },
+                debug: { value: false }
+            },
+            credentials: {
+                productId: { type: 'text' },
+                userId: { type: 'text' },
+                pin: { type: 'password' }
+            },
+            label: function () {
+                return labelOf(this);
+            },
+            oneditprepare: function () {
+                prepareProductId(this);
+                prepareTanChoice(this);
+            }
+        });
+    })();
 </script>
 
 <script type="text/html" data-template-name="fints-config">
@@ -28,6 +267,16 @@
         .fints-config-row > label:first-child { width: 150px; }
         .fints-config-row > input[type="text"],
         .fints-config-row > input[type="password"] { width: calc(100% - 160px); }
+        /* Zeilen mit einer Auswahl neben dem Eingabefeld: Was sichtbar ist, teilt sich die Breite. */
+        .fints-config-choice { display: flex; align-items: center; gap: 4px; padding-right: 6px; box-sizing: border-box; }
+        .fints-config-choice > label:first-child { flex: 0 0 150px; margin-bottom: 0; }
+        .fints-config-choice > input[type="text"],
+        .fints-config-choice > select { flex: 1 1 0; min-width: 0; width: auto; margin-bottom: 0; }
+        /* Die Übernahme der Produkt-ID ist eine Nebensache neben dem Feld, kein zweites Feld. */
+        .fints-config-choice > select#fints-config-productId-choice { flex: 0 1 180px; }
+        .fints-config-note { margin: -6px 6px 12px 154px; font-size: 12px; opacity: 0.8; }
+        /* zwei Klassen: Node-RED begrenzt .form-tips im Dialog auf 450px, mit ebenso starker Regel */
+        .form-tips.fints-config-tips { max-width: none; margin: 0 6px 12px 0; }
     </style>
     <div class="form-row fints-config-row">
         <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
@@ -41,10 +290,12 @@
         <label for="node-config-input-url"><i class="fa fa-globe"></i> FinTS-URL</label>
         <input type="text" id="node-config-input-url" placeholder="https://…">
     </div>
-    <div class="form-row fints-config-row">
+    <div class="form-row fints-config-row fints-config-choice">
         <label for="node-config-input-productId"><i class="fa fa-id-card-o"></i> Produkt-ID</label>
         <input type="text" id="node-config-input-productId" placeholder="FinTS-Registrierungsnummer">
+        <select id="fints-config-productId-choice" style="display: none;" aria-label="Produkt-ID aus einem anderen Bankzugang übernehmen"></select>
     </div>
+    <div class="fints-config-note" id="fints-config-productId-note" style="display: none;"></div>
     <div class="form-row fints-config-row">
         <label for="node-config-input-userId"><i class="fa fa-user"></i> Benutzerkennung</label>
         <input type="text" id="node-config-input-userId" placeholder="z. B. VR-NetKey oder Alias">
@@ -58,14 +309,17 @@
         <label for="node-config-input-customerId"><i class="fa fa-user-o"></i> Kunden-ID</label>
         <input type="text" id="node-config-input-customerId" placeholder="meist leer">
     </div>
-    <div class="form-row fints-config-row">
+    <div class="form-row fints-config-row fints-config-choice">
         <label for="node-config-input-tanMethodId"><i class="fa fa-mobile"></i> TAN-Verfahren</label>
+        <select id="fints-config-tanMethod-choice" style="display: none;" aria-label="TAN-Verfahren wählen"></select>
         <input type="text" id="node-config-input-tanMethodId" placeholder="leer = automatisch, sonst Nummer (z. B. 946)">
     </div>
-    <div class="form-row fints-config-row">
+    <div class="form-row fints-config-row fints-config-choice">
         <label for="node-config-input-tanMediaName"><i class="fa fa-mobile"></i> TAN-Medium</label>
+        <select id="fints-config-tanMedia-choice" style="display: none;" aria-label="TAN-Medium wählen"></select>
         <input type="text" id="node-config-input-tanMediaName" placeholder="meist leer; Sparkassen mit pushTAN: Alle Geräte">
     </div>
+    <div class="form-tips fints-config-tips" id="fints-config-tan-hint" style="display: none;"></div>
     <div class="form-row fints-config-row">
         <label for="node-config-input-approvalTimeout"><i class="fa fa-clock-o"></i> Freigabe</label>
         höchstens <input type="text" id="node-config-input-approvalTimeout" style="width: 70px;"> Sekunden warten
@@ -92,27 +346,45 @@
         <dt>Produkt-ID</dt>
         <dd>Die Registrierungsnummer, die die Deutsche Kreditwirtschaft für FinTS-Software vergibt.
             Sie ist für die Verbindung zur Bank nötig. Die Registrierung ist kostenlos:
-            <a href="https://www.fints.org/de/hersteller/produktregistrierung" target="_blank">fints.org</a>.</dd>
+            <a href="https://www.fints.org/de/hersteller/produktregistrierung" target="_blank">fints.org</a>.
+            Sie gehört zur Registrierung, nicht zur Bank, und ist in jedem Bankzugang dieselbe. Ist das Feld
+            leer und tragen alle anderen Bankzugänge dieselbe Produkt-ID, ist sie hier vorbelegt; tragen sie
+            verschiedene, stehen sie neben dem Feld zur Auswahl. Das Feld bleibt frei überschreibbar.</dd>
         <dt>Benutzerkennung / PIN</dt>
         <dd>Die Zugangsdaten des Online-Bankings, bei VR-Banken VR-NetKey oder Alias.
             Sie werden als Node-RED-Credentials gespeichert und nicht mit Flows exportiert.</dd>
         <dt>Kunden-ID</dt>
         <dd>Nur ausfüllen, wenn die Bank eine von der Benutzerkennung abweichende Kunden-ID verlangt.</dd>
         <dt>TAN-Verfahren</dt>
-        <dd>Leer lassen: Bietet die Bank genau ein Verfahren oder genau ein Verfahren mit App-Freigabe an,
-            wird es automatisch gewählt. Sonst die Nummer eintragen; der Abruf „Konten und TAN-Verfahren“
-            listet die möglichen Nummern auf.</dd>
+        <dd>Nicht festlegen (leer lassen): Erlaubt die Bank dem Zugang genau ein Verfahren oder genau eines
+            mit App-Freigabe, wählt der Node es selbst. Sonst das Verfahren wählen oder seine Nummer
+            eintragen. Welche die Bank erlaubt, steht hier zur Auswahl, sobald sie es dem Node gesagt hat
+            (siehe „Auswahl“); der Abruf „Konten und TAN-Verfahren“ nennt die Nummern ebenfalls.</dd>
         <dt>TAN-Medium</dt>
         <dd>Bezeichnung des Geräts oder der Karte, mit der Sie freigeben, genau so, wie die Bank sie führt.
             Meist leer. Nötig ist sie, wenn die Bank sie für das TAN-Verfahren verlangt: Dann meldet der Node
             das, bevor er sich mit dem Verfahren anmeldet, denn eine Anmeldung mit unbekannter Bezeichnung
             lehnt die Bank ab. Sparkassen führen für pushTAN in der Regel die Bezeichnung
-            <code>Alle Geräte</code>. Nach der ersten gelungenen Anmeldung nennt der Abruf „Konten und
-            TAN-Verfahren“ die Bezeichnungen, die die Bank kennt (<code>tanMedia</code>).</dd>
+            <code>Alle Geräte</code>. Nach der ersten gelungenen Anmeldung stehen die Bezeichnungen, die
+            die Bank kennt, hier zur Auswahl; der Abruf „Konten und TAN-Verfahren“ nennt sie ebenfalls
+            (<code>tanMedia</code>).</dd>
         <dt>Freigabe</dt>
         <dd>So lange wartet ein Abruf auf die Freigabe in der Banking-App, bevor er mit einem Fehler endet.
             Mindestens 10 Sekunden.</dd>
     </dl>
+    <h3>Auswahl von TAN-Verfahren und TAN-Medium</h3>
+    <p>Welche TAN-Verfahren die Bank dem Zugang erlaubt, erfährt der Node bei der ersten Anmeldung. Er legt
+        es gleich ab, auch wenn der Abruf danach mit einem Fehler endet, etwa weil mehrere Verfahren in
+        Frage kommen oder die Bezeichnung des TAN-Mediums fehlt. Beim nächsten Öffnen dieses Dialogs stehen
+        die Verfahren zur Auswahl, mit dem Hinweis, ob in der App freigegeben oder eine TAN eingegeben wird
+        und ob das Verfahren ein TAN-Medium verlangt. Die Bezeichnungen der TAN-Medien nennt die Bank erst
+        nach einer gelungenen Anmeldung mit dem Verfahren; bis dahin ist die Bezeichnung von Hand
+        einzutragen.</p>
+    <p>Vor dem ersten Abruf ist die Auswahl leer: Dazu muss der Bankzugang deployt und ein Abruf gelaufen
+        sein, am besten „Konten und TAN-Verfahren“. Der Dialog selbst meldet sich nie bei der Bank an; er
+        zeigt nur, was der Node abgelegt hat. Mit „andere Nummer …“ und „andere Bezeichnung …“ lässt sich
+        weiter alles von Hand eintragen. Die Auswahl gilt der Bank, für die deployt wurde; nach einer
+        geänderten Bankleitzahl, FinTS-URL oder Benutzerkennung beginnt sie mit dem nächsten Abruf neu.</p>
     <h3>Schutz vor einer Zugangssperre</h3>
     <p>Lehnt die Bank eine Anmeldung ab, versucht dieser Zugang es nicht noch einmal, bis er neu deployt
         wurde. Nach zwei Ablehnungen in Folge ist zusätzlich eine Nachricht mit <code>msg.resetAuthBlock = true</code>
@@ -124,7 +396,8 @@
         bleibt erhalten, wenn der Bankzugang nur deaktiviert wird oder wenn Bankleitzahl, FinTS-URL oder
         Benutzerkennung geändert werden.</p>
     <h3>Gespeicherte Daten</h3>
-    <p>Bankparameter, Kontenliste und die bereits ausgegebenen Buchungen liegen im Ordner <code>fints</code>
-        des Node-RED-Benutzerverzeichnisses. Die PIN steht dort nicht. Die Dateien werden gelöscht, wenn der
-        zugehörige Node gelöscht wird, nicht wenn er nur deaktiviert wird.</p>
+    <p>Bankparameter mit den erlaubten TAN-Verfahren, Kontenliste und die bereits ausgegebenen Buchungen
+        liegen im Ordner <code>fints</code> des Node-RED-Benutzerverzeichnisses. Die PIN steht dort nicht.
+        Die Dateien werden gelöscht, wenn der zugehörige Node gelöscht wird, nicht wenn er nur deaktiviert
+        wird.</p>
 </script>

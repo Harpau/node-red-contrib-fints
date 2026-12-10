@@ -1,5 +1,76 @@
 # Änderungen
 
+## 0.2.3-beta.1 – 2026-12-10
+
+Testfassung zu 0.2.3, nicht auf npmjs.com; veröffentlicht ist 0.2.2. Zwei Hilfen im Dialog des Bankzugangs,
+beide aus der Einrichtung dreier Banken mit 0.2.2: Die Produkt-ID musste jedes Mal neu eingetragen werden, und
+was die Bank an TAN-Verfahren und TAN-Medien erlaubt, stand nur in Fehlermeldungen und im Abruf *Konten und
+TAN-Verfahren*. Am Abruf selbst und an der Anmeldesperre ändert sich nichts. Gegen eine echte Bank ist diese
+Fassung nicht gelaufen; die Oberfläche ist im Editor von Node-RED 5.0.10 gegen die simulierte Bank ausprobiert.
+
+**Wer von 0.2.2 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
+gespeicherte Stand bleiben. Für Bankzugänge, die schon angemeldet waren, steht die Auswahl sofort bereit: Sie
+kommt aus den Bankdaten, die 0.2.2 abgelegt hat.
+
+### Produkt-ID übernehmen
+
+- Die Produkt-ID gehört zur Registrierung bei der Deutschen Kreditwirtschaft, nicht zur Bank, und ist in jedem
+  Bankzugang dieselbe. Ist das Feld leer und tragen alle anderen Bankzugänge dieselbe Produkt-ID, ist sie
+  vorbelegt; darunter steht, aus welchen Bankzugängen sie stammt
+- Tragen die anderen Bankzugänge verschiedene Produkt-IDs, stehen sie neben dem Feld zur Auswahl. Das Feld
+  bleibt frei überschreibbar, und was schon darin steht, wird nie ersetzt
+- Das geschieht allein im Editor. Für einen Bankzugang, der in derselben Sitzung angelegt und noch nicht
+  deployt ist, nimmt der Dialog den Wert aus dem Editor; für die übrigen holt er ihn dort, wo Node-RED ihn auch
+  deren eigenem Dialog liefert
+
+### Auswahl von TAN-Verfahren und TAN-Medium
+
+- Welche TAN-Verfahren die Bank dem Zugang erlaubt, erfährt der Node bei der ersten Anmeldung der
+  Erstanmeldung. Er legt es jetzt gleich danach ab, nicht erst mit der abgeschlossenen Erstanmeldung, also auch
+  dann, wenn der Abruf mit `CONFIG` endet, weil mehrere Verfahren in Frage kommen oder die Bezeichnung des
+  TAN-Mediums fehlt
+- Der Dialog des Bankzugangs bietet diese Verfahren unter *TAN-Verfahren* zur Auswahl an: Nummer, Name,
+  Freigabe in der App oder TAN-Eingabe. *Nicht festlegen* nennt das Verfahren, das der Node von sich aus nimmt
+- Ein Hinweis darunter sagt, von wann die Angaben der Bank sind und ob das gewählte Verfahren die Bezeichnung
+  eines TAN-Mediums verlangt, freistellt oder nicht zulässt
+- Unter *TAN-Medium* stehen die Bezeichnungen zur Auswahl, die die Bank nennt. Das tut sie erst nach einer
+  gelungenen Anmeldung mit dem Verfahren; verlangt das Verfahren die Bezeichnung, ist sie beim ersten Mal
+  weiter von Hand einzutragen. Hat die Bank die Anmeldung mit einer Bezeichnung angenommen, die ihre Liste
+  nicht nennt, steht auch diese zur Auswahl
+- Freie Eingabe bleibt: *andere Nummer …* und *andere Bezeichnung …* geben das Feld frei, und ohne Angaben
+  der Bank stehen die Felder da wie bisher. Vor dem ersten Abruf sagt ein Hinweis, dass die Auswahl erst
+  danach gefüllt ist
+- Der Dialog meldet sich nie bei der Bank an: Das liefe am Flow und an der Anmeldesperre vorbei. Er liest über
+  die Admin-Schnittstelle von Node-RED, was der Node abgelegt hat (`fints-config/<id>/tan-methods`,
+  Berechtigung `fints-config.read`). Zugangsdaten stehen nicht in der Antwort
+- Die Auswahl gilt dem Zugang, für den sie abgelegt wurde. Nach geänderter Bankleitzahl, FinTS-URL oder
+  Benutzerkennung ist sie leer, bis ein Abruf gelaufen ist; `msg.resync = true` verwirft sie mit den übrigen
+  Bankdaten
+
+### Gespeicherter Stand
+
+- `bank-<id>.json` enthält zwischen der ersten Anmeldung und dem Ende der Erstanmeldung die erlaubten
+  TAN-Verfahren (`allowedTanMethods`). Nach der Erstanmeldung sieht die Datei aus wie bei 0.2.2; ein Wechsel
+  zurück zu 0.2.2 ist deshalb ohne Weiteres möglich
+- Fällt das Ablegen nach der ersten Anmeldung aus, läuft die Erstanmeldung weiter wie bei jedem Speicherfehler
+  während eines Aufrufs; der nächste Abruf beginnt erst, wenn sich der Stand wieder speichern lässt
+- Gegenüber der Bank nennt diese Fassung die Produktversion 0.2.3
+
+### Dokumentation
+
+- README: Abschnitt *Auswahl im Bankzugang*; was die neue Adresse der Admin-Schnittstelle herausgibt und wie
+  sie geschützt ist
+- Hilfetexte zu *Produkt-ID*, *TAN-Verfahren* und *TAN-Medium* im Bankzugang
+
+### Tests
+
+- Die simulierte Bank kann in ihren Bankparametern TAN-Verfahren nennen, die dem Zugang nicht erlaubt sind,
+  wie die Sparkasse ihre vier chipTAN-Verfahren neben pushTAN
+- Der Dialog des Bankzugangs läuft in den Tests gegen ein kleines Stück nachgebildetes jQuery: was er
+  einträgt, was er zur Auswahl stellt, dass die freie Eingabe bleibt
+- 192 Tests, 22 mehr als in 0.2.2. Gelaufen lokal unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch
+  mit `TZ=Asia/Tokyo` und `TZ=America/New_York`
+
 ## 0.2.2 – 2026-12-10
 
 Macht den Node bei zwei weiteren Banken nutzbar, der HypoVereinsbank und den Sparkassen. Mit 0.2.1

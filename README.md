@@ -7,7 +7,12 @@ möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.2:** Die Nodes sind gegen eine simulierte Bank getestet und gegen drei echte Banken erprobt:
+> **Stand 0.2.3-beta.1:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.2. Neu sind zwei Hilfen im
+> Dialog des Bankzugangs: Die Produkt-ID wird aus einem vorhandenen Bankzugang übernommen, und TAN-Verfahren
+> und TAN-Medium stehen zur Auswahl, sobald die Bank sie dem Node genannt hat (siehe
+> [Auswahl im Bankzugang](#auswahl-im-bankzugang)). Was der Node der Bank schickt, bleibt bis auf die
+> Versionsnummer gleich. Die Testfassung selbst ist nur gegen eine simulierte Bank gelaufen, ihre Oberfläche im
+> Editor von Node-RED 5.0. Mit 0.2.2 sind die Nodes gegen drei echte Banken erprobt:
 > eine VR-Bank (Atruvia), die HypoVereinsbank und eine Sparkasse. Bei allen dreien liefen *Konten und
 > TAN-Verfahren*, *Kontostand* und *Umsätze*: bei der VR-Bank zuletzt am 07.12.2026 mit der Testfassung zu 0.2.1
 > und am 10.12.2026 mit einem Abruf der Testfassung 0.2.2-beta.3, bei der HypoVereinsbank am 10.12.2026 mit
@@ -99,15 +104,51 @@ Mit dem Umstieg auf 0.2.0 ändert sich eine Nachrichteneigenschaft: Die Anmeldes
    gehört sie dorthin. Fehlt sie, meldet der Node das mit dem Fehler `CONFIG`, bevor er sich mit dem
    TAN-Verfahren anmeldet: Eine Anmeldung mit unbekannter Bezeichnung lehnt die Bank ab.
 
+   Gibt es schon einen Bankzugang, ist die Produkt-ID im neuen vorbelegt: Sie gehört zur Registrierung, nicht
+   zur Bank.
+
 2. Beim ersten Mal den Abruf **Konten und TAN-Verfahren** wählen, einen Inject-Node davor und Debug-Nodes an
    beide Ausgänge hängen, deployen und auslösen. Die Bank verlangt jetzt eine Freigabe in der App oder, je
    nach TAN-Verfahren, eine TAN (siehe [TAN eingeben](#tan-eingeben)). Danach
    zeigt der Debug-Node die Konten. Später fragt dieser Abruf die Bank nicht mehr, sondern zeigt den
    gespeicherten Stand; mit `msg.resync = true` holt er ihn neu.
 
+   Endet dieser erste Abruf mit `CONFIG`, weil die Bank mehrere TAN-Verfahren erlaubt oder das Verfahren die
+   Bezeichnung eines TAN-Mediums verlangt, den Bankzugang noch einmal öffnen: Was die Bank erlaubt, steht
+   jetzt dort zur Auswahl (siehe [Auswahl im Bankzugang](#auswahl-im-bankzugang)). Wählen oder eintragen,
+   deployen, erneut auslösen.
+
 3. Den Abruf auf **Umsätze** umstellen. Zwei fertige Beispiele liegen unter *Import → Beispiele →
    @compeso/node-red-contrib-fints*: *Konten und Umsaetze abrufen* und, für Banken mit TAN-Eingabe, *TAN
    eingeben*.
+
+### Auswahl im Bankzugang
+
+Ab 0.2.3. Der Dialog des Bankzugangs hilft an zwei Stellen, ohne dass er sich je selbst bei der Bank anmeldet.
+
+**Produkt-ID.** Ist das Feld leer und tragen alle anderen Bankzugänge dieselbe Produkt-ID, ist sie vorbelegt,
+und darunter steht, woher sie stammt. Tragen die anderen verschiedene, stehen sie neben dem Feld zur Auswahl
+(*übernehmen aus …*). Das Feld bleibt frei überschreibbar.
+
+**TAN-Verfahren und TAN-Medium.** Welche TAN-Verfahren die Bank dem Zugang erlaubt, erfährt der Node bei der
+ersten Anmeldung. Er legt es sofort ab, auch wenn der Abruf danach mit `CONFIG` endet. Beim nächsten Öffnen
+des Bankzugangs gilt dann:
+
+- Unter *TAN-Verfahren* stehen die erlaubten Verfahren zur Auswahl, mit Nummer, Name und der Angabe, ob in der
+  App freigegeben oder eine TAN eingegeben wird. *Nicht festlegen* nennt das Verfahren, das der Node von sich
+  aus nimmt, oder sagt, dass keines eindeutig ist.
+- Darunter steht, von wann die Angaben der Bank sind, ob die Erstanmeldung abgeschlossen ist und ob das
+  gewählte Verfahren die Bezeichnung eines TAN-Mediums verlangt, freistellt oder nicht zulässt.
+- Unter *TAN-Medium* stehen die Bezeichnungen zur Auswahl, die die Bank nennt. Das tut sie erst nach einer
+  gelungenen Anmeldung mit dem Verfahren. Verlangt das Verfahren die Bezeichnung, ist sie beim ersten Mal
+  deshalb von Hand einzutragen, genau so, wie die Bank sie führt (bei Sparkassen mit pushTAN in der Regel
+  `Alle Geräte`).
+- *andere Nummer …* und *andere Bezeichnung …* geben das Feld zur freien Eingabe frei.
+
+Vor dem ersten Abruf ist die Auswahl leer, und ein Hinweis sagt das: Der Bankzugang muss deployt und ein Abruf
+gelaufen sein, am besten *Konten und TAN-Verfahren*. Die Auswahl gilt der Bank, für die deployt wurde. Wer
+Bankleitzahl, FinTS-URL oder Benutzerkennung ändert, bekommt sie mit dem nächsten Abruf neu; `msg.resync = true`
+verwirft sie mit den übrigen Bankdaten.
 
 ### Volks- und Raiffeisenbanken (Atruvia)
 
@@ -141,7 +182,7 @@ Ab 0.2.2; frühere Fassungen scheitern dort an der Anmeldung. Erprobt an einer b
 | --- | --- |
 | FinTS-URL | nennt die Sparkasse; die Server betreibt die Finanz Informatik. Erprobt ist `https://banking-by2.s-fints-pt-by.de/fints30`. |
 | TAN-Verfahren | 923 „pushTAN 2.0“ mit Freigabe in der S-pushTAN-App. Der Node wählt es selbst, wenn die Bank dem Zugang nur dieses erlaubt. Die Bank lässt die Freigabe bis zu 180-mal im Sekundentakt abfragen; länger als etwa drei Minuten wartet der Node deshalb nicht, auch wenn im Bankzugang mehr eingestellt ist. |
-| TAN-Medium | Pflichtangabe: `Alle Geräte`. So führt es die Bank auch in ihrer Liste der TAN-Medien. Ohne Eintrag meldet der Node `CONFIG`. Bis 0.2.1 schickte er stattdessen den Namen `default`, den die Bibliothek lib-fints erfindet, wenn keine Bezeichnung gewählt ist, und die Bank lehnte die Anmeldung ab: 9955 „Die Gerätebezeichnung ist unbekannt“. |
+| TAN-Medium | Pflichtangabe: `Alle Geräte`. So führt es die Bank auch in ihrer Liste der TAN-Medien. Ohne Eintrag meldet der Node `CONFIG`; der Dialog des Bankzugangs zeigt danach, dass das Verfahren die Angabe verlangt, und nach der Erstanmeldung steht die Bezeichnung dort zur Auswahl. Bis 0.2.1 schickte er stattdessen den Namen `default`, den die Bibliothek lib-fints erfindet, wenn keine Bezeichnung gewählt ist, und die Bank lehnte die Anmeldung ab: 9955 „Die Gerätebezeichnung ist unbekannt“. |
 | Freigabe | Bei der Erstanmeldung. Danach meldete die Bank, das Gerät sei als vertrauenswürdig gespeichert; *Kontostand* und *Umsätze* liefen ohne weitere Freigabe. Wie lange das so bleibt, ist nicht bekannt. |
 | Umsatzformat | CAMT (camt.052), bis zu 450 Tage zurück. Die Bank bietet zwei Fassungen des Formats an; der Node liest beide. |
 | Konten | Ein Depot erscheint in der Kontenliste ohne IBAN. Ansprechen lässt es sich mit seiner Kontonummer; Umsätze bietet die Bank dafür über FinTS nicht an. |
@@ -343,7 +384,9 @@ der Node nicht, ob die Bank die Anmeldung gezählt hat; auch das zählt er nicht
 - Produkt-ID, Benutzerkennung und PIN sind Node-RED-Credentials. Sie werden mit dem `credentialSecret` der
   Installation verschlüsselt und nicht mit Flows exportiert.
 - Im Ordner `fints` des Node-RED-Benutzerverzeichnisses liegen die Bankparameter mit der Kontenliste
-  (`bank-<id>.json`) und die Liste der bereits ausgegebenen Buchungen (`seen-<id>.json`). Die PIN steht dort
+  (`bank-<id>.json`) und die Liste der bereits ausgegebenen Buchungen (`seen-<id>.json`). Zu den Bankparametern
+  gehören die TAN-Verfahren, die die Bank dem Zugang erlaubt; sie stehen schon nach der ersten Anmeldung in
+  der Datei, auch wenn die Erstanmeldung nicht zu Ende kommt. Die PIN steht dort
   nicht. Die Dateien sind unter Linux und macOS nur für den Benutzer lesbar und werden gelöscht, wenn der
   zugehörige Node gelöscht wird. War er dabei deaktiviert, bleiben sie liegen.
   Wird ein Node oder sein Tab nur deaktiviert, bleiben sie erhalten: Nach dem Wiedereinschalten gelten
@@ -374,6 +417,14 @@ der Node nicht, ob die Bank die Anmeldung gezählt hat; auch das zählt er nicht
   FinTS-Nachrichtenkopf beginnt oder ein At-Zeichen enthält, das weder maskiert ist noch Binärdaten einleitet,
   bekommt die Bibliothek nicht: Ihr Dekoder kann an solchen Antworten in eine Endlosschleife geraten (Stand
   lib-fints 1.6.0), und die hielte ganz Node-RED an. Der Abruf endet dann mit `REQUEST`.
+- Für die Auswahl im Dialog des Bankzugangs fragt der Editor Node-RED, nicht die Bank. Die Adresse
+  `fints-config/<id>/tan-methods` der Admin-Schnittstelle liefert, was in `bank-<id>.json` dazu abgelegt ist:
+  Nummer und Name der erlaubten TAN-Verfahren, ob sie ein TAN-Medium verlangen, die Bezeichnungen der
+  TAN-Medien, Name und Bankleitzahl der Bank und den Zeitpunkt. Zugangsdaten stehen nicht darin. Geschützt ist
+  sie wie der Editor selbst (`adminAuth` in `settings.js`, Berechtigung `fints-config.read`); ohne `adminAuth`
+  ist sie wie der ganze Editor für jeden erreichbar, der Node-RED erreicht. Die Produkt-ID der anderen
+  Bankzugänge holt der Dialog dort, wo Node-RED sie auch deren eigenem Dialog liefert
+  (`credentials/fints-config/<id>`); die PIN gibt Node-RED an dieser Stelle nie heraus.
 - Die Verbindung geht direkt von Node-RED zur Bank, ohne Dienstleister dazwischen.
 
 ## Fehlersuche
@@ -413,6 +464,9 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   eine. Der Node ruft jedes Konto in einem eigenen Dialog ab.
 - Nur lesende Abrufe für Giro-, Spar- und ähnliche Konten. Keine Überweisungen, keine Depots, keine
   Kreditkartenumsätze, keine elektronischen Kontoauszüge.
+- Die Auswahl im Bankzugang kennt nur, was die Bank dem Node schon genannt hat: die TAN-Verfahren nach der
+  ersten Anmeldung, die Bezeichnungen der TAN-Medien erst nach einer gelungenen Anmeldung mit dem Verfahren.
+  Vorab abfragen kann der Node die TAN-Medien nicht. Die Texte des Dialogs sind deutsch.
 - TAN-Verfahren mit TAN-Eingabe werden über `msg.tan` bedient. Verfahren, die ein Lesegerät mit Flickercode oder Foto brauchen, liefern die Rohdaten in
   `payload.hhduc` bzw. `payload.photo`; eine Anzeige dafür gibt es nicht.
 

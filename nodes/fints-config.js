@@ -70,4 +70,24 @@ module.exports = function (RED) {
 			pin: { type: 'password' },
 		},
 	});
+
+	// Für die Auswahl im Editor: welche TAN-Verfahren und TAN-Medien die Bank diesem Zugang erlaubt, soweit der
+	// abgelegte Stand es weiß. Der Stand wird dafür nur gelesen. Bei der Bank meldet sich von hier aus nichts
+	// an: Das liefe am Flow und an der Anmeldesperre vorbei. Zugangsdaten stehen nicht in der Antwort.
+	RED.httpAdmin.get('/fints-config/:id/tan-methods', RED.auth.needsPermission('fints-config.read'), function (req, res) {
+		const node = RED.nodes.getNode(req.params.id);
+		res.set('Cache-Control', 'no-store');
+		if (!node || node.type !== 'fints-config' || !node.session) {
+			// noch nicht deployt, deaktiviert oder kein Bankzugang
+			res.status(404).json({ error: 'not_found' });
+			return;
+		}
+		try {
+			res.json(node.session.tanOptions());
+		} catch (err) {
+			// Einen unlesbaren Stand behandelt tanOptions selbst; hier landet nur Unerwartetes.
+			node.warn(`Die Auswahl der TAN-Verfahren ließ sich nicht ermitteln: ${err && err.message ? err.message : err}`);
+			res.status(500).json({ error: 'unexpected' });
+		}
+	});
 };

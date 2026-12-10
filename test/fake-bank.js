@@ -63,6 +63,10 @@
  *     mit welchen Rückmeldungen sie antwortet und was sie zu einer Anmeldung ganz ohne Bezeichnung sagt, ist
  *     nicht bekannt; die Testbank lehnt eine fehlende Pflichtangabe ab wie eine unbekannte. Die
  *     Rückmeldecodes und die Reihenfolge der Segmente bleiben sonst die der Atruvia.
+ *   - Die Bankparameter nennen fünf TAN-Verfahren: chipTAN manuell, optisch, USB und QR (910 bis 913, ohne
+ *     TAN-Medium) und pushTAN 2.0 (923). Erlaubt ist dem Zugang laut Rückmeldung 3920 nur 923 (tanMethods:
+ *     allowed). Die Bank nennt die chipTAN-Verfahren in HITANS Version 6 und pushTAN in Version 7; die Testbank
+ *     nennt alle in einer Version.
  *
  * Signatur- und Verschlüsselungskopf verlangt die Testbank so, wie hbci4java und python-fints sie füllen
  * (strictEnvelope): Kundensystem-ID im Verschlüsselungskopf, Schlüsselart V, Schlüssel aus acht Null-Bytes,
@@ -212,6 +216,9 @@ async function createFakeBank(options = {}) {
 		// mediaRequired: ob das Verfahren die Bezeichnung eines TAN-Mediums zulässt – 0 nein (wie bei der
 		// Atruvia: Eine Angabe lehnt die Bank ab), 1 freigestellt, 2 Pflicht (wie bei der Sparkasse).
 		// mediaCount: Zahl der aktiven TAN-Medien, die die Bankparameter für das Verfahren nennen.
+		// allowed: false – die Bankparameter nennen das Verfahren, dem Benutzer ist es aber nicht erlaubt: Es
+		// fehlt in der Rückmeldung 3920, und eine Anmeldung damit lehnt die Bank ab. So nennt die Sparkasse vier
+		// chipTAN-Verfahren neben dem einen erlaubten.
 		tanMethods: [{ id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true }],
 		// Bezeichnungen der TAN-Medien, die die Bank kennt. Eine andere im HKTAN lehnt sie ab wie die Sparkasse.
 		tanMedia: [],
@@ -426,7 +433,9 @@ async function createFakeBank(options = {}) {
 	const challengeText = (secFunc, what) =>
 		(bank.tanMethods.find((m) => m.id === secFunc) || {}).challenge ||
 		(isDecoupled(secFunc) ? 'Bitte bestätigen Sie den Vorgang in Ihrer SecureGo plus App' : `Bitte geben Sie die TAN für ${what} ein.`);
-	const methodIds = () => bank.tanMethods.map((m) => String(m.id));
+	// Was die Bank dem Benutzer erlaubt (Rückmeldung 3920) – nicht alles, was ihre Bankparameter nennen.
+	const allowedMethods = () => bank.tanMethods.filter((m) => m.allowed !== false);
+	const methodIds = () => allowedMethods().map((m) => String(m.id));
 	/**
 	 * Was an der Bezeichnung des TAN-Mediums in einem HKTAN nicht stimmt: nichts (null), eine Angabe, wo keine
 	 * erlaubt ist ('forbidden', wie bei der Atruvia), oder eine Bezeichnung, die die Bank nicht kennt
@@ -641,7 +650,7 @@ async function createFakeBank(options = {}) {
 				// Einschritt-Anmeldung: Bankparameter und erlaubte Verfahren, aber keine Konten
 				return reply(answers('HIRMG', undefined, [received]), answers('HIRMS', 3, [[20, 'Der Auftrag wurde ausgeführt.'], allowed]), segments);
 			}
-			if (!bank.tanMethods.some((m) => m.id === record.secFunc)) {
+			if (!allowedMethods().some((m) => m.id === record.secFunc)) {
 				return reply(answers('HIRMG', undefined, [[9800, 'Dialog abgebrochen.']]), answers('HIRMS', 3, [[9955, 'Sicherheitsverfahren nicht zugelassen.']]));
 			}
 			const problem = hktan ? mediaProblem(record.secFunc, hktan) : null;
