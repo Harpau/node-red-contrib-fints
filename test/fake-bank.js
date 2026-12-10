@@ -25,7 +25,15 @@
  *     hbci.hypovereinsbank.de, nicht die Adresse für PIN/TAN (announced). Ob weitere Einträge folgen, ist
  *     nicht bekannt: lib-fints liest nur den ersten. Die Testbank nennt immer nur einen.
  *   - Dem Zugang erlaubt die Bank das Verfahren 904 „appTAN-Verfahren“ mit TAN-Eingabe; HITANS bietet sie
- *     höchstens in Version 6 an (tanVersion). Wie sie eine Anmeldung damit beantwortet, ist nicht beobachtet.
+ *     höchstens in Version 6 an (tanVersion).
+ *   - Seit 0.2.2-beta.3 gelingt die Erstanmeldung (Lauf am 10.12.2026). Auf die Anmeldung mit HKTAN antwortet
+ *     die Bank 0030 „Auftrag empfangen - Sicherheitsfreigabe erforderlich“ mit einem HITAN in Version 6,
+ *     nach der TAN mit 1050 und der Kontenliste: ein Depot ohne Umsatz- und Saldenabruf und zwei
+ *     Kontokorrentkonten, jedes mit dem Unterkontomerkmal „EUR“ (subAccount, transactions), dahinter ein
+ *     Eintrag ohne Konto (customerEntry). Die IBAN-Abfrage läuft in Version 1 (spaVersion), den Saldenabruf
+ *     bietet die Bank höchstens in Version 6 an (balanceVersion). Nachgebildet sind diese Formen; die
+ *     Rückmeldecodes und die Reihenfolge der Segmente bleiben die der Atruvia. Umsatz- und Saldenabruf sind
+ *     an der HypoVereinsbank noch nicht beobachtet.
  *   - lib-fints 1.6.0 schickt nach der ersten Antwort dorthin statt an die eingestellte FinTS-URL. Dort
  *     antwortet kein FinTS-Server, sondern ein Webserver mit seiner Startseite: HTTP 200, text/html,
  *     420 Zeichen, Titel „New Project -QHI“ (onlyAt, OTHER_SERVER_PAGE). Betroffen ist die zweite Anmeldung
@@ -179,6 +187,14 @@ async function createFakeBank(options = {}) {
 		// Version von HITANS und HITAN, und damit die von HKTAN, die der Kunde schickt. Die Atruvia bietet 7
 		// an, die HypoVereinsbank höchstens 6 (ohne entkoppelte Verfahren, die es erst ab 7 gibt).
 		tanVersion: 7,
+		// Versionen der IBAN-Abfrage (HISPAS, HISPA) und des Saldenabrufs (HISALS). Die HypoVereinsbank bietet
+		// 1 und höchstens 6 an; bis Version 6 nennt der Saldenabruf das Konto mit Nummer und Unterkonto statt
+		// mit der IBAN.
+		spaVersion: 3,
+		balanceVersion: 7,
+		// Die Kontenliste enthält am Ende einen Eintrag ohne Konto, nur mit den Aufträgen, die dem Kunden
+		// insgesamt erlaubt sind – wie bei der HypoVereinsbank.
+		customerEntry: false,
 		// Version der Bankparameter. Erhöht die Bank sie, schickt sie die Parameter bei der nächsten Anmeldung neu.
 		bpdVersion: 78,
 		// Kundensystem-ID, unter der die Bank diese Installation wiedererkennt; null: Sie teilt keine zu.
@@ -251,7 +267,8 @@ async function createFakeBank(options = {}) {
 		seg(segId, 2, { answers: list.map(([code, text, params]) => ({ code, text, params })) }, refSegNr);
 	const parameter = (segId, version, params) => seg(segId, version, { maxTrans: 1, minSigs: 1, secClass: 1, params }, 4);
 
-	const ktv = (a) => ({ accountNumber: a.number, bank: { country: 280, bankId: bank.blz } });
+	// subAccount: Unterkontomerkmal. Die HypoVereinsbank nennt bei jedem Konto „EUR“.
+	const ktv = (a) => ({ accountNumber: a.number, subAccountId: a.subAccount, bank: { country: 280, bankId: bank.blz } });
 	const kti = (a) => ({ iban: a.iban, bic: a.bic, ...ktv(a) });
 
 	function bpdSegments() {
@@ -307,8 +324,8 @@ async function createFakeBank(options = {}) {
 				})),
 			}),
 			parameter('HICAZS', 1, { maxDays: 450, maxEntryCountAllowed: false, allAccountsAllowed: false, supportedCamtFormats: [CAMT_FORMAT] }),
-			parameter('HISPAS', 3, { individualAccountRetrievalAllowed: true, nationalAccountAllowed: true, structuredPurposeAllowed: false, maxEntriesAllowed: false, reservedPurposePositions: 0, supportedSepaFormats: [] }),
-			"HISALS:0:7:4+1+1+1'",
+			parameter('HISPAS', bank.spaVersion, { individualAccountRetrievalAllowed: true, nationalAccountAllowed: true, structuredPurposeAllowed: false, maxEntriesAllowed: false, reservedPurposePositions: 0, supportedSepaFormats: [] }),
+			`HISALS:0:${bank.balanceVersion}:4+1+1+1'`,
 			"HITABS:0:4:4+1+1+0'",
 		];
 	}
@@ -328,16 +345,27 @@ async function createFakeBank(options = {}) {
 						currency: 'EUR',
 						accountHolder1: a.holder,
 						accountProduct: a.product,
-						// Nur CAMT, kein HKKAZ – wie bei Atruvia
-						allowedTransactions: [
-							{ transId: 'HKSPA', numSignatures: 1 },
-							{ transId: 'HKCAZ', numSignatures: 1 },
-							{ transId: 'HKSAL', numSignatures: 1 },
-						],
+						// Nur CAMT, kein HKKAZ – wie bei Atruvia. transactions: was dieses eine Konto darf, etwa ein
+						// Depot ohne Umsätze und Saldo.
+						allowedTransactions: (a.transactions || ['HKSPA', 'HKCAZ', 'HKSAL']).map((transId) => ({ transId, numSignatures: 1 })),
 					},
 					4,
 				),
 			),
+			...(bank.customerEntry
+				? [
+						seg(
+							'HIUPD',
+							6,
+							{
+								customerId: bank.userId,
+								accountHolder1: bank.accounts[0].holder,
+								allowedTransactions: ['HKSPA', 'HKCAZ', 'HKSAL', 'HKTAN'].map((transId) => ({ transId, numSignatures: 1 })),
+							},
+							4,
+						),
+					]
+				: []),
 		];
 	}
 
@@ -569,9 +597,10 @@ async function createFakeBank(options = {}) {
 		}
 
 		// --- IBAN/BIC der Konten
-		if (find('HKSPA')) {
+		const hkspa = find('HKSPA');
+		if (hkspa) {
 			const sepaAccounts = bank.accounts.map((a) => ({ isSepaAccount: true, iban: a.iban, bic: a.bic, ...ktv(a) }));
-			return reply(answers('HIRMG', undefined, [received]), answers('HIRMS', 3, [[20, 'Auftrag ausgeführt.']]), seg('HISPA', 3, { sepaAccounts }, 3));
+			return reply(answers('HIRMG', undefined, [received]), answers('HIRMS', 3, [[20, 'Auftrag ausgeführt.']]), seg('HISPA', hkspa.header.version, { sepaAccounts }, 3));
 		}
 
 		// --- Umsätze (CAMT)

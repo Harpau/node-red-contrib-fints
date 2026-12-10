@@ -28,22 +28,24 @@ nicht mehr an die Bibliothek weiter, die daran hängen bleiben kann (`lib/answer
 ist der Nutzer am 10.12.2026 gegen die HypoVereinsbank gelaufen, und das Log zeigte die Ursache: Die
 Bibliothek schickt nach der ersten Antwort an die Adresse aus den Bankparametern, und unter der antwortet
 bei dieser Bank kein FinTS-Server. 0.2.2-beta.3 schickt deshalb jede Anfrage an die eingestellte FinTS-URL
-(`_requestAddress` in `lib/session.js`). Ob die Anmeldung damit gelingt, zeigt erst ein Abruf des Nutzers:
-Gegen eine echte Bank ist beta.3 nicht gelaufen. Von beta.2 kam bei der HypoVereinsbank die erste Anmeldung
-der Erstanmeldung samt Dialogende an, mehr nicht; gegen die VR-Bank lief keine Fassung nach 0.2.1-beta.1.
+(`_requestAddress` in `lib/session.js`). Damit ist dem Nutzer am 10.12.2026 die Erstanmeldung bei der
+HypoVereinsbank gelungen, mit TAN-Eingabe: *Konten und TAN-Verfahren* lieferte drei Konten. Umsätze und
+Kontostand sind dort noch nicht abgerufen, und gegen die VR-Bank lief keine Fassung nach 0.2.1-beta.1.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-viermal gelaufen,** jedes Mal ausgelöst vom Nutzer gegen dieselbe VR-Bank: am 29.11.2026 mit 0.2.0-beta.1
-(Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
+fünfmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Viermal gegen dieselbe VR-Bank: am 29.11.2026
+mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
 Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
 Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“) und am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
 Kontostand, Konten und TAN-Verfahren). Alles funktionierte; die Bank verlangt aber für
-jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Dazu kommen drei Versuche gegen die HypoVereinsbank am
-09. und 10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung scheiterten. **Was in einem gewöhnlichen Abruf nicht vorkommt, ist
+jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Einmal gegen die HypoVereinsbank: am 10.12.2026 mit
+0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren), nach drei Versuchen am 09. und
+10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung scheiterten. **Was in einem
+gewöhnlichen Abruf nicht vorkommt, ist
 nur gegen die Testbank gelaufen:** die Anmeldesperre nach einer abgelehnten Anmeldung samt den Korrekturen aus
 0.2.0, die Erkennung unlesbarer Umsätze, Umsätze in Teillieferungen (ob es sie in einem echten Lauf gab, ist
-nicht bekannt), die strenge Liste der gesehenen Buchungen, `msg.resetAuthBlock`, die
-Schwärzung der TAN in der Debug-Ausgabe (Benutzerkennung, Kunden-ID, Produkt-ID und PIN standen im Log des
-Laufs gegen die HypoVereinsbank vom 10.12.2026 als `***`, so wie `lib/redact.js` sie ersetzt). Was darüber
+nicht bekannt), die strenge Liste der gesehenen Buchungen, `msg.resetAuthBlock`. Die Schwärzung der
+Debug-Ausgabe lief in den Läufen gegen die HypoVereinsbank vom 10.12.2026: Benutzerkennung, Kunden-ID,
+Produkt-ID, PIN und TAN standen in den Logs, die der Nutzer kopierte, als `***`. Was darüber
 hinaus über die Atruvia-Server bekannt ist, stammt aus Erfahrungsberichten, nicht aus eigener Beobachtung.
 Meldet der Nutzer weitere Ergebnisse aus echten Läufen, gehören sie in die Testbank und in den Abschnitt
 „Wissen über FinTS und Atruvia“.
@@ -152,7 +154,10 @@ einen `Proxy` an die Bibliothek: Ob das unter Node.js 18 genauso geht, zeigt ers
   Antwort wird vor dem Verschicken verändert (`alterAnswer`). In ihren Bankparametern kann sie eine andere
   Adresse nennen (`announced`) und nur unter einer Adresse antworten (`onlyAt`); unter jeder anderen kommt
   dann die Seite, die an der HypoVereinsbank beobachtet ist (`OTHER_SERVER_PAGE`). Das TAN-Verfahren bietet
-  sie auf Wunsch mit HKTAN Version 6 an statt mit 7 (`tanVersion`). Sie nimmt nur Nachrichten an, deren Signatur-
+  sie auf Wunsch mit HKTAN Version 6 an statt mit 7 (`tanVersion`), IBAN-Abfrage und Saldenabruf in älteren
+  Versionen (`spaVersion`, `balanceVersion`); Konten können ein Unterkontomerkmal tragen und eigene Aufträge
+  erlauben (`subAccount`, `transactions`), und die Kontenliste kann mit einem Eintrag ohne Konto enden
+  (`customerEntry`). Sie nimmt nur Nachrichten an, deren Signatur-
   und Verschlüsselungskopf an den vier Stellen berichtigt sind (`strictEnvelope`, `readEnvelope`): eine
   Vorsichtsmaßnahme der Tests, kein beobachtetes Bankverhalten.
 
@@ -356,8 +361,9 @@ So wurde das Testpaket 0.2.2-beta.2 am 10.12.2026 gebaut und geprüft:
 So wurde das Testpaket 0.2.2-beta.3 am 10.12.2026 gebaut und geprüft:
 
 - Gebaut aus `3043270` (`npm pack`, 55.100 Bytes), bytegleich mit einem Bau aus dem sauberen Export des Commits
-  (SHA-256 `ac0b8eecc00f975d6572f0b11181f6be6957583d242a286dfedcb54af0696ea5`). Der Commit danach ändert nur
-  diese Datei.
+  (SHA-256 `ac0b8eecc00f975d6572f0b11181f6be6957583d242a286dfedcb54af0696ea5`). Die Commits danach ändern nur
+  Tests und Dokumentation, nicht `lib/` und `nodes/`. Mit diesem Paket ist der Nutzer am selben Tag gegen
+  die HypoVereinsbank gelaufen.
 - Geprüft wie 0.2.2-beta.2: in ein leeres Verzeichnis installiert (Abhängigkeiten wie in der Lock-Datei) und
   mit den installierten Dateien gegen die Testbank abgerufen; Upload in ein leeres Node-RED 5.0.10
   (Node.js 26.12.1) mit Konten, 4 und 1 Buchungen, „nur neue Buchungen“ und einer HTML-Seite statt einer
@@ -458,8 +464,35 @@ HypoVereinsbank (UniCredit), zweite Bank des Nutzers:
   Prozess 2, TAN bis sechs Stellen, ohne TAN-Medium. Umsätze als CAMT (HICAZS Version 1, camt.052.001.08, bis
   370 Tage zurück) und als MT940 (HIKAZS 4 bis 6), Kontostand HISALS 3 bis 6, HISPAS Version 1. Eine TAN
   verlangen laut HIPINS unter anderem HKCAZ, HKKAZ und HKSAL, nicht HKSPA und HKTAN. Die Nachricht ging mit
-  den berichtigten Köpfen hinaus und wurde so angenommen. Wie die Bank die zweite Anmeldung beantwortet, ist
-  noch nicht beobachtet.
+  den berichtigten Köpfen hinaus und wurde so angenommen.
+- **Erstanmeldung gelungen am 10.12.2026 mit 0.2.2-beta.3** (*Konten und TAN-Verfahren*, Debug-Log vom Nutzer
+  kopiert; sein Name und seine Kontonummern gehören nicht in diese Datei). Der Ablauf:
+  - Im Log steht einmal die Zeile zur abweichenden Adresse; alle Anfragen gingen an die eingestellte.
+  - Zweite Anmeldung (Verfahren 904, HKTAN Version 6, Prozess 4, Bezug HKIDN, mit der eben zugeteilten
+    Kundensystem-ID): Die Bank antwortet 0020 „Dialoginitialisierung erfolgreich.“ und 3060, zum HKVVB 1040
+    und 3920 (904), zum HKTAN 0030 „Auftrag empfangen - Sicherheitsfreigabe erforderlich“. Dazu ein HITAN in
+    Version 6 mit Auftragsreferenz, dem Text „Die TAN mit der ID … wurde versandt. Bitte überprüfen Sie die
+    übermittelten Auftragsdaten. Sind diese Auftragsdaten korrekt, geben Sie die appTAN ein.“ und einer
+    Frist (75 Minuten nach der Anfrage). Die Bankparameter kamen in dieser Antwort noch einmal, jetzt mit
+    Version 87; in der ersten Anmeldung ohne TAN-Verfahren trugen sie Version 1.
+  - TAN eingereicht nach 31 Sekunden (HKTAN Prozess 2 mit der Referenz): 0010 „Nachricht
+    entgegengenommen.“, 1050 „UPD nicht mehr aktuell. Aktuelle Version folgt.“, HIUPA (UPD-Version 25) und die
+    Kontenliste, HITAN Prozess 2. Einen eigenen Code für „TAN gültig“ gab es nicht.
+  - Kontenliste (HIUPD Version 6): ein Depot (Kontoart 30, ohne HKCAZ, HKKAZ und HKSAL) und zwei
+    Kontokorrentkonten (Kontoart 2, mit HKSAL, HKKAZ und HKCAZ), jedes mit IBAN und dem Unterkontomerkmal
+    `EUR`, die Kontonummer zehnstellig mit führenden Nullen. Dahinter ein vierter Eintrag ohne Konto, nur mit
+    Kunden-ID und den Aufträgen, die dem Kunden insgesamt erlaubt sind; lib-fints zählt ihn nicht als Konto.
+  - HKSPA ging in Version 1 hinaus (mehr bietet die Bank nicht an), HISPA kam in Version 1 zurück, je Konto
+    mit IBAN, BIC `HYVEDEMMXXX`, Kontonummer und Unterkonto `EUR`. Dann HKEND, 0100 „Dialog beendet.“
+  - Der Node meldete „mit HypoVereinsbank synchronisiert, 3 Konto/Konten“.
+  - Im Debug-Log steht das Segment mit dem Ergebnis eines Auftrags als `PARTED` mit `rawData`. Das ist kein
+    Fehler: lib-fints hält es so zurück, bis feststeht, ob Teillieferungen folgen, und dekodiert es danach
+    (`handlePartedMessages` in `dialog.js`); die Debug-Ausgabe erscheint vorher.
+  - Nicht beobachtet: ein Umsatz- oder Saldenabruf (laut HIPINS verlangen beide eine TAN), ob die Bank bei
+    der nächsten Anmeldung wieder eine TAN verlangt, und wie der Nutzer die TAN übergeben hat (vorgeschlagen
+    war der Weg über `http in`, siehe „Offene Punkte“). Für Umsätze wählt lib-fints CAMT, wenn das Konto
+    HKCAZ darf (`getAccountStatements`, `preferCamt`); beide Kontokorrentkonten dürfen es. Den Saldo ruft
+    sie bis HKSAL Version 6 mit Kontonummer und Unterkonto ab statt mit der IBAN (`balanceInteraction.js`).
 - Was bis zum 10.12.2026 über die Seite vermutet wurde, war falsch, und zwar dreimal: ein System vor dem
   FinTS-Server, das Anfragen nach ihrer Form aussortiert; der Inhalt der signierten Nachricht; die vier
   Stellen in Signatur- und Verschlüsselungskopf. Der Fehler dahinter: Der Stacktrace vom 09.12.2026 wurde so
@@ -715,23 +748,25 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- HypoVereinsbank: Die Ursache der gescheiterten Erstanmeldung ist gefunden und in 0.2.2-beta.3 behoben
-  (siehe „Wissen über FinTS und Atruvia“); gegen die Bank gelaufen ist die Behebung nicht. Nächster Schritt:
-  Der Nutzer installiert 0.2.2-beta.3 und löst *Konten und TAN-Verfahren* mit eingeschalteter Debug-Option
-  aus. Dann ist erstmals zu sehen, wie die Bank die zweite Anmeldung beantwortet, die mit dem Verfahren 904
-  und HKTAN Version 6: nach den Berichten mit 3060 und der Aufforderung zur Freigabe, hier vermutlich als
-  TAN-Eingabe über `msg.tan`, weil die Bank kein entkoppeltes Verfahren anbietet. Gegen die Testbank läuft
-  dieser Ablauf (Test „wie die HypoVereinsbank“); deren Antworten auf die Anmeldung sind dabei die der
-  Atruvia, nicht beobachtete der HypoVereinsbank. Was der Lauf zeigt, gehört in die Testbank und in diese
-  Datei. Die beiden Prüfskripte waren Wegwerfskripte außerhalb des Repositorys (Regel 1: Im Repository
-  spricht nichts mit einer echten Bank) und gaben sich in keiner Form als Browser aus; das bleibt so.
+- HypoVereinsbank: Die Erstanmeldung gelingt seit 0.2.2-beta.3 (siehe „Wissen über FinTS und Atruvia“).
+  Nächster Schritt: Der Nutzer ruft dort *Kontostand* und *Umsätze* für eines der Kontokorrentkonten ab. Dann
+  ist zu sehen, ob die Bank bei jeder Anmeldung eine TAN verlangt (nach den Berichten ja, danach 3076 für
+  die Aufträge des Dialogs) oder zusätzlich für den Auftrag, und ob HKSAL Version 6 mit Kontonummer und
+  Unterkonto und HKCAZ so ankommen, wie lib-fints sie baut. Gegen die Testbank läuft dieser Ablauf (Test „wie
+  die HypoVereinsbank“); deren Antworten sind dabei die der Atruvia, nicht beobachtete der HypoVereinsbank.
+  Für das Log eines Umsatzabrufs gilt: Es enthält die Buchungen. Gebraucht werden daraus nur die
+  Rückmeldungen (HIRMG, HIRMS) und die Fehlermeldung, nicht die Umsätze. Was der Lauf zeigt, gehört in die
+  Testbank und in diese Datei. Die beiden Prüfskripte waren Wegwerfskripte außerhalb des Repositorys (Regel 1:
+  Im Repository spricht nichts mit einer echten Bank) und gaben sich in keiner Form als Browser aus; das
+  bleibt so.
 - Die README sagt nicht, wie eine TAN im laufenden Flow an den wartenden Node kommt. Ein Deploy in dieser
   Zeit bricht das Warten ab; es braucht also einen Weg ohne Deploy. Ausprobiert am 10.12.2026 im
   eingebetteten Node-RED 5.0.10 mit dem Paket 0.2.2-beta.3 gegen die Testbank (Verfahren 904, HKTAN
   Version 6): ein `http in`-Node (`GET /fints-tan`), dahinter ein Function-Node, der `{ tan }` aus
   `msg.req.query.tan` an den FinTS-Node gibt und die Anfrage über `http response` beantwortet. Zustände:
-  `synchronizing`, `tan-required`, `approved`, `done`. Gehört in README und Beispiel, sobald der Lauf gegen
-  die HypoVereinsbank zeigt, wie die TAN-Eingabe dort wirklich abläuft.
+  `synchronizing`, `tan-required`, `approved`, `done`. Gehört in README und Beispiel; an der
+  HypoVereinsbank ist die TAN-Eingabe seit dem 10.12.2026 gelungen, auf welchem Weg der Nutzer die TAN
+  übergeben hat, ist nicht bekannt.
 - Bei den drei Versuchen gegen die HypoVereinsbank ging die zweite Anmeldung samt PIN an
   `https://hbci.hypovereinsbank.de/`, einen Webserver der Bank, der kein FinTS spricht. Der Rechner gehört
   der Bank, und sie nennt ihn selbst; ob der Nutzer die PIN trotzdem ändern will, entscheidet er.

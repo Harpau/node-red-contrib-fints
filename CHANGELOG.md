@@ -4,7 +4,9 @@
 
 Dritte Testfassung zu 0.2.2, nicht auf npmjs.com. Ein Lauf des Nutzers mit 0.2.2-beta.2 und eingeschalteter
 Debug-Option hat gezeigt, woran die Anmeldung bei der HypoVereinsbank scheitert: nicht an der Nachricht,
-sondern an der Adresse, an die sie ging. Gelaufen ist diese Fassung nur gegen die simulierte Bank.
+sondern an der Adresse, an die sie ging. Nachtrag: Mit dieser Fassung ist dem Nutzer am selben Tag die
+Erstanmeldung bei der HypoVereinsbank gelungen, mit TAN-Eingabe (*Konten und TAN-Verfahren*). Umsätze und
+Kontostand sind dort noch nicht abgerufen, und gegen die VR-Bank ist die Fassung nicht gelaufen.
 
 ### Anfragen gehen nur noch an die eingestellte FinTS-URL
 
@@ -35,6 +37,8 @@ sondern an der Adresse, an die sie ging. Gelaufen ist diese Fassung nur gegen di
 - Die simulierte Bank kann in ihren Bankparametern eine andere Adresse nennen und nur unter ihrer eigenen
   antworten; unter jeder anderen kommt die Seite, die der Nutzer im Log hatte
 - Sie kann das TAN-Verfahren wie die HypoVereinsbank mit HKTAN Version 6 anbieten statt mit Version 7
+- Nachtrag nach dem Lauf gegen die HypoVereinsbank: Die simulierte Bank bildet auch deren Kontenliste nach
+  (Depot, Unterkontomerkmal, Eintrag ohne Konto) und die älteren Versionen von IBAN-Abfrage und Saldenabruf
 - 158 Tests statt 155
 
 ## 0.2.2-beta.2 – 2026-12-10

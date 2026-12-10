@@ -1919,24 +1919,57 @@ test('TAN-Verfahren mit Eingabe: TAN wird angefordert, eingereicht und der Abruf
 	assert.equal(submit.tan, '123456');
 });
 
-test('wie die HypoVereinsbank: fremde Adresse in den Bankparametern, TAN-Eingabe mit HKTAN Version 6', async () => {
-	// Nachgebildet nach den Bankparametern aus dem Lauf des Nutzers am 10.12.2026: das Verfahren 904 mit
-	// TAN-Eingabe, HITANS höchstens in Version 6, als Adresse ein Rechnername für HBCI ohne PIN/TAN. Wie die
-	// Bank die Anmeldung mit diesem Verfahren beantwortet, ist dort noch nicht beobachtet.
-	const APP_TAN = { id: 904, name: 'appTAN-Verfahren', decoupled: false };
-	const { bank, session, events, ctx } = await setup({ ...HVB_LIKE, tanMethods: [APP_TAN], tanVersion: 6, loginNeedsApproval: 'always' });
+// Nachgebildet nach den Läufen des Nutzers gegen die HypoVereinsbank am 10.12.2026 (Namen und Nummern
+// erfunden): das Verfahren 904 mit TAN-Eingabe, HITANS höchstens in Version 6, IBAN-Abfrage in Version 1,
+// Saldenabruf höchstens in Version 6, als Adresse ein Rechnername für HBCI ohne PIN/TAN. Die Kontenliste
+// beginnt mit einem Depot, jedes Konto trägt das Unterkontomerkmal „EUR“, und am Ende steht ein Eintrag ohne
+// Konto. Beobachtet ist dort die Erstanmeldung mit TAN; wie die Bank Umsatz- und Saldenabruf beantwortet,
+// noch nicht – da antwortet die Testbank wie die Server der Atruvia.
+const APP_TAN = { id: 904, name: 'appTAN-Verfahren', decoupled: false };
+const HVB_ACCOUNT = { bic: 'HYVEDEMMXXX', subAccount: 'EUR', holder: 'ERIKA MUSTERMANN' };
+const HVB_BANK = {
+	...HVB_LIKE,
+	tanMethods: [APP_TAN],
+	tanVersion: 6,
+	spaVersion: 1,
+	balanceVersion: 6,
+	customerEntry: true,
+	loginNeedsApproval: 'always',
+	accounts: [
+		{ ...HVB_ACCOUNT, iban: 'DE11700934000000999999', number: '0000999999', product: 'Depot', type: 30, transactions: ['HKSPA', 'HKWPD'] },
+		{ ...HVB_ACCOUNT, iban: GIRO, number: '0000123456', product: 'Kontokorrentkonto', type: 2, transactions: ['HKSAL', 'HKKAZ', 'HKSPA', 'HKCAZ'] },
+		{ ...HVB_ACCOUNT, iban: 'DE29700934000000654321', number: '0000654321', product: 'Kontokorrentkonto', type: 2, transactions: ['HKSAL', 'HKSPA', 'HKCAZ', 'HKKAZ'] },
+	],
+};
+
+test('wie die HypoVereinsbank: Erstanmeldung mit TAN, Depot und Unterkonten, HKTAN 6, HKSPA 1, HKSAL 6', async () => {
+	const { bank, session, events, ctx } = await setup(HVB_BANK);
 	ctx.waitForTan = async () => '123456';
 
 	const info = await session.accounts(ctx);
-	assert.equal(info.accounts.length, 2);
 	assert.deepEqual(info.tanMethods.map((m) => [m.id, m.decoupled, m.selected]), [[904, false, true]]);
 	assert.deepEqual(events.map((e) => e.state), ['synchronizing', 'tan-required', 'approved']);
+	assert.deepEqual(
+		info.accounts.map((a) => [a.iban, a.bic, a.canStatements, a.canBalance]),
+		[
+			['DE11700934000000999999', 'HYVEDEMMXXX', false, false],
+			[GIRO, 'HYVEDEMMXXX', true, true],
+			['DE29700934000000654321', 'HYVEDEMMXXX', true, true],
+		],
+		'drei Konten, der Eintrag ohne Konto zählt nicht; das Depot bietet weder Umsätze noch Saldo',
+	);
+	assert.equal(bank.requests.find((r) => r.ids.includes('HKSPA')).segments.find((s) => s.header.segId === 'HKSPA').header.version, 1);
 
 	const statement = await session.statements(GIRO, '2026-11-01', undefined, ctx);
 	assert.equal(statement.transactions.length, 4);
+	const balance = await session.balance(GIRO, ctx);
+	assert.equal(balance.balance.amount, 1675.01);
+	const hksal = bank.requests.find((r) => r.ids.includes('HKSAL')).segments.find((s) => s.header.segId === 'HKSAL');
+	assert.equal(hksal.header.version, 6);
+	assert.deepEqual([hksal.account.accountNumber, hksal.account.subAccountId, hksal.account.iban], ['0000123456', 'EUR', undefined], 'bis Version 6 mit Nummer und Unterkonto');
+	await rejectsWithCode(session.statements('DE11700934000000999999', '2026-11-01', undefined, ctx), 'ACCOUNT');
 
 	const tanSegments = bank.requests.filter((r) => r.hktan).map((r) => r.hktan.header.version);
-	assert.ok(tanSegments.length >= 4, 'Anmeldung und TAN, je für die Erstanmeldung und den Abruf');
 	assert.deepEqual([...new Set(tanSegments)], [6], 'HKTAN geht in der Version hinaus, die die Bank anbietet');
 	assert.deepEqual([...new Set(bank.urls)], [HVB_LIKE.onlyAt]);
 });

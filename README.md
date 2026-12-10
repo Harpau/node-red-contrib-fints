@@ -12,9 +12,10 @@ Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.
 > jede Anfrage an die eingestellte FinTS-URL, auch wenn die Bank in ihren Bankparametern eine andere Adresse
 > nennt, und füllt Signatur- und Verschlüsselungskopf jeder Nachricht so, wie andere FinTS-Programme es tun.
 > Anlass ist die HypoVereinsbank: Dort scheiterte die Erstanmeldung, weil die Bibliothek die zweite Anmeldung
-> an eine Adresse schickte, unter der kein FinTS-Server für PIN/TAN antwortet. Ob die Anmeldung dort jetzt
-> gelingt, ist nicht ausprobiert: Die Testfassung ist nur gegen eine simulierte Bank gelaufen, nicht gegen
-> die HypoVereinsbank und nicht gegen die VR-Bank. Gegen eine
+> an eine Adresse schickte, unter der kein FinTS-Server für PIN/TAN antwortet. Mit dieser Testfassung ist die
+> Erstanmeldung dort am 10.12.2026 gelungen, mit TAN-Eingabe (*Konten und TAN-Verfahren*); Umsätze und
+> Kontostand sind bei dieser Bank noch nicht abgerufen. Gegen die VR-Bank ist die Testfassung nicht gelaufen,
+> sonst nur gegen eine simulierte Bank. Gegen eine
 > echte VR-Bank erprobt ist 0.2.1: Dort liefen am 07.12.2026 die Abrufe *Umsätze*, *Kontostand* und *Konten und
 > TAN-Verfahren*, und zwar mit der Testfassung 0.2.1-beta.1, von der sich 0.2.1 nur in Versionsnummer und
 > Dokumentation unterscheidet. Mit „nur neue Buchungen“ lief dort zuletzt 0.2.0 am 02.12.2026. Nur gegen die
@@ -330,16 +331,17 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 
 ## Grenzen
 
-- Erprobt ist eine einzige Bank: eine VR-Bank (Atruvia) mit dem Verfahren 946 „SecureGo plus
-  (Direktfreigabe)“ und Umsätzen im Format CAMT, in vier Läufen am 29.11., 01.12., 02.12. und 07.12.2026.
-  Andere Banken, TAN-Verfahren mit TAN-Eingabe und das Format MT940 sind gegen keine echte Bank gelaufen.
+- Mit Umsätzen und Kontostand erprobt ist eine einzige Bank: eine VR-Bank (Atruvia) mit dem Verfahren 946
+  „SecureGo plus (Direktfreigabe)“ und Umsätzen im Format CAMT, in vier Läufen am 29.11., 01.12., 02.12. und
+  07.12.2026. Eine TAN-Eingabe ist nur einmal gelaufen, bei der Erstanmeldung an der HypoVereinsbank (siehe
+  unten), für einen Auftrag noch nie. Das Format MT940 ist gegen keine echte Bank gelaufen.
   lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken stehen dort nicht.
-- Die HypoVereinsbank funktioniert bisher nicht. Bis 0.2.2-beta.2 scheiterte die Erstanmeldung, weil die
-  zweite Anmeldung an die Adresse aus den Bankparametern ging (`hbci.hypovereinsbank.de`), unter der eine
-  HTML-Seite antwortet statt FinTS (Versuche am 09. und 10.12.2026). Die erste Anmeldung kommt an: Dem
-  erprobten Zugang erlaubt die Bank das TAN-Verfahren 904 „appTAN-Verfahren“. Seit 0.2.2-beta.3 gehen alle Anfragen an die
-  eingestellte FinTS-URL (`https://hbci-01.hypovereinsbank.de/bank/hbci`, Bankleitzahl 70020270); ob die
-  Anmeldung damit gelingt und wie die TAN-Eingabe dort abläuft, ist noch nicht ausprobiert.
+- Bei der HypoVereinsbank ist bisher nur die Erstanmeldung mit dem Abruf *Konten und TAN-Verfahren* gelaufen
+  (10.12.2026, 0.2.2-beta.3, Verfahren 904 „appTAN-Verfahren“ mit TAN-Eingabe über `msg.tan`,
+  FinTS-URL `https://hbci-01.hypovereinsbank.de/bank/hbci`, Bankleitzahl 70020270). Umsätze und Kontostand
+  sind dort noch nicht abgerufen. Bis 0.2.2-beta.2 scheiterte schon die Erstanmeldung, weil die zweite
+  Anmeldung an die Adresse aus den Bankparametern ging (`hbci.hypovereinsbank.de`), unter der eine HTML-Seite
+  antwortet statt FinTS.
 - Verteilt eine Bank die Umsätze auf mehrere Nachrichten, holt der Node alle Teile oder meldet einen Fehler.
   Das ist nur gegen die simulierte Bank gelaufen; ob es in den echten Läufen vorkam, ist nicht bekannt.
 - Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto
