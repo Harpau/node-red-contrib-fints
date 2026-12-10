@@ -325,6 +325,20 @@ So wurde das Testpaket 0.2.2-beta.1 am 09.12.2026 gebaut und geprüft:
   andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1. Die Skripte waren Wegwerfskripte außerhalb des
   Repositorys.
 
+So wurde das Testpaket 0.2.2-beta.2 am 10.12.2026 gebaut und geprüft:
+
+- Gebaut aus `abdda1e` (`npm pack`, 54.336 Bytes), bytegleich mit einem Bau aus dem sauberen Export des Commits
+  (SHA-256 `694165ba55462dca1ae65c4caa48de6adf4a2ad53d43215c9c795d2bf0d5f509`). Der Commit danach ändert nur
+  diese Datei.
+- Geprüft wie 0.2.2-beta.1: in ein leeres Verzeichnis installiert (Abhängigkeiten wie in der Lock-Datei) und
+  mit den installierten Dateien gegen die Testbank abgerufen; Upload in ein leeres Node-RED 5.0.10
+  (Node.js 26.12.1) mit Konten, 4 und 1 Buchungen, „nur neue Buchungen“ und einer HTML-Seite statt einer
+  Antwort; dazu der ganze Weg mit dem echten `fetch` gegen einen lokalen HTTPS-Server. Die Testbank nahm dabei
+  nur Nachrichten mit berichtigten Köpfen an: Im Node-RED-Lauf waren es 34 signierte Anfragen, alle berichtigt,
+  die letzte mit der zugeteilten Kundensystem-ID im Verschlüsselungskopf.
+- Nicht geprüft: der Umstieg von einem installierten 0.2.1 oder 0.2.2-beta.1 und andere Fassungen als
+  Node-RED 5.0.10 mit Node.js 26.12.1.
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
