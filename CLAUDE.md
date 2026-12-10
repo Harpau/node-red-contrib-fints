@@ -936,6 +936,20 @@ Eigenheiten von Node-RED:
   Konto“). Bittet man den Nutzer um ein Log: Es enthält Namen, Kontonummern, Buchungen und die
   Benutzerkennung, die die Bank nennt. Gebraucht werden nur die Rückmeldungen (HIRMG, HIRMS), die Versionen
   der Aufträge und die Fehlermeldung.
+- Zwei Wünsche des Nutzers vom 10.12.2026 für den Bankzugang, noch nicht gebaut und noch nicht entschieden,
+  ob vor oder nach 0.2.2 (empfohlen: danach, damit 0.2.2 bleibt, was gegen die drei Banken gelaufen ist):
+  - Die Produkt-ID beim Anlegen eines weiteren Bankzugangs aus einem vorhandenen übernehmen. Geht allein im
+    Editor: Die Produkt-ID ist ein Credential vom Typ `text`, und `GET /credentials/fints-config/<id>` liefert
+    sie dem Editor im Klartext (nachgesehen am 10.12.2026 mit Node-RED 5.0.10; die PIN kommt nur als
+    `has_pin`). Für einen Bankzugang, der in derselben Sitzung angelegt und noch nicht deployt ist, steht der
+    Wert im Editor selbst (`RED.nodes.node(id).credentials`).
+  - Hilfe bei der Wahl des TAN-Verfahrens. Welche Verfahren die Bank dem Zugang erlaubt, weiß der Node erst
+    nach der ersten Anmeldung, und abgelegt wird das bisher erst nach der ganzen Erstanmeldung. Vorschlag:
+    die Verfahren nach der ersten Anmeldung ablegen, auch wenn die Wahl dann scheitert, über einen
+    Admin-Endpunkt an den Editor geben und dort als Auswahl anbieten, mit den TAN-Medien, soweit bekannt.
+    Keine Anmeldung aus dem Editor heraus: Die liefe an Flow und Anmeldesperre vorbei. Bei den drei Banken
+    des Nutzers war je genau ein Verfahren erlaubt; gefehlt hat dort die Bezeichnung des TAN-Mediums, und die
+    nennt die Bank erst nach einer gelungenen Anmeldung (siehe den nächsten Punkt).
 - Ohne eingetragene Bezeichnung kommt der Node bei einer Bank mit Pflichtangabe nicht weiter: Der Nutzer muss
   sie kennen. Abrufen ließe sie sich vorab mit einem eigenen Dialog für HKTAB (siehe „Eigenheiten von
   lib-fints“, Pull Request 55 dort); sobald die Bibliothek das anbietet, kann der Node die Namen selbst holen
