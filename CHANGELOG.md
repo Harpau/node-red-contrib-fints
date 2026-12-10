@@ -1,5 +1,48 @@
 # Änderungen
 
+## 0.2.2-beta.4 – 2026-12-10
+
+Vierte Testfassung zu 0.2.2, nicht auf npmjs.com. Anlass ist eine dritte Bank: Bei einer Sparkasse lehnte
+die Bank am 10.12.2026 die Anmeldung mit 0.2.2-beta.3 ab – 9955 „Auftrag nicht ausgeführt - Die
+Gerätebezeichnung ist unbekannt.“ Gegen eine echte Bank ist diese Fassung noch nicht gelaufen. Mit
+0.2.2-beta.3 lief am selben Tag ein Abruf gegen die VR-Bank.
+
+### Das TAN-Medium steht schon in der Anmeldung
+
+- Manche TAN-Verfahren verlangen die Bezeichnung eines TAN-Mediums, also des Geräts oder der Karte, mit der
+  freigegeben wird; so das pushTAN-Verfahren der Sparkassen. Die Bezeichnung muss dann schon in der Anmeldung
+  stehen. Bisher trug der Node sie erst nach der Anmeldung ein, wenn die Bank ihre TAN-Medien genannt hatte.
+  Bis dahin schickte die Bibliothek lib-fints den Namen `default`, den sie erfindet, wenn keine Bezeichnung
+  gewählt ist – auch dann, wenn im Bankzugang eine stand. Die Sparkasse kennt kein TAN-Medium dieses Namens
+  und lehnte die Anmeldung ab
+- Jetzt gilt die Bezeichnung aus dem Feld *TAN-Medium* des Bankzugangs von der ersten Anmeldung mit dem
+  TAN-Verfahren an, auch bevor die Bank ihre Liste genannt hat und auch, wenn sie keine nennt
+- Verlangt das Verfahren eine Bezeichnung und steht keine im Bankzugang, endet der Abruf mit dem Fehler
+  `CONFIG`, bevor sich der Node mit dem TAN-Verfahren anmeldet. Eine Anmeldung mit erfundener Bezeichnung
+  gibt es nicht mehr: Die Bank lehnte sie ab, und eine abgelehnte Anmeldung sperrt weitere Versuche
+- Eine Bezeichnung, die sich mit FinTS nicht übertragen lässt (Zeichen außerhalb von ISO 8859-1, etwa
+  typografische Anführungszeichen, oder mehr als 32 Zeichen), weist der Node ebenfalls vorher ab. Einen
+  Umlaut aus zwei Zeichen, wie er aus Dateinamen unter macOS kommt, fügt er zu einem zusammen
+- Nimmt die Bank die Anmeldung mit einer Bezeichnung an, die ihre eigene Liste der TAN-Medien nicht nennt,
+  bleibt es bei der Bezeichnung; im Log steht ein Hinweis
+- Für Verfahren ohne TAN-Medium ändert sich nichts; so ist es bei den Volks- und Raiffeisenbanken und bei der
+  HypoVereinsbank. Wer bei einer Bank mit Pflichtangabe bisher ohne Eintrag auskam, weil sie den Namen
+  `default` hinnahm, trägt ihn jetzt selbst ein
+
+### Dokumentation
+
+- README: Abschnitt zu Sparkassen; was die Anzeige „Komplettzugriff“ im Online-Banking der Sparkasse bedeutet
+  und dass der Node nur liest; `tanMedia` in `msg.tanMethods`
+- Hilfetext zum Feld *TAN-Medium* im Bankzugang
+
+### Tests
+
+- Die simulierte Bank kann für ein TAN-Verfahren die Bezeichnung eines TAN-Mediums verlangen oder freistellen,
+  nennt ihre TAN-Medien auf Anfrage (HKTAB) und lehnt eine unbekannte Bezeichnung so ab wie die Sparkasse
+- Ein Test hält fest, dass lib-fints 1.6.0 den Namen `default` schickt: Ändert eine neue Fassung das,
+  schlägt er fehl
+- 168 Tests, 10 mehr als in 0.2.2-beta.3. Gelaufen lokal unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10
+
 ## 0.2.2-beta.3 – 2026-12-10
 
 Dritte Testfassung zu 0.2.2, nicht auf npmjs.com. Ein Lauf des Nutzers mit 0.2.2-beta.2 und eingeschalteter

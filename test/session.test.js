@@ -1981,6 +1981,190 @@ test('wie die HypoVereinsbank: Erstanmeldung mit TAN, Depot und Unterkonten, HKT
 	assert.deepEqual([...new Set(bank.urls)], [HVB_LIKE.onlyAt]);
 });
 
+// Wie die Sparkasse im Lauf des Nutzers am 10.12.2026 (0.2.2-beta.3): Das TAN-Verfahren verlangt
+// die Bezeichnung eines TAN-Mediums, und eine unbekannte lehnt die Bank ab. Beobachtet ist die Ablehnung mit
+// ihren Codes und Texten. Die Nummer 923, der Name des Verfahrens, die App-Freigabe und die Bezeichnung
+// „Alle Geräte“ stammen aus Berichten zu anderen Programmen.
+const PUSH_TAN = { id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 1 };
+const SPARKASSE_LIKE = { tanMethods: [PUSH_TAN], tanMedia: ['Alle Geräte'], loginNeedsApproval: true };
+// So stand es im Log des Nutzers.
+const UNKNOWN_MEDIA =
+	'Die Bank hat „Anmeldung/Synchronisation“ abgelehnt: [9955] Auftrag nicht ausgeführt - Die Gerätebezeichnung ist unbekannt. (MBV07390100255) · [9800] Dialog abgebrochen · [9050] Die Nachricht enthält Fehler. · [3920] Zugelassene Zwei-Schritt-Verfahren für den Benutzer. · [3905] Es wurde keine Challenge erzeugt.';
+/** Die Bezeichnungen des TAN-Mediums in allen Anfragen mit HKTAN, die die Bank zum Verfahren 923 bekommen hat. */
+const sentMedia = (bank) => bank.requests.filter((r) => r.secFunc === 923 && r.hktan).map((r) => r.hktan.tanMedia);
+
+test('lib-fints schickt für ein Pflicht-TAN-Medium den erfundenen Namen „default“', async () => {
+	// Hält fest, wovor _chooseTanMedia und _applyTanMedia schützen: Mit 0.2.2-beta.3 ging so die Anmeldung bei
+	// der Sparkasse hinaus, und die Bank lehnte sie ab. Erfindet eine neue Fassung der Bibliothek keinen Namen
+	// mehr, schlägt der Test fehl; ohne Bezeichnung anzumelden bleibt trotzdem falsch.
+	const lib = await loader.load();
+	const bank = await createFakeBank({ ...SPARKASSE_LIKE, strictEnvelope: false });
+	globalThis.fetch = bank.fetch;
+	const config = lib.FinTSConfig.forFirstTimeUse('PRODUCT123', '0.2.2', 'https://fints.bank.test/cgi-bin/hbciservlet', bank.blz, bank.userId, bank.pin);
+	const client = new lib.FinTSClient(config);
+	assert.equal((await client.synchronize()).success, true);
+	client.selectTanMethod(923);
+
+	const response = await client.synchronize();
+
+	assert.deepEqual(sentMedia(bank), ['default']);
+	assert.equal(response.success, false);
+	assert.deepEqual(response.bankAnswers.map((a) => a.code).sort(), [3905, 3920, 9050, 9800, 9955]);
+});
+
+test('wie die Sparkasse: ohne eingetragenes TAN-Medium gibt es keine Anmeldung mit dem TAN-Verfahren', async () => {
+	const { bank, session, store, ctx } = await setup(SPARKASSE_LIKE);
+
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'CONFIG', err.message);
+		assert.match(err.message, /^Das TAN-Verfahren 923 „pushTAN 2\.0“ verlangt die Bezeichnung eines TAN-Mediums\./);
+		assert.match(err.message, /im Bankzugang unter „TAN-Medium“ eintragen/);
+		assert.match(err.message, /Sparkassen mit pushTAN meist „Alle Geräte“/);
+		return true;
+	});
+
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKSYN', 'HKEND'], 'nur die erste Anmeldung ohne TAN-Verfahren');
+	assert.equal(bank.unknownMedia, 0);
+	assert.equal(store.data.authFailures || 0, 0, 'nichts abgelehnt, also nichts gezählt');
+
+	// Danach trägt der Nutzer die Bezeichnung ein und deployt: Es geht ohne Sperre weiter.
+	const later = await setup(bank, { tanMediaName: 'Alle Geräte' }, store);
+	assert.equal((await later.session.accounts(later.ctx)).accounts.length, 2);
+});
+
+test('wie die Sparkasse: mit eingetragenem TAN-Medium gelingt die Erstanmeldung, und jede Anfrage nennt es', async () => {
+	const { bank, session, store, events, logs, ctx } = await setup(SPARKASSE_LIKE, { tanMediaName: 'Alle Geräte' });
+
+	const info = await session.accounts(ctx);
+
+	assert.equal(info.accounts.length, 2);
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKSYN', 'HKEND', 'HKIDN+HKVVB+HKTAN', 'HKTAN', 'HKTAN', 'HKTAN', 'HKSPA', 'HKTAB', 'HKEND']);
+	const login = bank.requests.find((r) => r.secFunc === 923);
+	assert.equal(login.hktan.tanMedia, 'Alle Geräte', 'schon die Anmeldung nennt die Bezeichnung');
+	assert.ok(login.raw.includes("+Alle Ger\xe4te'"), 'als ISO 8859-1, das ä in einem Byte');
+	assert.deepEqual(sentMedia(bank), ['Alle Geräte', 'Alle Geräte', 'Alle Geräte', 'Alle Geräte'], 'auch die Statusabfragen');
+	assert.equal(bank.unknownMedia, 0);
+	assert.deepEqual(info.tanMethods, [{ id: 923, name: 'pushTAN 2.0', decoupled: true, selected: true, tanMedia: ['Alle Geräte'] }]);
+	assert.equal(store.data.tanMediaName, 'Alle Geräte');
+	assert.ok(events.some((e) => e.state === 'approval-required'));
+	assert.ok(!logs.some((l) => l.text.includes('Liste der TAN-Medien')), 'die Liste nennt die Bezeichnung, also kein Hinweis');
+
+	// Neue Sitzung mit dem abgelegten Stand, das Feld im Bankzugang inzwischen leer: Es gilt die Bezeichnung
+	// aus der Erstanmeldung.
+	const later = await setup(bank, {}, store);
+	const statement = await later.session.statements(GIRO, '2026-11-01', undefined, later.ctx);
+	const balance = await later.session.balance(GIRO, later.ctx);
+	assert.equal(statement.transactions.length, 4);
+	assert.equal(balance.balance.amount, 1675.01);
+	assert.ok(sentMedia(bank).length > 4);
+	assert.deepEqual([...new Set(sentMedia(bank))], ['Alle Geräte'], 'keine Anfrage ohne oder mit erfundener Bezeichnung');
+	assert.equal(bank.unknownMedia, 0);
+});
+
+test('wie die Sparkasse: eine unbekannte Bezeichnung lehnt die Bank ab, und das zählt für die Anmeldesperre', async () => {
+	const { bank, session, store, logs, ctx } = await setup(SPARKASSE_LIKE, { tanMediaName: 'Handy' });
+
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'BANK', err.message);
+		assert.equal(err.message, UNKNOWN_MEDIA, 'die Meldung, die der Nutzer von der Sparkasse bekam');
+		return true;
+	});
+
+	assert.deepEqual(sentMedia(bank), ['Handy']);
+	assert.equal(bank.unknownMedia, 1);
+	assert.equal(store.data.authFailures, 1);
+	assert.ok(logs.some((l) => l.level === 'warn' && l.text.includes('Anmeldung von der Bank abgelehnt')));
+	await rejectsWithCode(session.accounts(ctx), 'AUTH_BLOCKED');
+	assert.equal(bank.unknownMedia, 1, 'kein zweiter Versuch');
+});
+
+test('ein TAN-Medium, das sich nicht übertragen lässt, weist der Node vor der Anmeldung ab', async () => {
+	for (const name of ['Erikas iPhone – privat', 'Erikas „Handy“', 'x'.repeat(33)]) {
+		const { bank, session, store, ctx } = await setup(SPARKASSE_LIKE, { tanMediaName: name });
+		await assert.rejects(session.accounts(ctx), (err) => {
+			assert.equal(err.code, 'CONFIG', err.message);
+			assert.ok(err.message.startsWith(`Das TAN-Medium „${name}“ `), err.message);
+			return true;
+		});
+		assert.ok(!bank.requests.some((r) => r.secFunc === 923), 'keine Anmeldung mit dem TAN-Verfahren');
+		assert.equal(store.data.authFailures || 0, 0);
+	}
+});
+
+test('bietet die Bank keine Liste der TAN-Medien an, bleibt es bei der eingetragenen Bezeichnung', async () => {
+	// Ohne Liste hielt der Node die Bezeichnung bis 0.2.2-beta.3 zurück, und die Bibliothek schickte „default“.
+	const options = { ...SPARKASSE_LIKE, offersTanMediaList: false };
+	const { bank, session, store, ctx } = await setup(options, { tanMediaName: 'Alle Geräte' });
+
+	const info = await session.accounts(ctx);
+
+	assert.equal(info.accounts.length, 2);
+	assert.ok(!bank.trace().includes('HKTAB'), 'die Bibliothek fragt die Liste nur ab, wenn die Bankparameter den Abruf nennen');
+	assert.deepEqual(info.tanMethods[0].tanMedia, [], 'die Bank hat keine Liste geliefert');
+	assert.equal(store.data.tanMediaName, 'Alle Geräte');
+
+	const later = await setup(bank, { tanMediaName: 'Alle Geräte' }, store);
+	assert.equal((await later.session.statements(GIRO, '2026-11-01', undefined, later.ctx)).transactions.length, 4);
+	const unconfigured = await setup(bank, {}, store);
+	assert.equal((await unconfigured.session.balance(GIRO, unconfigured.ctx)).balance.amount, 1675.01);
+	assert.deepEqual([...new Set(sentMedia(bank))], ['Alle Geräte']);
+	assert.equal(bank.unknownMedia, 0);
+});
+
+test('nennt die Liste der Bank die angenommene Bezeichnung nicht, bleibt es bei ihr', async () => {
+	// Die Anmeldung ist mit der Bezeichnung gelungen; das wiegt schwerer als die Liste. Wie lib-fints die Liste
+	// einer echten Sparkasse liest, ist nicht beobachtet.
+	const options = { ...SPARKASSE_LIKE, listedTanMedia: ['Sparkassen-Card', 'Mobiltelefon'] };
+	const { bank, session, store, logs, ctx } = await setup(options, { tanMediaName: 'Alle Geräte' });
+
+	const info = await session.accounts(ctx);
+
+	assert.deepEqual(info.tanMethods[0].tanMedia, ['Sparkassen-Card', 'Mobiltelefon']);
+	assert.equal(store.data.tanMediaName, 'Alle Geräte');
+	const noted = logs.filter((l) => l.text.includes('Liste der TAN-Medien'));
+	assert.equal(noted.length, 1);
+	assert.match(noted[0].text, /mit dem TAN-Medium „Alle Geräte“ angenommen, nennt es aber nicht in ihrer Liste der TAN-Medien \(Sparkassen-Card, Mobiltelefon\)/);
+
+	// Später gilt die angenommene Bezeichnung weiter …
+	const later = await setup(bank, { tanMediaName: 'Alle Geräte' }, store);
+	assert.equal((await later.session.balance(GIRO, later.ctx)).balance.amount, 1675.01);
+	// … eine andere, die die Liste nicht nennt, weist der Node ab, bevor er die Bank fragt.
+	const before = bank.requests.length;
+	const changed = await setup(bank, { tanMediaName: 'Tablet' }, store);
+	await assert.rejects(changed.session.balance(GIRO, changed.ctx), (err) => {
+		assert.equal(err.code, 'CONFIG', err.message);
+		assert.equal(err.message, 'Das TAN-Medium „Tablet“ kennt die Bank nicht. Verfügbar: Sparkassen-Card, Mobiltelefon');
+		return true;
+	});
+	assert.equal(bank.requests.length, before);
+	assert.equal(bank.unknownMedia, 0);
+});
+
+test('ist das TAN-Medium freigestellt, geht die Anmeldung ohne hinaus und die Aufträge danach mit', async () => {
+	const optional = { ...SPARKASSE_LIKE, tanMethods: [{ ...PUSH_TAN, mediaRequired: 1 }], tanMedia: ['Alle Geräte', 'Tablet'] };
+	const { bank, session, store, ctx } = await setup(optional, { tanMediaName: 'Tablet' });
+
+	const info = await session.accounts(ctx);
+
+	assert.deepEqual(info.tanMethods[0].tanMedia, ['Alle Geräte', 'Tablet']);
+	assert.equal(bank.requests.find((r) => r.secFunc === 923).hktan.tanMedia, undefined, 'die Liste kommt erst nach der Anmeldung');
+	assert.equal(store.data.tanMediaName, 'Tablet');
+	const later = await setup(bank, { tanMediaName: 'Tablet' }, store);
+	assert.equal((await later.session.statements(GIRO, '2026-11-01', undefined, later.ctx)).transactions.length, 4);
+	assert.equal(bank.requests.at(-2).hktan.tanMedia, 'Tablet', 'der Umsatzabruf nennt das gewählte TAN-Medium');
+	assert.equal(bank.unknownMedia, 0);
+
+	// Eine Bezeichnung, die die Liste nicht nennt: Fehler nach der Anmeldung, mit den Namen der Bank.
+	const other = await setup(optional, { tanMediaName: 'Handy' });
+	await assert.rejects(other.session.accounts(other.ctx), (err) => {
+		assert.equal(err.code, 'CONFIG', err.message);
+		assert.equal(err.message, 'Das TAN-Medium „Handy“ kennt die Bank nicht. Verfügbar: Alle Geräte, Tablet');
+		return true;
+	});
+	assert.equal(other.bank.unknownMedia, 0);
+});
+
+
 test('falsche TAN: Fehler der Bank, aber keine Anmeldesperre', async () => {
 	const { session, ctx } = await setup({ tanMethods: [SMART_TAN] });
 	ctx.waitForTan = async () => '000000';

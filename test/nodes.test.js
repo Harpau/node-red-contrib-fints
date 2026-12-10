@@ -585,6 +585,35 @@ test('TAN-Verfahren mit Eingabe: Anforderung am zweiten Ausgang, Antwort per msg
 	assert.ok(t.warnings.some((w) => /kein Auftrag/.test(w)));
 });
 
+test('TAN-Medium aus dem Bankzugang: steht schon in der Anmeldung, der Umlaut als ein Zeichen', async () => {
+	// Wie die Sparkasse: Das Verfahren verlangt die Bezeichnung, und eine unbekannte lehnt die Bank ab. Im
+	// Bankzugang steht sie hier mit Leerzeichen am Ende und mit einem ä aus zwei Zeichen (a und Trema), wie es
+	// aus einem Dateinamen unter macOS kommt.
+	const sparkasse = { tanMethods: [{ id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 1 }], tanMedia: ['Alle Geräte'] };
+	const t = await start(sparkasse, { operation: 'accounts' }, credentials, { tanMediaName: 'Alle Gera\u0308te ' });
+	await t.run();
+
+	assert.deepEqual(t.errors, []);
+	assert.equal(t.out.length, 1);
+	assert.deepEqual(t.out[0].tanMethods, [{ id: 923, name: 'pushTAN 2.0', decoupled: true, selected: true, tanMedia: ['Alle Geräte'] }]);
+	const login = t.bank.requests.find((r) => r.secFunc === 923);
+	assert.equal(login.hktan.tanMedia, 'Alle Geräte');
+	assert.equal(t.bank.unknownMedia, 0);
+});
+
+test('fehlt das TAN-Medium, das die Bank verlangt: Fehler CONFIG, und keine Anmeldung, die sie ablehnen könnte', async () => {
+	const sparkasse = { tanMethods: [{ id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 1 }], tanMedia: ['Alle Geräte'] };
+	const t = await start(sparkasse, { operation: 'accounts' });
+	await t.run();
+
+	assert.equal(t.errors.length, 1);
+	assert.equal(t.errors[0].fintsError.code, 'CONFIG');
+	assert.match(t.errors[0].error.message, /verlangt die Bezeichnung eines TAN-Mediums/);
+	assert.deepEqual(t.out, []);
+	assert.ok(!t.bank.requests.some((r) => r.secFunc === 923));
+	assert.equal(t.bank.unknownMedia, 0);
+});
+
 // Die beiden letzten Tests benutzen helper.setFlows(). Danach kommen bei keinem späteren helper.load() mehr
 // Credentials an. Sie müssen deshalb die letzten bleiben, und nur der erste von ihnen darf Credentials brauchen.
 test('gelöschte Nodes räumen ihre Dateien auf', async () => {

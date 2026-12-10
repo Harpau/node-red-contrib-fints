@@ -6,25 +6,30 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.2-beta.3:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.1. Antwortet die Bank mit
+> **Stand 0.2.2-beta.4:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.1. Antwortet die Bank mit
 > etwas, das keine lesbare FinTS-Nachricht ist, sagt die Fehlermeldung jetzt, was ankam, und der Node gibt eine
 > solche Antwort nicht mehr an die Bibliothek lib-fints weiter, die daran hängen bleiben kann. Der Node schickt
 > jede Anfrage an die eingestellte FinTS-URL, auch wenn die Bank in ihren Bankparametern eine andere Adresse
 > nennt, und füllt Signatur- und Verschlüsselungskopf jeder Nachricht so, wie andere FinTS-Programme es tun.
-> Anlass ist die HypoVereinsbank: Dort scheiterte die Erstanmeldung, weil die Bibliothek die zweite Anmeldung
-> an eine Adresse schickte, unter der kein FinTS-Server für PIN/TAN antwortet. Mit dieser Testfassung liefen
-> dort am 10.12.2026 die Erstanmeldung mit TAN-Eingabe (*Konten und TAN-Verfahren*) und danach *Kontostand*
-> und *Umsätze* ohne weitere TAN. Gegen die VR-Bank ist die Testfassung nicht gelaufen, sonst nur gegen eine
-> simulierte Bank. Gegen eine
-> echte VR-Bank erprobt ist 0.2.1: Dort liefen am 07.12.2026 die Abrufe *Umsätze*, *Kontostand* und *Konten und
+> Verlangt ein TAN-Verfahren die Bezeichnung eines TAN-Mediums, steht sie jetzt schon in der Anmeldung; fehlt
+> sie im Bankzugang, meldet der Node das, statt sich mit einer erfundenen Bezeichnung anzumelden.
+> Anlass sind zwei weitere Banken. Bei der HypoVereinsbank scheiterte die Erstanmeldung, weil die Bibliothek
+> die zweite Anmeldung an eine Adresse schickte, unter der kein FinTS-Server für PIN/TAN antwortet; mit
+> 0.2.2-beta.3 liefen dort am 10.12.2026 die Erstanmeldung mit TAN-Eingabe (*Konten und TAN-Verfahren*) und
+> danach *Kontostand* und *Umsätze* ohne weitere TAN. Eine Sparkasse lehnte am selben Tag die Anmeldung mit
+> 0.2.2-beta.3 ab, weil die Bibliothek als TAN-Medium den erfundenen Namen „default“ schickte; ob die
+> Anmeldung dort mit 0.2.2-beta.4 gelingt, ist noch nicht erprobt. Gegen die VR-Bank lief am 10.12.2026 ein
+> Abruf mit 0.2.2-beta.3. 0.2.2-beta.4 selbst ist nur gegen eine simulierte Bank gelaufen. Mit dem
+> veröffentlichten 0.2.1 liefen gegen die
+> VR-Bank am 07.12.2026 die Abrufe *Umsätze*, *Kontostand* und *Konten und
 > TAN-Verfahren*, und zwar mit der Testfassung 0.2.1-beta.1, von der sich 0.2.1 nur in Versionsnummer und
 > Dokumentation unterscheidet. Mit „nur neue Buchungen“ lief dort zuletzt 0.2.0 am 02.12.2026. Nur gegen die
-> simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht vorkommt: die Anmeldesperre nach einer
-> abgelehnten Anmeldung, die Meldung unlesbarer Umsätze oder einer beschädigten Liste der ausgegebenen
-> Buchungen, `msg.resetAuthBlock`, die erweiterte Schwärzung der Debug-Ausgabe, Umsätze, die die Bank auf mehrere
-> Nachrichten verteilt, und Antworten, die keine lesbare FinTS-Nachricht sind. Was sich geändert hat, steht im
+> simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht vorkommt: die Korrekturen an der
+> Anmeldesperre aus 0.2.0, die Meldung unlesbarer Umsätze oder einer beschädigten Liste der ausgegebenen
+> Buchungen, `msg.resetAuthBlock` und Umsätze, die die Bank auf mehrere Nachrichten verteilt. Was sich
+> geändert hat, steht im
 > [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die erprobte
-> Bank verlangt für jede Anmeldung eine Freigabe über VR SecureGo plus, also je Abruf und Konto eine; siehe
+> VR-Bank verlangt für jede Anmeldung eine Freigabe über VR SecureGo plus, also je Abruf und Konto eine; siehe
 > [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit) und [Grenzen](#grenzen).
 
 ## Voraussetzungen
@@ -98,7 +103,10 @@ Mit dem Umstieg auf 0.2.0 ändert sich eine Nachrichteneigenschaft: Die Anmeldes
    | Benutzerkennung | Anmeldename des Online-Bankings (bei VR-Banken VR-NetKey oder Alias) |
    | PIN | PIN des Online-Bankings |
 
-   Die übrigen Felder bleiben in der Regel leer.
+   Die übrigen Felder bleiben in der Regel leer. Ausnahme ist das Feld *TAN-Medium*: Verlangt die Bank für das
+   TAN-Verfahren die Bezeichnung des Geräts oder der Karte, mit der freigegeben wird (so die Sparkassen),
+   gehört sie dorthin. Fehlt sie, meldet der Node das mit dem Fehler `CONFIG`, bevor er sich mit dem
+   TAN-Verfahren anmeldet: Eine Anmeldung mit unbekannter Bezeichnung lehnt die Bank ab.
 
 2. Beim ersten Mal den Abruf **Konten und TAN-Verfahren** wählen, einen Inject-Node davor und Debug-Nodes an
    beide Ausgänge hängen, deployen und auslösen. Die Bank verlangt jetzt eine Freigabe in der App. Danach
@@ -130,6 +138,18 @@ Ab 0.2.2-beta.3; frühere Fassungen scheitern dort an der Erstanmeldung.
 | TAN übergeben | Die TAN muss den wartenden Node erreichen, ohne dass dazwischen deployt wird; ein Deploy bricht das Warten ab. Ein Weg ist ein `http in`-Node, dessen Nachricht ein Function-Node als `msg.tan` an den FinTS-Node gibt. |
 | Umsatzformat | CAMT (camt.052), bis zu 370 Tage zurück |
 | Konten | Ein Depot erscheint in der Kontenliste, bietet über FinTS aber weder Umsätze noch Kontostand; bei „alle Konten“ lässt der Node es aus. |
+
+### Sparkassen
+
+Noch nicht erprobt. An einer bayerischen Sparkasse scheiterte am 10.12.2026 die Anmeldung mit 0.2.2-beta.3; ab
+0.2.2-beta.4 ist die Ursache behoben, ein Lauf damit steht aus.
+
+| | |
+| --- | --- |
+| FinTS-URL | nennt die Sparkasse; die Server betreibt die Finanz Informatik |
+| TAN-Medium | Pflichtangabe. Für pushTAN führen Sparkassen nach Berichten zu anderen FinTS-Programmen die Bezeichnung `Alle Geräte`. Bis 0.2.2-beta.3 schickte der Node stattdessen den Namen `default`, den die Bibliothek lib-fints erfindet, wenn keine Bezeichnung gewählt ist, und die Bank lehnte die Anmeldung ab: 9955 „Die Gerätebezeichnung ist unbekannt“. Das galt auch, wenn im Bankzugang eine Bezeichnung stand. |
+| Nach einer Ablehnung | Der Node sperrt weitere Anmeldungen (siehe [Schutz vor einer Zugangssperre](#schutz-vor-einer-zugangssperre)). Nach einer einzelnen Ablehnung hebt ein Deploy des geänderten Bankzugangs oder ein Neustart von Node-RED die Sperre auf, nach zweien in Folge nur `msg.resetAuthBlock = true`. |
+| Anzeige bei der Bank | Im Online-Banking der Sparkasse steht der Node unter „Dienste und Anwendungen“ mit dem Namen des registrierten FinTS-Produkts und dem Kontozugriff „Komplettzugriff“. Siehe [Sicherheit](#sicherheit-und-gespeicherte-daten). |
 
 ## Der Node „FinTS“
 
@@ -197,7 +217,8 @@ Beim Umsatzabruf je Konto eine Nachricht:
 - Vorgemerkte Umsätze sind nicht enthalten, nur gebuchte.
 
 Beim Abruf *Kontostand* ist `payload` ein Objekt wie `{ "iban": "…", "amount": 1675.01, "currency": "EUR", "date": "2026-11-18" }`,
-beim Abruf *Konten* die Liste der Konten; `msg.tanMethods` nennt dann die TAN-Verfahren mit ihren Nummern.
+beim Abruf *Konten* die Liste der Konten; `msg.tanMethods` nennt dann die TAN-Verfahren mit ihren Nummern und
+unter `tanMedia` die Bezeichnungen der TAN-Medien, soweit die Bank sie nach der Anmeldung nennt.
 `msg.bank` enthält Name, Bankleitzahl und die FinTS-Adresse, an die die Anfragen gehen (`url`): die FinTS-URL aus
 dem Bankzugang, auch wenn die Bank in ihren Bankparametern eine andere nennt. `msg.bank.hasSystemId`
 sagt, ob die Bank dieser Installation eine Kundensystem-ID zugeteilt hat; an ihr erkennt sie sie wieder.
@@ -291,6 +312,14 @@ der Node nicht, ob die Bank die Anmeldung gezählt hat; auch das zählt er nicht
 
 ## Sicherheit und gespeicherte Daten
 
+- Der Node liest nur: Er meldet sich an und fragt Kontenliste, TAN-Medien, Kontostand und Umsätze ab. Einen
+  Auftrag, der Geld bewegt, enthält weder der Node noch die ausgelieferte Fassung der Bibliothek lib-fints.
+  Die Bank weiß das nicht. Ein FinTS-Zugang meldet sich mit Benutzerkennung und PIN des Online-Bankings an
+  und darf damit grundsätzlich, was dieser Zugang darf; eine Beschränkung auf das Lesen kennt das Verfahren
+  nicht. Sparkassen zeigen ein FinTS-Programm deshalb mit dem Kontozugriff „Komplettzugriff“ an, auch dieses.
+  Aufträge, die Geld bewegen, verlangen bei der Bank in aller Regel eine eigene Freigabe. Wer den Zugriff auch auf Seiten der
+  Bank auf das Lesen beschränken will, braucht von ihr einen eigenen Online-Banking-Zugang, der nur abfragen
+  darf; ob sie das anbietet, sagt die Bank.
 - Produkt-ID, Benutzerkennung und PIN sind Node-RED-Credentials. Sie werden mit dem `credentialSecret` der
   Installation verschlüsselt und nicht mit Flows exportiert.
 - Im Ordner `fints` des Node-RED-Benutzerverzeichnisses liegen die Bankparameter mit der Kontenliste
@@ -346,7 +375,9 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 ## Grenzen
 
 - Erprobt sind zwei Banken. Eine VR-Bank (Atruvia) mit dem Verfahren 946 „SecureGo plus (Direktfreigabe)“
-  und Umsätzen im Format CAMT, in vier Läufen am 29.11., 01.12., 02.12. und 07.12.2026, zuletzt mit 0.2.1.
+  und Umsätzen im Format CAMT, in fünf Läufen am 29.11., 01.12., 02.12., 07.12. und 10.12.2026, zuletzt mit
+  0.2.2-beta.3. An einer Sparkasse ist die Anmeldung mit 0.2.2-beta.3 gescheitert (siehe
+  [Sparkassen](#sparkassen)); ob sie mit 0.2.2-beta.4 gelingt, ist offen.
   Und die HypoVereinsbank am 10.12.2026 mit 0.2.2-beta.3: Erstanmeldung mit dem Verfahren 904
   „appTAN-Verfahren“ und TAN-Eingabe, danach *Kontostand* und *Umsätze* ohne weitere TAN. Eine TAN für einen
   einzelnen Auftrag ist gegen keine echte Bank gelaufen, das Format MT940 auch nicht.

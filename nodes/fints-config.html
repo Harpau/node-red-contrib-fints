@@ -64,7 +64,7 @@
     </div>
     <div class="form-row fints-config-row">
         <label for="node-config-input-tanMediaName"><i class="fa fa-mobile"></i> TAN-Medium</label>
-        <input type="text" id="node-config-input-tanMediaName" placeholder="meist leer">
+        <input type="text" id="node-config-input-tanMediaName" placeholder="meist leer; Sparkassen mit pushTAN: Alle Geräte">
     </div>
     <div class="form-row fints-config-row">
         <label for="node-config-input-approvalTimeout"><i class="fa fa-clock-o"></i> Freigabe</label>
@@ -103,7 +103,12 @@
             wird es automatisch gewählt. Sonst die Nummer eintragen; der Abruf „Konten und TAN-Verfahren“
             listet die möglichen Nummern auf.</dd>
         <dt>TAN-Medium</dt>
-        <dd>Nur nötig, wenn die Bank bei mehreren Geräten die Angabe eines Geräts verlangt.</dd>
+        <dd>Bezeichnung des Geräts oder der Karte, mit der Sie freigeben, genau so, wie die Bank sie führt.
+            Meist leer. Nötig ist sie, wenn die Bank sie für das TAN-Verfahren verlangt: Dann meldet der Node
+            das, bevor er sich mit dem Verfahren anmeldet, denn eine Anmeldung mit unbekannter Bezeichnung
+            lehnt die Bank ab. Sparkassen führen für pushTAN in der Regel die Bezeichnung
+            <code>Alle Geräte</code>. Nach der ersten gelungenen Anmeldung nennt der Abruf „Konten und
+            TAN-Verfahren“ die Bezeichnungen, die die Bank kennt (<code>tanMedia</code>).</dd>
         <dt>Freigabe</dt>
         <dd>So lange wartet ein Abruf auf die Freigabe in der Banking-App, bevor er mit einem Fehler endet.
             Mindestens 10 Sekunden.</dd>

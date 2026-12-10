@@ -18,7 +18,7 @@ Testfassungen unter dem Namen `node-red-contrib-fints`).
 ist die Testfassung 0.2.1-beta.1 mit demselben Code: als Paket gebaut, geprüft und dem Nutzer übergeben (siehe
 „Veröffentlichung“), der damit am 07.12.2026 gegen seine Bank abgerufen und Erfolg gemeldet hat. 0.2.1
 unterscheidet sich davon nur in Versionsnummer und Dokumentation.
-Im Arbeitsstand steht seit dem 10.12.2026 die Testfassung 0.2.2-beta.3, nicht veröffentlicht. Anlass: Der
+Im Arbeitsstand steht seit dem 10.12.2026 die Testfassung 0.2.2-beta.4, nicht veröffentlicht. Anlass: Der
 Nutzer hat mit 0.2.1 eine zweite Bank eingerichtet, die HypoVereinsbank, und die Erstanmeldung scheiterte
 dort an einer Antwort, die keine lesbare FinTS-Nachricht war (siehe „Wissen über FinTS und Atruvia“,
 HypoVereinsbank). 0.2.2-beta.1 vom 09.12.2026 sagt in so einem Fall, was ankam, und gibt eine solche Antwort
@@ -30,18 +30,28 @@ Bibliothek schickt nach der ersten Antwort an die Adresse aus den Bankparametern
 bei dieser Bank kein FinTS-Server. 0.2.2-beta.3 schickt deshalb jede Anfrage an die eingestellte FinTS-URL
 (`_requestAddress` in `lib/session.js`). Damit ist dem Nutzer am 10.12.2026 die Erstanmeldung bei der
 HypoVereinsbank gelungen, mit TAN-Eingabe: *Konten und TAN-Verfahren* lieferte drei Konten. Danach liefen
-dort *Kontostand* und *Umsätze* ohne weitere TAN. Gegen die VR-Bank lief keine Fassung nach 0.2.1-beta.1.
+dort *Kontostand* und *Umsätze* ohne weitere TAN. Gegen die VR-Bank lief 0.2.2-beta.3 am 10.12.2026 mit
+Erfolg (Angabe des Nutzers, ohne Einzelheiten). Am selben Tag richtete der Nutzer eine dritte Bank ein, die
+eine bayerische Sparkasse, und dort lehnte die Bank die Anmeldung mit 0.2.2-beta.3 ab: Die Bibliothek hatte als
+TAN-Medium den erfundenen Namen `default` geschickt (siehe „Wissen über FinTS und Atruvia“, Sparkasse).
+0.2.2-beta.4 nennt die Bezeichnung aus dem Bankzugang schon in der Anmeldung und meldet sich ohne
+Bezeichnung gar nicht erst an, wenn das Verfahren eine verlangt (`_chooseTanMedia`, `_applyTanMedia` in
+`lib/session.js`). Gegen eine echte Bank ist 0.2.2-beta.4 nicht gelaufen.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-fünfmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Viermal gegen dieselbe VR-Bank: am 29.11.2026
+sechsmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Fünfmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
 Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
-Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“) und am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
-Kontostand, Konten und TAN-Verfahren). Alles funktionierte; die Bank verlangt aber für
+Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“), am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
+Kontostand, Konten und TAN-Verfahren) und am 10.12.2026 mit 0.2.2-beta.3 („der Abruf funktioniert“; welcher,
+hat der Nutzer nicht gesagt). Alles funktionierte; die Bank verlangt aber für
 jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Einmal gegen die HypoVereinsbank: am 10.12.2026 mit
 0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren, Kontostand, Umsätze), nach drei
 Versuchen am 09. und 10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung
-scheiterten. **Was in einem gewöhnlichen Abruf nicht vorkommt, ist
-nur gegen die Testbank gelaufen:** die Anmeldesperre nach einer abgelehnten Anmeldung samt den Korrekturen aus
+scheiterten. Gescheitert ist am 10.12.2026 der Lauf gegen die Sparkasse (0.2.2-beta.3, Erstanmeldung).
+Dabei griff zum ersten Mal in einem echten Lauf die Anmeldesperre: Der Node zählte die Ablehnung, und der
+nächste Auslöser fünf Minuten später endete mit `AUTH_BLOCKED`; die Sparkasse zählte danach weiter nur die
+zwei Zugriffe der ersten Anmeldung. **Was in einem gewöhnlichen Abruf nicht vorkommt, ist sonst
+nur gegen die Testbank gelaufen:** die Korrekturen an der Anmeldesperre aus
 0.2.0, die Erkennung unlesbarer Umsätze, Umsätze in Teillieferungen (ob es sie in einem echten Lauf gab, ist
 nicht bekannt), die strenge Liste der gesehenen Buchungen, `msg.resetAuthBlock`. Die Schwärzung der
 Debug-Ausgabe lief in den Läufen gegen die HypoVereinsbank vom 10.12.2026: Benutzerkennung, Kunden-ID,
@@ -75,7 +85,7 @@ und 26.13.1). Seit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen 
 macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, und für
 0.2.1 in der CI in allen sieben Kombinationen (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.13.1 mit
 Node-RED 3.1.15, 4.1.18 und 5.0.10). Seit 0.2.2-beta.1 sind es 146 Tests, seit 0.2.2-beta.2 155,
-seit 0.2.2-beta.3 158. Sie liefen am 09. und 10.12.2026 zunächst nur lokal unter macOS mit Node.js 26.12.1
+seit 0.2.2-beta.3 158, seit 0.2.2-beta.4 168 (die nur lokal, nicht in der CI). Sie liefen am 09. und 10.12.2026 zunächst nur lokal unter macOS mit Node.js 26.12.1
 und Node-RED 5.0.10. Seit dem Push `3b0923b..5293df2` vom 10.12.2026 auch in der CI: alle sieben
 Kombinationen grün mit je 158 Tests (Lauf 48524023946; Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und
 26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Die Testbank antwortet seit
@@ -130,7 +140,9 @@ an die Bibliothek; das geht auch unter Node.js 18.
 - `lib/session.js` – die eigentliche Logik je Bankzugang: Erstanmeldung in zwei Schritten, Wahl des
   TAN-Verfahrens, Warten auf Freigabe, Anmeldesperre, dauerhafte Ablage der Bankdaten. Alle Aufrufe laufen
   nacheinander, auch über eine Zeitüberschreitung oder ein Deploy hinweg. Jede Anfrage geht an die
-  eingestellte FinTS-URL (`_requestAddress`), nicht an die Adresse aus den Bankparametern.
+  eingestellte FinTS-URL (`_requestAddress`), nicht an die Adresse aus den Bankparametern. Verlangt das
+  TAN-Verfahren die Bezeichnung eines TAN-Mediums, legt der Node sie fest, bevor er sich mit dem Verfahren
+  anmeldet (`_chooseTanMedia`), und trägt sie selbst bei der Bibliothek ein (`_applyTanMedia`).
 - `lib/normalize.js` – Buchungen in flache JSON-Objekte umformen, stabile IDs berechnen, Datumsumrechnung,
   `SeenTracker` für „nur neue Buchungen“. Eine beschädigte Liste oder eine mit unbekanntem Aufbau ist ein
   Fehler; der Node prüft das vor dem Kontakt zur Bank (`verify`) und meldet `STORAGE`. Als leer behandelt,
@@ -159,7 +171,9 @@ an die Bibliothek; das geht auch unter Node.js 18.
   sie auf Wunsch mit HKTAN Version 6 an statt mit 7 (`tanVersion`), IBAN-Abfrage und Saldenabruf in älteren
   Versionen (`spaVersion`, `balanceVersion`); Konten können ein Unterkontomerkmal tragen und eigene Aufträge
   erlauben (`subAccount`, `transactions`), und die Kontenliste kann mit einem Eintrag ohne Konto enden
-  (`customerEntry`). Sie nimmt nur Nachrichten an, deren Signatur-
+  (`customerEntry`). Ein TAN-Verfahren kann die Bezeichnung eines TAN-Mediums verlangen oder freistellen
+  (`mediaRequired`); die Bank nennt ihre TAN-Medien auf Anfrage (`tanMedia`, `listedTanMedia`,
+  `offersTanMediaList`) und lehnt eine unbekannte Bezeichnung ab wie die Sparkasse. Sie nimmt nur Nachrichten an, deren Signatur-
   und Verschlüsselungskopf an den vier Stellen berichtigt sind (`strictEnvelope`, `readEnvelope`): eine
   Vorsichtsmaßnahme der Tests, kein beobachtetes Bankverhalten.
 
@@ -580,6 +594,41 @@ HypoVereinsbank (UniCredit), zweite Bank des Nutzers:
   - Im Ergebnis eines Umsatzabrufs nach einer TAN fehle dem Segment HICAZ das Bezugssegment
     (nemiah/phpFinTS, Issue 572, 2026). lib-fints sucht HICAZ nach der Kennung, nicht nach dem Bezug.
 
+Sparkasse (eine bayerische, Rechenzentrum Finanz Informatik), dritte Bank des Nutzers:
+
+- **Abgelehnte Erstanmeldung am 10.12.2026 mit 0.2.2-beta.3** (*Konten und TAN-Verfahren*, Log des Nutzers
+  ohne Debug-Ausgabe): `BANK` „Die Bank hat „Anmeldung/Synchronisation“ abgelehnt: [9955] Auftrag nicht
+  ausgeführt - Die Gerätebezeichnung ist unbekannt. (MBV07390100255) · [9800] Dialog abgebrochen · [9050] Die
+  Nachricht enthält Fehler. · [3920] Zugelassene Zwei-Schritt-Verfahren für den Benutzer. · [3905] Es wurde
+  keine Challenge erzeugt.“ Der Node sperrte danach (Warnung „Anmeldung von der Bank abgelehnt – weitere
+  Versuche sind gesperrt“), der nächste Auslöser fünf Minuten später endete mit `AUTH_BLOCKED`.
+- **Ursache:** Die erste Anmeldung ohne TAN-Verfahren gelang, abgelehnt wurde die zweite mit dem Verfahren.
+  Dessen HKTAN nannte als TAN-Medium `default`: Das trägt lib-fints ein, wenn die Bankparameter die
+  Bezeichnung zur Pflicht machen und keine gewählt ist (siehe „Eigenheiten von lib-fints“). Der Node wählte
+  bis 0.2.2-beta.3 erst nach dieser Anmeldung, auch wenn im Bankzugang eine Bezeichnung stand; eingetragen
+  hätte sie also nichts genützt. Aus dem Log abgeleitet, nicht in einer Debug-Ausgabe gesehen: Welches
+  Verfahren der Node gewählt hat, was HITANS dazu sagt und zu welchem Segment die Bank 9955 meldet, ist nicht
+  bekannt. Ob im Bankzugang ein TAN-Medium oder ein TAN-Verfahren eingetragen war, auch nicht.
+- Denselben Fehler mit derselben internen Nummer (MBV07390100255) berichtet ein anderes Projekt mit lib-fints
+  von zwei Sparkassen, darunter einer bayerischen (`banking-by2.s-fints-pt-by.de`); dort gelang die Anmeldung
+  mit dem Verfahren 923 „pushTAN 2.0“ und dem TAN-Medium „Alle Geräte“ (Speicherstadt/haben, Pull Request
+  1583 und Issue 1587, gelesen am 10.12.2026). Bei phpFinTS heißt es, die Sparkasse nenne für 923 in der
+  Liste der TAN-Medien nur „Alle Geräte“, und der Umlaut müsse als ISO 8859-1 hinausgehen (Issue 423, 2024).
+  lib-fints und der Node kodieren so; ein Test prüft es. Nicht selbst beobachtet.
+- Im Online-Banking der Sparkasse steht der Node unter „Dienste und Anwendungen“ (Bildschirmfoto des Nutzers
+  vom 10.12.2026): Anwendung `node-red-contrib-fints`, Hersteller COMPESO GmbH (so ist die Produkt-ID bei der
+  Deutschen Kreditwirtschaft registriert), Kontozugriff „Komplettzugriff“, Gültigkeit „dauerhaft“, 2 Zugriffe
+  (die beiden Anmeldungen der Erstanmeldung, auch die abgelehnte), keiner mit Freigabe. „Komplettzugriff“
+  zeigt die Sparkasse auch bei anderen FinTS-Programmen (ein Nutzer berichtet es 2019 von Hibiscus,
+  forum.kuketz-blog.de, Thema 4566): Ein FinTS-Zugang meldet sich mit Benutzerkennung und PIN an und darf,
+  was der Zugang darf. Der Node schickt nur HKIDN, HKVVB, HKSYN, HKTAN, HKTAB, HKSPA, HKSAL, HKCAZ, HKKAZ und
+  HKEND; lib-fints 1.6.0 enthält keinen Auftrag, der Geld bewegt (Segmente nachgesehen am 10.12.2026).
+- Nicht bekannt: Adresse und Bankleitzahl im Bankzugang, ob die Sparkasse HKTAB in HIPINS nennt (nur dann
+  fragt lib-fints die TAN-Medien ab), wie lib-fints deren Liste liest (HITAB kennt die Bibliothek nur in
+  einem Aufbau, die Bank bietet womöglich eine ältere Version), ob eine Anmeldung ganz ohne Bezeichnung
+  angenommen würde, ob die Bank die abgelehnte Anmeldung als Fehlversuch zählt (die PIN hatte sie angenommen)
+  und alles nach der Anmeldung: Freigabe, Umsätze, Kontostand.
+
 Aus Berichten, nicht selbst beobachtet:
 
 - Ob eine Bank nach einer Freigabe 90 oder 180 Tage lang darauf verzichtet, entscheidet jedes Institut
@@ -726,6 +775,26 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
   zu neun Einträge haben darf und was die Zugangsarten bedeuten, steht so im Quelltext von python-fints
   (`HIKOM4`, `ServiceType2`); in der Spezifikation nachgelesen ist es nicht. Übernimmt eine neue Fassung nur
   noch Adressen für HTTPS, schlägt der Test fehl; der Node bleibt trotzdem bei der eingestellten Adresse.
+- Verlangen die Bankparameter für das gewählte TAN-Verfahren die Bezeichnung eines TAN-Mediums
+  (`tanMediaRequirement` 2) und ist keine gewählt, trägt die Bibliothek in jedes HKTAN den Namen `default` ein
+  (`getTanMediaName` in `dialog.js`, auch auf `main` am 10.12.2026). Die Sparkasse lehnt die Anmeldung damit
+  ab. hbci4java und python-fints erfinden keinen Namen: hbci4java fragt bei einer Pflichtangabe den Nutzer
+  und schickt sonst nichts (`getTanMedia` in `AbstractPinTanPassport.java`), python-fints schickt die
+  gewählte Bezeichnung oder eine leere, und auch das nur bei mehr als einem aktiven TAN-Medium
+  (`is_tan_media_required` in `client.py`); beides gelesen am 10.12.2026. Wählen lässt sich eine Bezeichnung
+  bei der Bibliothek nur aus der Liste, die die Bank nach einer gelungenen Anmeldung nennt (`selectTanMedia`
+  prüft gegen `activeTanMedia`, auch im Konstruktor von `FinTSConfig`). Vor der ersten Anmeldung ist die Liste
+  leer; der Node setzt deshalb das Feld `config.tanMediaName` selbst (`_applyTanMedia`). Ein Test hält fest,
+  dass die Bibliothek `default` schickt; ändert eine neue Fassung das, schlägt er fehl. Dem Autor ist es
+  nicht gemeldet. Dort ist der Pull Request 55 eines anderen Nutzers offen (`getTanMedia()`): ein eigener
+  Dialog nur für HKTAB, dessen HKTAN auf HKTAB verweist statt auf HKIDN und keine Bezeichnung braucht; so
+  macht es auch hbci4java (`HBCIProcessTanMedia`). Mit lib-fints 1.6.0 geht das nicht über die öffentliche
+  Schnittstelle.
+- Die Liste der TAN-Medien (HKTAB) fragt die Bibliothek nur ab, wenn HIPINS den Auftrag nennt, und dann in
+  jedem Dialog nach der Anmeldung von neuem, auch wenn die Liste schon bekannt ist (gegen die Testbank
+  gesehen am 10.12.2026: Anmeldung, HKTAB, dann erst der Auftrag). Lehnt die Bank HKTAB ab, meldet die
+  Bibliothek den ganzen Aufruf als abgelehnt; `synchronize()` gibt trotzdem die Antwort auf die Anmeldung
+  zurück. Sie nimmt aus der Liste alle Namen, gleich welcher Klasse und welchen Status.
 - Die Bibliothek war am 07.12.2026 in Bewegung: 1.5.4 und 1.6.0 erschienen am 04. und 05.12.2026, und zwei
   Korrekturen an der Fehlerbehandlung im Dialog waren offen (github.com/robocode13/lib-fints, Pull Requests
   56 und 57). Eine Folgefassung kann die Form der Fehler erneut ändern; dann schlagen die Tests zu `REQUEST`
@@ -772,12 +841,25 @@ Eigenheiten von Node-RED:
   enthält die Buchungen. Gebraucht werden daraus nur die Rückmeldungen (HIRMG, HIRMS) und die Fehlermeldung.
   Die beiden Prüfskripte waren Wegwerfskripte außerhalb des Repositorys (Regel 1: Im Repository spricht
   nichts mit einer echten Bank) und gaben sich in keiner Form als Browser aus; das bleibt so.
-- Vor einer Veröffentlichung als 0.2.2 fehlen: ein Abruf des Nutzers gegen seine VR-Bank mit 0.2.2-beta.3
-  (der Node prüft jetzt jede Antwort, bevor die Bibliothek sie liest, schickt jede Nachricht mit
-  berichtigten Köpfen und nur an die eingestellte Adresse), die Entscheidung über die Berichtigung der Köpfe
-  (siehe unten) und der Umstieg von einem installierten 0.2.1. Die CI ist mit dem Stand der Testfassung
-  gelaufen (siehe „Befehle“); auf GitHub steht seit dem 10.12.2026 dieser Stand auf `main`, auf npmjs.com
-  weiter 0.2.1. Die README braucht bis dahin den Weg für die TAN-Eingabe ohne Deploy ausführlicher (siehe
+- Sparkasse: Mit 0.2.2-beta.4 soll der Nutzer im Bankzugang das TAN-Medium eintragen (nach Berichten „Alle
+  Geräte“) und *Konten und TAN-Verfahren* einmal auslösen, mit Debug-Option. Die Sperre nach der einen
+  Ablehnung hebt der Neustart nach der Installation auf; der Zähler steht auf 1, eine zweite Ablehnung in
+  Folge sperrt bis `msg.resetAuthBlock`. Aus dem Log gebraucht werden die Rückmeldungen (HIRMG, HIRMS), die
+  Zeile HITANS zum gewählten Verfahren, HIPINS (ob HKTAB genannt ist) und HITAB; Name und Kontonummern des
+  Nutzers gehören nicht in diese Datei. Scheitert der Abruf der TAN-Medien (HKTAB) bei dieser Bank, scheitert
+  mit lib-fints 1.6.0 jeder Auftrag danach (siehe „Eigenheiten von lib-fints“).
+- Ohne eingetragene Bezeichnung kommt der Node bei einer Bank mit Pflichtangabe nicht weiter: Der Nutzer muss
+  sie kennen. Abrufen ließe sie sich vorab mit einem eigenen Dialog für HKTAB (siehe „Eigenheiten von
+  lib-fints“, Pull Request 55 dort); sobald die Bibliothek das anbietet, kann der Node die Namen selbst holen
+  und in der Fehlermeldung nennen.
+- Dem Autor von lib-fints nicht gemeldet: der erfundene Name `default` für ein Pflicht-TAN-Medium.
+- Vor einer Veröffentlichung als 0.2.2 fehlen: ein gelungener Lauf gegen die Sparkasse oder die Entscheidung,
+  ohne ihn zu veröffentlichen, ein Abruf gegen VR-Bank oder HypoVereinsbank mit 0.2.2-beta.4 (geändert ist
+  dort nichts, was diese Banken betrifft: Ihre Verfahren kennen kein TAN-Medium), die Entscheidung über die
+  Berichtigung der Köpfe (siehe unten) und der Umstieg von einem installierten 0.2.1. Der Abruf gegen die
+  VR-Bank mit 0.2.2-beta.3 ist am 10.12.2026 gelungen. Die CI ist mit dem Stand von
+  0.2.2-beta.3 gelaufen (siehe „Befehle“), mit 0.2.2-beta.4 noch nicht; auf GitHub steht seit dem 10.12.2026
+  der Stand von 0.2.2-beta.3 auf `main` (`5293df2`), auf npmjs.com weiter 0.2.1. Die README braucht bis dahin den Weg für die TAN-Eingabe ohne Deploy ausführlicher (siehe
   unten); die Tabelle zur HypoVereinsbank steht schon darin.
 - Die README sagt nicht, wie eine TAN im laufenden Flow an den wartenden Node kommt. Ein Deploy in dieser
   Zeit bricht das Warten ab; es braucht also einen Weg ohne Deploy. Ausprobiert am 10.12.2026 im
@@ -798,8 +880,9 @@ Eigenheiten von Node-RED:
   `partyId`) ist trotzdem ein Fehler.
 - Ob die Berichtigung der Köpfe (`lib/envelope.js`) in 0.2.2 bleibt, ist nicht entschieden. Dafür: Es ist die
   Form der anderen Programme, und die HypoVereinsbank hat sie angenommen (Erstanmeldung, Kontostand und
-  Umsätze am 10.12.2026). Dagegen: Sie behebt kein
-  beobachtetes Problem, greift in jede Nachricht ein und ist gegen die VR-Bank nicht gelaufen.
+  Umsätze am 10.12.2026), die VR-Bank am selben Tag ebenfalls (ein Abruf mit 0.2.2-beta.3). Dagegen: Sie
+  behebt kein beobachtetes Problem und greift in jede Nachricht ein. Empfohlen ist dem Nutzer, sie zu
+  behalten, wenn der VR-Abruf klappt; geäußert hat er sich dazu nicht.
 - Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor seit dem 09.12.2026
   gemeldet (Issue 58 dort); eine Antwort steht aus. Der Schutz im Node ist ein Notbehelf; behoben gehört es
   dort. Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf

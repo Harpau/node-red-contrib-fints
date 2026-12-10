@@ -42,6 +42,16 @@
  *   - Mit 0.2.1 lautete die Meldung dazu „Not all mandatory values are present in 'segHeader', expected a
  *     value for element 'segNr'“: So meldet der Dekoder von lib-fints 1.6.0 unter anderem eine HTML-Seite.
  *
+ * An einer bayerischen Sparkasse beobachtet (Lauf des Nutzers am 10.12.2026 mit 0.2.2-beta.3, ohne Debug-Ausgabe):
+ *   - Die Anmeldung mit dem TAN-Verfahren lehnt die Bank ab, wenn sie die Bezeichnung des TAN-Mediums im
+ *     HKTAN nicht kennt: 9955 „Auftrag nicht ausgeführt - Die Gerätebezeichnung ist unbekannt.
+ *     (MBV07390100255)“, 9800 „Dialog abgebrochen“, 9050, 3920 und 3905 „Es wurde keine Challenge erzeugt.“
+ *     Geschickt hatte lib-fints 1.6.0 den erfundenen Namen „default“ (tanMethods: mediaRequired, tanMedia).
+ *     Beobachtet sind die Codes und Texte; zu welchem Segment die Bank sie meldet, ist nachgebildet.
+ *   - Aus Berichten zu anderen Programmen, nicht beobachtet: Sparkassen führen für pushTAN die Bezeichnung
+ *     „Alle Geräte“ und nennen sie in der Liste der TAN-Medien (HKTAB). Was die Bank zu einer Anmeldung ganz
+ *     ohne Bezeichnung sagt, ist nicht bekannt; die Testbank lehnt sie bei einer Pflichtangabe ebenso ab.
+ *
  * Signatur- und Verschlüsselungskopf verlangt die Testbank so, wie hbci4java und python-fints sie füllen
  * (strictEnvelope): Kundensystem-ID im Verschlüsselungskopf, Schlüsselart V, Schlüssel aus acht Null-Bytes,
  * Hashalgorithmus 999. Das ist eine Vorsichtsmaßnahme der Tests, kein beobachtetes Bankverhalten: So fällt
@@ -182,8 +192,19 @@ async function createFakeBank(options = {}) {
 		pollsUntilApproved: 2, // so oft antwortet die Bank auf Statusabfragen mit "noch ausstehend"
 		rejectApproval: false,
 		decoupled: { max: 60, first: 4, next: 2 },
-		// TAN-Verfahren, die die Bank dem Benutzer anbietet; ohne decoupled ist eine TAN einzugeben
+		// TAN-Verfahren, die die Bank dem Benutzer anbietet; ohne decoupled ist eine TAN einzugeben.
+		// mediaRequired: ob das Verfahren die Bezeichnung eines TAN-Mediums zulässt – 0 nein (wie bei der
+		// Atruvia: Eine Angabe lehnt die Bank ab), 1 freigestellt, 2 Pflicht (wie bei der Sparkasse).
+		// mediaCount: Zahl der aktiven TAN-Medien, die die Bankparameter für das Verfahren nennen.
 		tanMethods: [{ id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true }],
+		// Bezeichnungen der TAN-Medien, die die Bank kennt. Eine andere im HKTAN lehnt sie ab wie die Sparkasse.
+		tanMedia: [],
+		// Was die Liste der TAN-Medien (HKTAB) nennt, wenn es nicht tanMedia ist.
+		listedTanMedia: null,
+		// Ob die Bankparameter (HIPINS) den Abruf dieser Liste nennen. Nur dann fragt lib-fints sie ab, und zwar
+		// in jedem Dialog nach der Anmeldung. Ob die Sparkasse ihn nennt, ist nicht beobachtet; die
+		// HypoVereinsbank nennt ihn nicht.
+		offersTanMediaList: true,
 		tan: '123456',
 		// Version von HITANS und HITAN, und damit die von HKTAN, die der Kunde schickt. Die Atruvia bietet 7
 		// an, die HypoVereinsbank höchstens 6 (ohne entkoppelte Verfahren, die es erst ab 7 gibt).
@@ -252,6 +273,7 @@ async function createFakeBank(options = {}) {
 		failNextRequests: 0,
 		loginApproved: false,
 		failedLogins: 0,
+		unknownMedia: 0, // so oft hat die Bank eine Bezeichnung des TAN-Mediums nicht gekannt
 		...options,
 	};
 
@@ -286,6 +308,7 @@ async function createFakeBank(options = {}) {
 					{ transId: 'HKSAL', tanRequired: false },
 					{ transId: 'HKSPA', tanRequired: false },
 					{ transId: 'HKTAN', tanRequired: false },
+					...(bank.offersTanMediaList && bank.tanMethods.some((m) => m.mediaRequired) ? [{ transId: 'HKTAB', tanRequired: false }] : []),
 				],
 			}),
 			parameter('HITANS', bank.tanVersion, {
@@ -310,9 +333,9 @@ async function createFakeBank(options = {}) {
 					challengeClass: false,
 					challengeStructured: true,
 					initMode: '00',
-					tanMediaRequired: 0, // TAN-Medium darf nicht angegeben werden
+					tanMediaRequired: m.mediaRequired || 0, // 0: TAN-Medium darf nicht angegeben werden
 					hdducRequired: false,
-					activeTanMedia: 0,
+					activeTanMedia: m.mediaCount !== undefined ? m.mediaCount : m.mediaRequired ? bank.tanMedia.length : 0,
 					...(m.decoupled
 						? {
 								decoupledMaxStatusRequests: bank.decoupled.max,
@@ -380,6 +403,33 @@ async function createFakeBank(options = {}) {
 	const challengeText = (secFunc, what) =>
 		isDecoupled(secFunc) ? 'Bitte bestätigen Sie den Vorgang in Ihrer SecureGo plus App' : `Bitte geben Sie die TAN für ${what} ein.`;
 	const methodIds = () => bank.tanMethods.map((m) => String(m.id));
+	/**
+	 * Was an der Bezeichnung des TAN-Mediums in einem HKTAN nicht stimmt: nichts (null), eine Angabe, wo keine
+	 * erlaubt ist ('forbidden', wie bei der Atruvia), oder eine Bezeichnung, die die Bank nicht kennt
+	 * ('unknown', wie bei der Sparkasse) – bei einer Pflichtangabe auch die fehlende.
+	 */
+	const mediaProblem = (secFunc, hktan) => {
+		const method = bank.tanMethods.find((m) => m.id === secFunc);
+		const required = (method && method.mediaRequired) || 0;
+		if (required === 0) {
+			return hktan.tanMedia ? 'forbidden' : null;
+		}
+		if (!hktan.tanMedia) {
+			return required === 2 ? 'unknown' : null;
+		}
+		return bank.tanMedia.includes(hktan.tanMedia) ? null : 'unknown';
+	};
+	// Codes und Texte wie von der Sparkasse des Nutzers am 10.12.2026; die Zuordnung zu den Segmenten der
+	// Anfrage (HKVVB an vierter, HKTAN an fünfter Stelle) ist nachgebildet.
+	const unknownMediaAnswer = () => [
+		answers('HIRMG', undefined, [
+			[9050, 'Die Nachricht enthält Fehler.'],
+			[9800, 'Dialog abgebrochen'],
+			[3905, 'Es wurde keine Challenge erzeugt.'],
+		]),
+		answers('HIRMS', 4, [[3920, 'Zugelassene Zwei-Schritt-Verfahren für den Benutzer.', methodIds()]]),
+		answers('HIRMS', 5, [[9955, 'Auftrag nicht ausgeführt - Die Gerätebezeichnung ist unbekannt. (MBV07390100255)']]),
+	];
 
 	/** Die CAMT-Dokumente zu einem Umsatzabruf, so wie FinTS sie transportiert. */
 	function statementDocuments(hkcaz) {
@@ -570,8 +620,14 @@ async function createFakeBank(options = {}) {
 			if (!bank.tanMethods.some((m) => m.id === record.secFunc)) {
 				return reply(answers('HIRMG', undefined, [[9800, 'Dialog abgebrochen.']]), answers('HIRMS', 3, [[9955, 'Sicherheitsverfahren nicht zugelassen.']]));
 			}
-			if (!hktan || hktan.tanProcess !== '4' || hktan.segId !== 'HKIDN' || hktan.tanMedia) {
+			const problem = hktan ? mediaProblem(record.secFunc, hktan) : null;
+			if (!hktan || hktan.tanProcess !== '4' || hktan.segId !== 'HKIDN' || problem === 'forbidden') {
 				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9260, 'Eine Challenge-Anfrage wurde abgebrochen.'], [3070, 'Ungültige Challenge-Anforderung.']]));
+			}
+			if (problem === 'unknown') {
+				bank.unknownMedia += 1;
+				dialogs.delete(dialogId);
+				return reply(unknownMediaAnswer());
 			}
 			if (bank.loginNeedsApproval === 'always' || (bank.loginNeedsApproval && !bank.loginApproved)) {
 				const reference = `REF${++referenceCounter}`;
@@ -597,6 +653,17 @@ async function createFakeBank(options = {}) {
 			);
 		}
 
+		// --- Liste der TAN-Medien
+		const hktab = find('HKTAB');
+		if (hktab) {
+			const mediaList = (bank.listedTanMedia || bank.tanMedia).map((name) => ({ class: 'M', status: 1, name }));
+			return reply(
+				answers('HIRMG', undefined, [received]),
+				answers('HIRMS', 3, [[20, 'Auftrag ausgeführt.']]),
+				seg('HITAB', hktab.header.version, { tanUsage: 0, mediaList }, 3),
+			);
+		}
+
 		// --- IBAN/BIC der Konten
 		const hkspa = find('HKSPA');
 		if (hkspa) {
@@ -606,8 +673,13 @@ async function createFakeBank(options = {}) {
 
 		// --- Umsätze (CAMT)
 		if (hkcaz) {
-			if (!hktan || hktan.tanProcess !== '4' || hktan.segId !== 'HKCAZ' || hktan.tanMedia) {
+			const problem = hktan ? mediaProblem(record.secFunc, hktan) : null;
+			if (!hktan || hktan.tanProcess !== '4' || hktan.segId !== 'HKCAZ' || problem === 'forbidden') {
 				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9260, 'Eine Challenge-Anfrage wurde abgebrochen.'], [3070, 'Ungültige Challenge-Anforderung.']]));
+			}
+			if (problem === 'unknown') {
+				bank.unknownMedia += 1;
+				return reply(unknownMediaAnswer());
 			}
 			if (!bank.accounts.some((a) => a.iban === hkcaz.account.iban)) {
 				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9010, 'Konto unbekannt.']]));

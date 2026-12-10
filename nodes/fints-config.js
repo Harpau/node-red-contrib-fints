@@ -40,7 +40,9 @@ module.exports = function (RED) {
 				pin: credentials.pin || '',
 				customerId: String(n.customerId || '').trim(),
 				tanMethodId: positiveInt(n.tanMethodId),
-				tanMediaName: String(n.tanMediaName || '').trim(),
+				// NFC: Ein Umlaut aus zwei Zeichen (a und Trema, etwa aus einem Dateinamen unter macOS) käme bei der
+				// Bank nicht als „ä“ an.
+				tanMediaName: String(n.tanMediaName || '').trim().normalize('NFC'),
 				approvalTimeout: positiveInt(n.approvalTimeout) || 300,
 				debug: !!n.debug,
 			},
