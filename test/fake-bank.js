@@ -26,6 +26,13 @@
  * „Not all mandatory values are present in 'segHeader', expected a value for element 'segNr'“: So meldet
  * der Dekoder von lib-fints 1.6.0 unter anderem eine HTML-Seite und Zeichen hinter der Nachricht.
  *
+ * Signatur- und Verschlüsselungskopf verlangt die Testbank so, wie hbci4java und python-fints sie füllen
+ * (strictEnvelope): Kundensystem-ID im Verschlüsselungskopf, Schlüsselart V, Schlüssel aus acht Null-Bytes,
+ * Hashalgorithmus 999. Das ist eine Vorsichtsmaßnahme der Tests, kein beobachtetes Bankverhalten: So fällt
+ * auf, wenn eine Nachricht hinausgeht, die der Node nicht berichtigt hat (lib/envelope.js). Die Server der
+ * Atruvia nahmen in vier echten Läufen bis zum 07.12.2026 auch die Form an, die lib-fints 1.6.0 von sich
+ * aus schickt; warum die HypoVereinsbank auf sie mit einer HTML-Seite antwortet, ist nicht geklärt.
+ *
  * Gesprochen wird echtes FinTS: Die Anfragen der Bibliothek lib-fints werden dekodiert, die
  * Antworten mit deren Kodierer erzeugt. Ersetzt wird nur fetch().
  */
@@ -98,6 +105,25 @@ function isoDay(value) {
 	return value instanceof Date ? value.toISOString().slice(0, 10) : undefined;
 }
 
+/**
+ * Was Signatur- und Verschlüsselungskopf einer Anfrage an den vier Stellen nennen, an denen lib-fints 1.6.0
+ * von hbci4java und python-fints abweicht. Aus dem Text der Nachricht gelesen: Beim Dekodieren ersetzt
+ * lib-fints den Verschlüsselungskopf durch die Segmente, die er umschließt.
+ * @returns {{party: string, key: string, keyType: string, hash: string, standard: boolean}|null} null bei
+ *   einer Nachricht ohne Verschlüsselungskopf
+ */
+function readEnvelope(text) {
+	const head = /'HNVSK:998:3\+PIN:\d\+998\+1\+((?:\?.|[^+'?])*)\+1:\d{8}:\d{6}\+2:2:13:@8@([\s\S]{8}):5:1\+280:\d{8}:(?:\?.|[^+:'?])*:([A-Z]):0:0\+0'/.exec(text);
+	if (!head) {
+		return null;
+	}
+	const hash = /HNSHK:\d+:4\+PIN:\d\+\d+\+(?:\?.|[^+'?])*\+1\+1\+(?:\?.|[^+'?])*\+1\+1:\d{8}:\d{6}\+1:(\d+):1\+6:10:16\+/.exec(text);
+	const envelope = { party: head[1], key: head[2], keyType: head[3], hash: hash ? hash[1] : '' };
+	envelope.standard =
+		/^1::.+$/.test(envelope.party) && envelope.key === '\0'.repeat(8) && envelope.keyType === 'V' && envelope.hash === '999';
+	return envelope;
+}
+
 async function createFakeBank(options = {}) {
 	const { Message, encode } = await import('lib-fints');
 
@@ -158,6 +184,9 @@ async function createFakeBank(options = {}) {
 		// (text) => text: verändert die fertige FinTS-Nachricht der Bank, bevor sie kodiert und verschickt
 		// wird – hängt etwa Zeichen an, die nicht zur Nachricht gehören.
 		alterAnswer: null,
+		// Die Bank lehnt eine Nachricht ab, deren Signatur- oder Verschlüsselungskopf anders gefüllt ist, als
+		// hbci4java und python-fints es tun (siehe readEnvelope und oben).
+		strictEnvelope: true,
 		// Protokoll
 		requests: [],
 		urls: [],
@@ -351,6 +380,7 @@ async function createFakeBank(options = {}) {
 			continuationMark: hkcaz ? hkcaz.continuationMark : undefined,
 			segments: message.segments,
 			raw: text,
+			envelope: readEnvelope(text),
 		};
 		bank.requests.push(record);
 
@@ -383,6 +413,16 @@ async function createFakeBank(options = {}) {
 			);
 		}
 		dialog.msgNr = record.msgNr;
+
+		if (bank.strictEnvelope && hnshk && !(record.envelope && record.envelope.standard)) {
+			dialogs.delete(dialogId);
+			return reply(
+				answers('HIRMG', undefined, [
+					[9800, 'Dialog abgebrochen.'],
+					[9010, 'Signatur- oder Verschlüsselungskopf nicht wie erwartet gefüllt.'],
+				]),
+			);
+		}
 
 		const pinOk = hnsha && hnsha.customSignature && hnsha.customSignature.pin === bank.pin;
 		const userOk = hnshk && hnshk.key && hnshk.key.userId === bank.userId;

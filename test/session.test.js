@@ -441,7 +441,8 @@ test('erste Anmeldung, auf die eine HTML-Seite antwortet: Die Meldung sagt, was 
 		assert.equal(
 			err.message,
 			'Anmeldung/Synchronisation fehlgeschlagen: Die Bank hat nicht mit einer FinTS-Nachricht geantwortet, sondern mit einer ' +
-				'HTML-Seite mit dem Titel „Request Rejected“ (HTTP 200, text/html, 118 Zeichen). Bitte die FinTS-URL im Bankzugang prüfen.',
+				'HTML-Seite mit dem Titel „Request Rejected“ (HTTP 200, text/html, 118 Zeichen). Bitte die FinTS-URL im Bankzugang prüfen. ' +
+				'Stimmt sie, zeigt die Option „FinTS-Nachrichten ins Node-RED-Log schreiben“ im Bankzugang, was ankam.',
 		);
 		assert.match(err.cause.message, /keine FinTS-Nachricht/);
 		assert.equal(err.authFailure, undefined);
@@ -585,6 +586,46 @@ test('Debug-Ausgabe: Was statt einer FinTS-Nachricht ankam, steht lesbar im Log 
 	assert.ok(!output.includes('Geheim'), 'PIN im Log gefunden');
 	assert.ok(!output.includes('vrnetkey1'), 'Benutzerkennung im Log gefunden');
 	assert.ok(!output.includes(echoed.slice(0, 40)), 'die zitierte Anfrage steht im Log');
+});
+
+test('jede signierte Nachricht geht mit berichtigtem Signatur- und Verschlüsselungskopf hinaus', async () => {
+	// lib-fints 1.6.0 füllt beide Köpfe an vier Stellen anders als hbci4java und python-fints (siehe
+	// lib/envelope.js). Die Testbank nimmt nur die übliche Form an; hier zusätzlich ausdrücklich geprüft, für
+	// alle Arten von Nachrichten: Anmeldung, Statusabfrage zur Freigabe, Auftrag, Fortsetzung, Dialogende.
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: 'always', statementsNeedApproval: true, documentsPerMessage: 1 });
+	await session.accounts(ctx);
+	assert.equal((await session.statements(GIRO, '2026-11-01', undefined, ctx)).transactions.length, 4);
+	assert.equal((await session.balance(GIRO, ctx)).balance.amount, 1675.01);
+
+	const kinds = new Set(bank.trace());
+	for (const kind of ['HKIDN+HKVVB+HKSYN', 'HKIDN+HKVVB+HKTAN', 'HKTAN', 'HKSPA', 'HKCAZ+HKTAN', 'HKSAL', 'HKEND']) {
+		assert.ok(kinds.has(kind), `Nachricht ${kind} kam vor`);
+	}
+	assert.ok(bank.requests.some((r) => r.continuationMark), 'auch eine Fortsetzung kam vor');
+	for (const request of bank.requests) {
+		assert.equal(request.envelope.standard, true, `Köpfe von ${request.ids.join('+')}`);
+		assert.equal(request.envelope.keyType, 'V');
+		assert.equal(request.envelope.hash, '999');
+	}
+	// Vor der Zuteilung nennt der Verschlüsselungskopf die Kundensystem-ID 0, danach die zugeteilte
+	assert.equal(bank.requests[0].envelope.party, '1::0');
+	assert.equal(bank.requests[bank.requests.length - 1].envelope.party, '1::SYSTEM-4711');
+});
+
+test('Debug-Ausgabe: nennt, was vor dem Senden berichtigt wurde – und nichts aus der Nachricht', async () => {
+	const pin = 'Geheim+99';
+	const { session, ctx } = await setup({ loginNeedsApproval: false, pin }, { debug: true, pin });
+	const lines = await capturingConsole(['log', 'warn', 'error'], async () => {
+		await session.accounts(ctx);
+	});
+	const notes = lines.filter((line) => line.startsWith('Vor dem Senden berichtigt: '));
+	assert.ok(notes.length >= 4, 'je Nachricht ein Hinweis');
+	assert.equal(
+		notes[0],
+		'Vor dem Senden berichtigt: Hashalgorithmus 999 im Signaturkopf, Kundensystem-ID im Verschlüsselungskopf, ' +
+			'Schlüssel aus Null-Bytes im Verschlüsselungskopf, Schlüsselart V im Verschlüsselungskopf',
+	);
+	assert.ok(!lines.join('\n').includes('Geheim'), 'PIN im Log gefunden');
 });
 
 test('Neustart: gespeicherte Bankdaten werden weiterverwendet, ohne neue Synchronisation', async () => {

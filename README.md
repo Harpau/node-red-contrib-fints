@@ -6,12 +6,14 @@ unterstützt. Die Nodes lesen nur; Überweisungen sind nicht möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.2-beta.1:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.1. Antwortet die Bank mit
+> **Stand 0.2.2-beta.2:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.1. Antwortet die Bank mit
 > etwas, das keine lesbare FinTS-Nachricht ist, sagt die Fehlermeldung jetzt, was ankam, und der Node gibt eine
-> solche Antwort nicht mehr an die Bibliothek lib-fints weiter, die daran hängen bleiben kann. Anlass war ein
-> erster Versuch gegen die HypoVereinsbank am 09.12.2026: Mit 0.2.1 scheiterte dort schon die erste Anmeldung an
-> einer solchen Antwort. Woran es bei dieser Bank liegt, ist offen, und die Testfassung ist bisher nur gegen eine
-> simulierte Bank gelaufen, die sich wie die Server der Atruvia (Volks- und Raiffeisenbanken) verhält. Gegen eine
+> solche Antwort nicht mehr an die Bibliothek lib-fints weiter, die daran hängen bleiben kann. Außerdem füllt
+> der Node Signatur- und Verschlüsselungskopf jeder Nachricht so, wie andere FinTS-Programme es tun; die
+> Bibliothek weicht dort an vier Stellen ab. Anlass ist die HypoVereinsbank: Sie beantwortet die erste
+> Anmeldung seit dem 09.12.2026 mit einer HTML-Seite statt mit FinTS. Ob es an diesen vier Stellen liegt, ist
+> offen, und die Testfassung ist bisher nur gegen eine simulierte Bank gelaufen, die sich wie die Server der
+> Atruvia (Volks- und Raiffeisenbanken) verhält, auch nicht gegen die VR-Bank. Gegen eine
 > echte VR-Bank erprobt ist 0.2.1: Dort liefen am 07.12.2026 die Abrufe *Umsätze*, *Kontostand* und *Konten und
 > TAN-Verfahren*, und zwar mit der Testfassung 0.2.1-beta.1, von der sich 0.2.1 nur in Versionsnummer und
 > Dokumentation unterscheidet. Mit „nur neue Buchungen“ lief dort zuletzt 0.2.0 am 02.12.2026. Nur gegen die
@@ -316,7 +318,7 @@ der Node nicht, ob die Bank die Anmeldung gezählt hat; auch das zählt er nicht
 | Fehler schon bei der ersten Anmeldung, ohne Hinweis auf die PIN | Produkt-ID, BLZ und FinTS-URL prüfen. Auch dieser Fehler zählt für die Anmeldesperre, und eine Korrektur der Angaben hebt sie nicht auf: Nach zwei Ablehnungen braucht es `msg.resetAuthBlock = true`. |
 | `[9260]`, `[3070]` Challenge-Anfrage abgebrochen | Das TAN-Verfahren passt nicht. Tritt der Fehler schon bei der Anmeldung auf, greift die Anmeldesperre: erst mit `msg.resetAuthBlock = true` aufheben, dann mit dem Abruf *Konten und TAN-Verfahren* und `msg.resync = true` neu anmelden. |
 | `[3999]` oder „keine Berechtigung“ | Das Konto ist bei der Bank nicht für diesen Abruf freigeschaltet. |
-| `REQUEST` mit „Die Bank hat nicht mit einer FinTS-Nachricht geantwortet“ oder „Die Antwort der Bank ist leer“ | Unter der FinTS-URL kam mit einem HTTP-Status für Erfolg etwas anderes an als eine FinTS-Nachricht. Die Meldung nennt, was: eine HTML-Seite mit ihrem Titel, Text, Daten oder nichts, dazu HTTP-Status, Content-Type und Größe, und wohin die Anfrage umgeleitet wurde, falls sie es wurde. Zuerst FinTS-URL und Bankleitzahl im Bankzugang mit den Angaben der Bank für FinTS vergleichen; manche Banken erwarten für FinTS eine andere Bankleitzahl als die der Filiale. Stimmt beides, kommt die Seite von der Bank oder von einem System vor ihr: eine Wartungsseite, eine Störung oder eine Firewall, die die Anfrage abweist. Mit der Option *FinTS-Nachrichten ins Node-RED-Log schreiben* steht der Anfang der Seite im Log. Für die Anmeldesperre zählt ein solcher Versuch nicht; ob die Bank ihn als Anmeldung gezählt hat, weiß der Node nicht. |
+| `REQUEST` mit „Die Bank hat nicht mit einer FinTS-Nachricht geantwortet“ oder „Die Antwort der Bank ist leer“ | Unter der FinTS-URL kam mit einem HTTP-Status für Erfolg etwas anderes an als eine FinTS-Nachricht. Die Meldung nennt, was: eine HTML-Seite mit ihrem Titel, Text, Daten oder nichts, dazu HTTP-Status, Content-Type und Größe, und wohin die Anfrage umgeleitet wurde, falls sie es wurde. Zuerst FinTS-URL und Bankleitzahl im Bankzugang mit den Angaben der Bank für FinTS vergleichen; manche Banken erwarten für FinTS eine andere Bankleitzahl als die der Filiale. Stimmt beides, kommt die Seite von der Bank oder von einem System vor ihr: eine Wartungsseite, eine Störung, eine Firewall, die die Anfrage abweist, oder ein Server, der mit der Nachricht nicht zurechtkommt. Mit der Option *FinTS-Nachrichten ins Node-RED-Log schreiben* steht der Anfang der Seite im Log. Für die Anmeldesperre zählt ein solcher Versuch nicht; ob die Bank ihn als Anmeldung gezählt hat, weiß der Node nicht. |
 | `REQUEST` mit „Die FinTS-Nachricht der Bank lässt sich nicht lesen“ | Die Bank hat eine FinTS-Nachricht geschickt, die die Bibliothek lib-fints nicht lesen kann. Die Meldung nennt, was am Aufbau auffällt, etwa Zeichen hinter dem letzten Segment, und die Meldung der Bibliothek (englisch). Steht dort stattdessen „der Node hat sie ihr deshalb nicht übergeben“, enthält die Nachricht ein At-Zeichen, das die Bank nicht maskiert hat; daran kann die Bibliothek hängen bleiben. Beides lässt sich im Bankzugang nicht beheben und ist ein Fall für einen Fehlerbericht: mit der Meldung und, über die Debug-Option, der Antwort aus dem Log. Das Log vorher durchsehen, es enthält Kontodaten. |
 | `REQUEST` mit „ließen sich aber nicht lesen“ | Die Bank hat Umsätze geliefert, die die Bibliothek lib-fints nicht lesen kann, etwa einen Bericht ohne Saldo. Der Node gibt dann für dieses Konto nichts aus, auch keine leere Liste, und merkt sich nichts als ausgegeben. Sind mehrere Konten abzurufen, endet der Abruf hier; die Konten danach lassen sich einzeln abrufen, mit `msg.account` oder einem eigenen FinTS-Node je Konto. Die Meldung nennt den Grund so, wie die Bibliothek ihn meldet (englisch). Betrifft es nur einzelne Tage, lassen sie sich mit `msg.from` und `msg.to` aussparen. |
 | `STORAGE` mit „Der Stand des Bankzugangs lässt sich nicht lesen“ und „ist beschädigt“ oder „hat nicht den erwarteten Aufbau“ | Die Meldung nennt die Datei: `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr oder enthält nicht den Stand dieses Nodes. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
@@ -330,8 +332,10 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   (Direktfreigabe)“ und Umsätzen im Format CAMT, in vier Läufen am 29.11., 01.12., 02.12. und 07.12.2026.
   Andere Banken, TAN-Verfahren mit TAN-Eingabe und das Format MT940 sind gegen keine echte Bank gelaufen.
   lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken stehen dort nicht.
-- Ein erster Versuch gegen die HypoVereinsbank am 09.12.2026 scheiterte mit 0.2.1 bei der ersten Anmeldung: Die
-  Antwort war keine lesbare FinTS-Nachricht. Woran es liegt, ist offen.
+- Die HypoVereinsbank funktioniert bisher nicht. Sie beantwortet die erste Anmeldung mit einer HTML-Seite statt
+  mit FinTS (Versuche am 09.12.2026 mit 0.2.1 und 0.2.2-beta.1). Adresse, Bankleitzahl und die Form der
+  HTTP-Anfrage sind es nicht: Eine anonyme Anfrage ohne Zugangsdaten beantwortet die Bank mit FinTS. Ob die
+  berichtigten Köpfe der Nachricht in 0.2.2-beta.2 das beheben, ist noch nicht ausprobiert.
 - Verteilt eine Bank die Umsätze auf mehrere Nachrichten, holt der Node alle Teile oder meldet einen Fehler.
   Das ist nur gegen die simulierte Bank gelaufen; ob es in den echten Läufen vorkam, ist nicht bekannt.
 - Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto
@@ -380,7 +384,9 @@ die Änderungen je Version.
 
 Die Bibliothek lib-fints ist in `package.json` auf eine genaue Fassung festgelegt. Der Node verlässt sich auf
 Einzelheiten der Bibliothek, die sich mit einer neuen Fassung ändern können: auf interne Felder, darauf, in
-welcher Form sie Fehler meldet, und darauf, wie sie ihre Anfragen abschickt. Näheres steht in `CLAUDE.md`. Eine neue Fassung der Bibliothek kommt deshalb
+welcher Form sie Fehler meldet, und darauf, wie sie ihre Anfragen abschickt. Bevor eine Nachricht hinausgeht,
+berichtigt der Node außerdem vier Stellen in ihrem Signatur- und Verschlüsselungskopf, die die Bibliothek anders
+füllt als hbci4java und python-fints (`lib/envelope.js`). Näheres steht in `CLAUDE.md`. Eine neue Fassung der Bibliothek kommt deshalb
 erst mit einer neuen Fassung dieses Pakets, nachdem die Tests damit gelaufen sind. Für die Abhängigkeiten der
 Bibliothek selbst, vor allem ihren XML-Parser, gilt das nicht: Sie kommen bei der Installation in der jeweils
 neuesten passenden Fassung.

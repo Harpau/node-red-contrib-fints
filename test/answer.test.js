@@ -111,7 +111,8 @@ test('HTML-Seite statt einer Nachricht: Die Beschreibung nennt Art, Titel, Statu
 	assert.equal(
 		text,
 		'Die Bank hat nicht mit einer FinTS-Nachricht geantwortet, sondern mit einer HTML-Seite mit dem Titel „Request Rejected“ ' +
-			'(HTTP 200, text/html, 118 Zeichen). Bitte die FinTS-URL im Bankzugang prüfen.',
+			'(HTTP 200, text/html, 118 Zeichen). Bitte die FinTS-URL im Bankzugang prüfen. ' +
+			'Stimmt sie, zeigt die Option „FinTS-Nachrichten ins Node-RED-Log schreiben“ im Bankzugang, was ankam.',
 	);
 	assert.ok(!text.includes('4711'));
 

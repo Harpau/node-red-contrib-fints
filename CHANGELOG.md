@@ -1,5 +1,41 @@
 # Änderungen
 
+## 0.2.2-beta.2 – 2026-12-10
+
+Zweite Testfassung zu 0.2.2, nicht auf npmjs.com. Mit 0.2.2-beta.1 stand fest, was die HypoVereinsbank auf die
+erste Anmeldung antwortet: eine HTML-Seite mit dem Titel „New Project -QHI“ (HTTP 200), obwohl Adresse und
+Bankleitzahl stimmen. Zwei Prüfläufe des Nutzers ohne Zugangsdaten haben die Ursache eingegrenzt: Eine anonyme
+Anfrage beantwortet die Bank mit FinTS, gleich in welcher Form sie ankommt; die Seite entsteht erst, wenn die
+Bank die signierte Nachricht eines echten Zugangs verarbeitet. Diese Fassung ändert deshalb, was der Node in
+einer solchen Nachricht schickt. Ob das bei der HypoVereinsbank hilft, ist nicht ausprobiert: Gelaufen ist die
+Fassung nur gegen die simulierte Bank.
+
+**Wer eine andere Bank abruft:** Auch dorthin gehen die Nachrichten jetzt mit berichtigten Köpfen. Es ist die
+Form, die andere FinTS-Programme seit jeher schicken; gegen eine echte Bank ist sie mit diesem Paket aber
+noch nicht gelaufen, auch nicht gegen die VR-Bank der bisherigen Läufe.
+
+### Signatur- und Verschlüsselungskopf
+
+- lib-fints 1.6.0 füllt die beiden Köpfe einer signierten Nachricht an vier Stellen anders als hbci4java (die
+  Bibliothek hinter Hibiscus) und python-fints: Im Verschlüsselungskopf fehlt die Kundensystem-ID, die
+  Schlüsselart dort ist `S` statt `V`, der Schlüssel besteht aus acht Ziffern `0` statt aus acht Null-Bytes,
+  und der Signaturkopf nennt den Hashalgorithmus 3 statt 999. Der Node berichtigt das jetzt in jeder
+  Nachricht, bevor sie hinausgeht. Die Server der Atruvia nahmen die bisherige Form hin
+- Was schon stimmt, bleibt unverändert, ebenso eine Nachricht mit anderem Aufbau als erwartet. Mit der
+  Debug-Option steht im Log, was berichtigt wurde. Die Debug-Ausgabe der Bibliothek zeigt die Nachricht, wie
+  die Bibliothek sie gebaut hat, also ohne die Berichtigung
+
+### Fehlermeldungen
+
+- Kommt statt einer FinTS-Nachricht eine Seite, Text oder anderes, sagt die Meldung jetzt auch, was zu tun
+  ist, wenn die FinTS-URL stimmt: Die Debug-Option im Bankzugang zeigt im Log, was ankam
+
+### Tests
+
+- Die simulierte Bank nimmt nur noch Nachrichten an, deren Köpfe an den vier Stellen so gefüllt sind, wie
+  die anderen Programme es tun. So fällt auf, wenn eine Nachricht unberichtigt hinausgeht
+- 155 Tests statt 146
+
 ## 0.2.2-beta.1 – 2026-12-09
 
 Testfassung, nicht auf npmjs.com; veröffentlicht ist weiterhin 0.2.1. Anlass ist ein erster Versuch gegen die
