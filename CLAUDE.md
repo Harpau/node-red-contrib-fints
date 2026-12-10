@@ -392,6 +392,27 @@ So wurde das Testpaket 0.2.2-beta.3 am 10.12.2026 gebaut und geprüft:
 - Nicht geprüft: der Umstieg von einem installierten 0.2.1 oder einer der beiden früheren Testfassungen und
   andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1.
 
+So wurde das Testpaket 0.2.2-beta.4 am 10.12.2026 gebaut und geprüft:
+
+- Gebaut aus `bc42a98` (`npm pack`, 58.078 Bytes), bytegleich mit einem Bau aus dem sauberen Export des Commits
+  (SHA-256 `1c4d041c398216abd97e204e133b70de910ed4601dae72c725c5b41bf6943a10`). Der Commit danach ändert nur
+  diese Datei.
+- Geprüft wie 0.2.2-beta.3: in ein leeres Verzeichnis installiert (Abhängigkeiten wie in der Lock-Datei, die
+  installierten Dateien gleich dem Export) und damit gegen die Testbank abgerufen, im Ablauf der VR-Bank und
+  in dem der HypoVereinsbank; Upload in ein leeres Node-RED 5.0.10 (Node.js 26.12.1) mit Konten, 4 und 1
+  Buchungen, „nur neue Buchungen“ und einer HTML-Seite statt einer Antwort (34 Anfragen, alle an die
+  eingestellte Adresse und mit berichtigten Köpfen); dazu der ganze Weg mit dem echten `fetch` gegen einen
+  lokalen HTTPS-Server.
+- Neu dabei, jeweils gegen eine Testbank in der Art der Sparkasse (Verfahren 923 mit Pflicht-TAN-Medium, nur
+  „Alle Geräte“ bekannt): Im Node-RED-Lauf endete der Abruf ohne Eintrag mit `CONFIG`, und hinausgegangen
+  waren nur die erste Anmeldung und ihr Dialogende; nach einem Deploy mit dem TAN-Medium „Alle Geräte“ kamen
+  Konten und Umsätze, alle 12 Anfragen mit HKTAN nannten die Bezeichnung, die erste als ISO 8859-1. Mit dem
+  echten `fetch` ebenso. Mit den installierten Dateien lief außerdem der Weg des Nutzers: Ablehnung mit
+  `default`, `AUTH_BLOCKED` beim nächsten Auslöser, nach einem Neustart ohne Eintrag `CONFIG`, mit Eintrag
+  die Konten.
+- Nicht geprüft: der Umstieg von einem installierten 0.2.1 oder einer der früheren Testfassungen in einem
+  laufenden Node-RED, andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1 und die CI.
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
@@ -843,8 +864,8 @@ Eigenheiten von Node-RED:
   nichts mit einer echten Bank) und gaben sich in keiner Form als Browser aus; das bleibt so.
 - Sparkasse: Mit 0.2.2-beta.4 soll der Nutzer im Bankzugang das TAN-Medium eintragen (nach Berichten „Alle
   Geräte“) und *Konten und TAN-Verfahren* einmal auslösen, mit Debug-Option. Die Sperre nach der einen
-  Ablehnung hebt der Neustart nach der Installation auf; der Zähler steht auf 1, eine zweite Ablehnung in
-  Folge sperrt bis `msg.resetAuthBlock`. Aus dem Log gebraucht werden die Rückmeldungen (HIRMG, HIRMS), die
+  Ablehnung hebt der Neustart nach der Installation auf. Der Zähler steht auf 1; die erste Anmeldung der
+  Erstanmeldung (ohne TAN-Verfahren) setzt ihn zurück, wenn sie gelingt. Aus dem Log gebraucht werden die Rückmeldungen (HIRMG, HIRMS), die
   Zeile HITANS zum gewählten Verfahren, HIPINS (ob HKTAB genannt ist) und HITAB; Name und Kontonummern des
   Nutzers gehören nicht in diese Datei. Scheitert der Abruf der TAN-Medien (HKTAB) bei dieser Bank, scheitert
   mit lib-fints 1.6.0 jeder Auftrag danach (siehe „Eigenheiten von lib-fints“).
@@ -911,7 +932,10 @@ Eigenheiten von Node-RED:
   ableiten und `startCustomerOrderInteraction` überschreiben, sodass die Aufträge in einem `Dialog` gesammelt
   werden. `Dialog` ist exportiert, die Auftragsklassen sind es nicht, und `Dialog.responses` ist nach der
   Segmentkennung geordnet, liefert also je Auftragsart nur die letzte Antwort.
-- Grenzen der Anmeldesperre, die bleiben: Sie gilt je Konfigurationsknoten, zwei Bankzugänge mit derselben
+- Grenzen der Anmeldesperre, die bleiben: Lehnt die Bank in der Erstanmeldung erst die zweite Anmeldung ab
+  (wie die Sparkasse wegen des TAN-Mediums), erreicht der Zähler nie zwei: Die erste Anmeldung gelingt jedes
+  Mal und setzt ihn zurück. Gesperrt ist dann bis zum nächsten Deploy oder Neustart, nicht bis
+  `msg.resetAuthBlock` (gegen die Testbank gesehen am 10.12.2026). Sie gilt je Konfigurationsknoten, zwei Bankzugänge mit derselben
   Benutzerkennung zählen getrennt. Wird Node-RED beendet, während eine Anfrage offen ist, geht eine Ablehnung
   in deren Antwort verloren. Dasselbe gilt für eine Ablehnung, die sich nicht speichern ließ, wenn Node-RED
   neu gestartet wird, bevor das Speichern wieder gelingt. Umgekehrt gilt nach einem Deploy wieder der alte
