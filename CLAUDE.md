@@ -98,7 +98,11 @@ Kombinationen grün mit je 158 Tests (Lauf 48524023946; Node.js 18.20.8, 20.20.2
 26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Nach dem Push `5293df2..3121b91` vom
 selben Tag, mit dem Stand von 0.2.2-beta.4 und den Tests zur Sparkasse: wieder alle sieben Kombinationen grün,
 je 170 Tests, keiner übersprungen (Lauf 48586062244; Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und 26.14.0
-mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Die Testbank antwortet seit
+mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Mit dem Stand von 0.2.2 (Push
+`3121b91..96300f1` vom 10.12.2026) ebenso: alle sieben Kombinationen grün, je 170 Tests (Lauf 48601018053;
+Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10). Einen der
+sieben Jobs führte GitHub dabei noch gut eine Minute als laufend, als der Lauf schon als beendet galt und
+sein Log vollständig war; nachgesehen ist deshalb im Log und über die Jobs der API. Die Testbank antwortet seit
 0.2.2-beta.1 mit `Response`-Objekten, wie `fetch` sie liefert, und der Node reicht sie durch einen `Proxy`
 an die Bibliothek; das geht auch unter Node.js 18.
 
@@ -454,10 +458,13 @@ Das Paket 0.2.2 ist am 10.12.2026 vorbereitet, gebaut und geprüft, aber nicht v
 - Der ganze Weg mit dem echten `fetch` gegen einen lokalen HTTPS-Server: Konten, Umsätze, Kontostand.
 - lib-fints 1.6.0 war am 10.12.2026 weiter die neueste Fassung; in der Registry standen vom Paket 0.2.0,
   0.2.1 und `0.0.0-stage`.
-- Nicht geprüft: andere Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1 (die CI mit diesem Commit steht
-  aus, bis er gepusht ist) und jede echte Bank mit genau diesem Paket.
-- Es fehlen die Schritte 3 bis 6: Push und CI, Tag `v0.2.2` und Release, `npm publish` durch den Nutzer aus
-  dem Verzeichnis auf dem Stand des Tags, „request refresh“ in der Flow Library. Vor dem Tag den Stand in
+- Schritt 3 ist erledigt: Push `3121b91..96300f1` am 10.12.2026, die CI in allen sieben Kombinationen grün
+  mit je 170 Tests (siehe „Befehle“). Der Commit des Pakets (`1a6972d`) liegt darin; `96300f1` ändert danach
+  nur diese Datei.
+- Nicht geprüft: jede echte Bank mit genau diesem Paket.
+- Es fehlen die Schritte 4 bis 6: Tag `v0.2.2` und Release, `npm publish` durch den Nutzer aus
+  dem Verzeichnis auf dem Stand des Tags, „request refresh“ in der Flow Library. Getaggt wird der Commit, aus
+  dem das Paket gebaut ist, oder ein späterer, der es nicht ändert; dann vorher neu bauen und vergleichen. Vor dem Tag den Stand in
   README, CHANGELOG und hier auf das Datum der Veröffentlichung prüfen, falls sie nicht am 10.12.2026
   geschieht; ändert sich dabei etwas am Paket, neu bauen und die Prüfsumme hier berichtigen.
 
@@ -996,8 +1003,8 @@ Eigenheiten von Node-RED:
   Veröffentlichung selbst. Erledigt am 10.12.2026: die Entscheidung über die Berichtigung der Köpfe (sie
   bleibt, siehe unten) und der Umstieg von einem installierten 0.2.1 (siehe unten). Der Abruf gegen die
   VR-Bank mit 0.2.2-beta.3 ist am 10.12.2026 gelungen. Die CI ist mit dem Stand von
-  0.2.2-beta.4 und den Tests zur Sparkasse gelaufen (siehe „Befehle“); auf GitHub steht seit dem 10.12.2026
-  dieser Stand auf `main` (`3121b91`), auf npmjs.com weiter 0.2.1. Der Weg für die TAN-Eingabe ohne Deploy steht in der README, und der Umstieg von einem installierten 0.2.1
+  0.2.2 gelaufen (siehe „Befehle“); auf GitHub steht seit dem 10.12.2026 dieser Stand auf `main`
+  (`96300f1`), ohne Tag und Release, auf npmjs.com weiter 0.2.1. Der Weg für die TAN-Eingabe ohne Deploy steht in der README, und der Umstieg von einem installierten 0.2.1
   ist im laufenden Node-RED durchgespielt (siehe unten).
 - Wie eine TAN im laufenden Flow an den wartenden Node kommt, steht seit dem 10.12.2026 in der README
   (*TAN eingeben*), und das Beispiel *TAN eingeben* bringt ein Formular dafür mit (`examples/TAN
