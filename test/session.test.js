@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const { createFakeBank } = require('./fake-bank');
+const { createFakeBank, CAMT_FORMAT, CAMT_FORMAT_02 } = require('./fake-bank');
 const { BankSession, sleep, finTsProductVersion, describeFailure } = require('../lib/session');
 const { MemoryStore } = require('../lib/store');
 const { withRedactedConsole } = require('../lib/redact');
@@ -1981,12 +1981,13 @@ test('wie die HypoVereinsbank: Erstanmeldung mit TAN, Depot und Unterkonten, HKT
 	assert.deepEqual([...new Set(bank.urls)], [HVB_LIKE.onlyAt]);
 });
 
-// Wie die Sparkasse im Lauf des Nutzers am 10.12.2026 (0.2.2-beta.3): Das TAN-Verfahren verlangt
-// die Bezeichnung eines TAN-Mediums, und eine unbekannte lehnt die Bank ab. Beobachtet ist die Ablehnung mit
-// ihren Codes und Texten. Die Nummer 923, der Name des Verfahrens, die App-Freigabe und die Bezeichnung
-// „Alle Geräte“ stammen aus Berichten zu anderen Programmen.
-const PUSH_TAN = { id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 1 };
-const SPARKASSE_LIKE = { tanMethods: [PUSH_TAN], tanMedia: ['Alle Geräte'], loginNeedsApproval: true };
+// Wie die Sparkasse in den Läufen des Nutzers am 10.12.2026: Das TAN-Verfahren 923 „pushTAN 2.0“ (App-Freigabe,
+// bis zu 180 Statusabfragen im Sekundentakt) verlangt die Bezeichnung eines TAN-Mediums, und eine unbekannte
+// lehnt die Bank ab (0.2.2-beta.3). Mit „Alle Geräte“ gelang die Erstanmeldung (0.2.2-beta.4); diese
+// Bezeichnung nennt auch die Liste der Bank, als einzige, obwohl die Bankparameter von fünf aktiven
+// TAN-Medien sprechen.
+const PUSH_TAN = { id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 5, challenge: 'Bitte Auftrag in Ihrer App freigeben.' };
+const SPARKASSE_LIKE = { tanMethods: [PUSH_TAN], tanMedia: ['Alle Geräte'], decoupled: { max: 180, first: 1, next: 1 }, loginNeedsApproval: true };
 // So stand es im Log des Nutzers.
 const UNKNOWN_MEDIA =
 	'Die Bank hat „Anmeldung/Synchronisation“ abgelehnt: [9955] Auftrag nicht ausgeführt - Die Gerätebezeichnung ist unbekannt. (MBV07390100255) · [9800] Dialog abgebrochen · [9050] Die Nachricht enthält Fehler. · [3920] Zugelassene Zwei-Schritt-Verfahren für den Benutzer. · [3905] Es wurde keine Challenge erzeugt.';
@@ -2046,7 +2047,7 @@ test('wie die Sparkasse: mit eingetragenem TAN-Medium gelingt die Erstanmeldung,
 	assert.equal(bank.unknownMedia, 0);
 	assert.deepEqual(info.tanMethods, [{ id: 923, name: 'pushTAN 2.0', decoupled: true, selected: true, tanMedia: ['Alle Geräte'] }]);
 	assert.equal(store.data.tanMediaName, 'Alle Geräte');
-	assert.ok(events.some((e) => e.state === 'approval-required'));
+	assert.deepEqual(events.filter((e) => e.state === 'approval-required').map((e) => e.challenge), ['Bitte Auftrag in Ihrer App freigeben.']);
 	assert.ok(!logs.some((l) => l.text.includes('Liste der TAN-Medien')), 'die Liste nennt die Bezeichnung, also kein Hinweis');
 
 	// Neue Sitzung mit dem abgelegten Stand, das Feld im Bankzugang inzwischen leer: Es gilt die Bezeichnung
@@ -2163,6 +2164,74 @@ test('ist das TAN-Medium freigestellt, geht die Anmeldung ohne hinaus und die Au
 	});
 	assert.equal(other.bank.unknownMedia, 0);
 });
+
+// Was die Sparkasse sonst anders macht als die anderen Banken, nach den Bankparametern und der Kontenliste aus
+// dem Lauf vom 10.12.2026: Benutzerparameter mit Version 0, also bei jeder Anmeldung neu; Saldenabruf in
+// Version 8, IBAN-Abfrage in Version 2; zwei CAMT-Formate für den Umsatzabruf; ein Depot ohne IBAN, dem die
+// Bank den Saldenabruf erlaubt. Kontostand und Umsätze selbst sind dort noch nicht gelaufen: In welchem Format
+// die Bank liefert und was sie zum Saldo des Depots sagt, ist nicht beobachtet.
+const SPK_ORDERS = ['HKSPA', 'HKCAZ', 'HKKAZ', 'HKSAL', 'HKTAB'];
+const SPK_ACCOUNT = { bic: 'GENODEF1ISV', holder: 'ERIKA MUSTERMANN', transactions: SPK_ORDERS };
+const SPARKASSE_BANK = {
+	...SPARKASSE_LIKE,
+	spaVersion: 2,
+	balanceVersion: 8,
+	updVersion: 0,
+	camtFormats: [CAMT_FORMAT_02, CAMT_FORMAT],
+	accounts: [
+		{ ...SPK_ACCOUNT, iban: 'DE11700934000000999999', number: '999999', product: 'Sparkassenbrief', type: 20 },
+		{ number: '7000001', holder: 'ERIKA MUSTERMANN', product: 'Sparkassendepot', type: 30, transactions: ['HKSAL', 'HKTAB', 'HKWPD'] },
+		{ ...SPK_ACCOUNT, iban: SPAR, number: '654321', product: 'Geldmarktkonto Privat', type: 1 },
+		{ ...SPK_ACCOUNT, iban: GIRO, number: '123456', product: 'GiroKomfort', type: 1 },
+	],
+	balances: { [GIRO]: 1675.01, [SPAR]: 5100, DE11700934000000999999: 10000, 7000001: 250 },
+};
+
+for (const camtFormat of [CAMT_FORMAT_02, CAMT_FORMAT]) {
+	test(`wie die Sparkasse: HKSAL 8, Depot ohne IBAN, Umsätze als ${camtFormat.slice(-14)}`, async () => {
+		const { bank, session, events, ctx } = await setup({ ...SPARKASSE_BANK, camtFormat }, { tanMediaName: 'Alle Geräte' });
+		const order = (id) => bank.requests.at(-2).segments.find((segment) => segment.header.segId === id);
+
+		const info = await session.accounts(ctx);
+		assert.deepEqual(
+			info.accounts.map((a) => [a.key, a.product, a.canStatements, a.canBalance]),
+			[
+				['DE11700934000000999999', 'Sparkassenbrief', true, true],
+				['7000001', 'Sparkassendepot', false, true],
+				[SPAR, 'Geldmarktkonto Privat', true, true],
+				[GIRO, 'GiroKomfort', true, true],
+			],
+		);
+
+		const balance = await session.balance(GIRO, ctx);
+		assert.equal(balance.balance.amount, 1675.01);
+		assert.equal(order('HKSAL').header.version, 8);
+		assert.equal(order('HKSAL').account.iban, GIRO, 'ab Version 7 nennt der Saldenabruf das Konto mit der IBAN');
+
+		const statement = await session.statements(GIRO, '2026-11-01', undefined, ctx);
+		assert.deepEqual(statement.transactions.map((t) => [t.bookingDate, t.amount, t.name]), [
+			['2026-11-02', 2500, 'Arbeitgeber GmbH'],
+			['2026-11-03', -12.5, 'Bäckerei Müller'],
+			['2026-11-03', -12.5, 'Bäckerei Müller'],
+			['2026-11-10', -799.99, 'Vermieter'],
+		]);
+		assert.deepEqual(order('HKCAZ').acceptedCamtFormats, [CAMT_FORMAT_02, CAMT_FORMAT], 'die Bibliothek nimmt jedes Format, das die Bank anbietet');
+
+		// Das Depot hat keine IBAN; angesprochen wird es mit seiner Kontonummer.
+		const depot = await session.balance('7000001', ctx);
+		assert.equal(depot.balance.amount, 250);
+		assert.equal(order('HKSAL').account.accountNumber, '7000001');
+		assert.equal(order('HKSAL').account.iban, undefined);
+		await rejectsWithCode(session.statements('7000001', '2026-11-01', undefined, ctx), 'ACCOUNT');
+
+		// Weil die Benutzerparameter Version 0 tragen, kommen sie mit jeder Anmeldung neu, und die Bibliothek
+		// fragt danach jedes Mal IBANs und TAN-Medien ab, bevor der Auftrag hinausgeht.
+		assert.deepEqual(bank.trace().slice(-5), ['HKIDN+HKVVB+HKTAN', 'HKSPA', 'HKTAB', 'HKSAL', 'HKEND']);
+		assert.equal(events.filter((e) => e.state === 'approval-required').length, 1, 'eine Freigabe, bei der Erstanmeldung');
+		assert.deepEqual([...new Set(sentMedia(bank))], ['Alle Geräte']);
+		assert.equal(bank.unknownMedia, 0);
+	});
+}
 
 
 test('falsche TAN: Fehler der Bank, aber keine Anmeldesperre', async () => {

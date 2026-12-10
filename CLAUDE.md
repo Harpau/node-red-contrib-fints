@@ -36,9 +36,11 @@ eine bayerische Sparkasse, und dort lehnte die Bank die Anmeldung mit 0.2.2-beta
 TAN-Medium den erfundenen Namen `default` geschickt (siehe „Wissen über FinTS und Atruvia“, Sparkasse).
 0.2.2-beta.4 nennt die Bezeichnung aus dem Bankzugang schon in der Anmeldung und meldet sich ohne
 Bezeichnung gar nicht erst an, wenn das Verfahren eine verlangt (`_chooseTanMedia`, `_applyTanMedia` in
-`lib/session.js`). Gegen eine echte Bank ist 0.2.2-beta.4 nicht gelaufen.
+`lib/session.js`). Mit 0.2.2-beta.4 und dem TAN-Medium „Alle Geräte“ gelang dem Nutzer dort am 10.12.2026
+die Erstanmeldung, mit Freigabe in der App: *Konten und TAN-Verfahren* lieferte vier Konten. *Kontostand* und
+*Umsätze* sind bei der Sparkasse noch nicht gelaufen.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-sechsmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Fünfmal gegen dieselbe VR-Bank: am 29.11.2026
+siebenmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Fünfmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
 Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
 Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“), am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
@@ -47,8 +49,9 @@ hat der Nutzer nicht gesagt). Alles funktionierte; die Bank verlangt aber für
 jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Einmal gegen die HypoVereinsbank: am 10.12.2026 mit
 0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren, Kontostand, Umsätze), nach drei
 Versuchen am 09. und 10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung
-scheiterten. Gescheitert ist am 10.12.2026 der Lauf gegen die Sparkasse (0.2.2-beta.3, Erstanmeldung).
-Dabei griff zum ersten Mal in einem echten Lauf die Anmeldesperre: Der Node zählte die Ablehnung, und der
+scheiterten. Einmal gegen die Sparkasse: am 10.12.2026 mit 0.2.2-beta.4 (Erstanmeldung mit Freigabe in der
+App, Konten und TAN-Verfahren), nach einem Versuch am selben Tag mit 0.2.2-beta.3, der an der Anmeldung
+scheiterte. Bei dem griff zum ersten Mal in einem echten Lauf die Anmeldesperre: Der Node zählte die Ablehnung, und der
 nächste Auslöser fünf Minuten später endete mit `AUTH_BLOCKED`; die Sparkasse zählte danach weiter nur die
 zwei Zugriffe der ersten Anmeldung. **Was in einem gewöhnlichen Abruf nicht vorkommt, ist sonst
 nur gegen die Testbank gelaufen:** die Korrekturen an der Anmeldesperre aus
@@ -85,7 +88,7 @@ und 26.13.1). Seit 0.2.1-beta.1 (lib-fints 1.6.0) sind es 126 Tests. Sie liefen 
 macOS mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, und für
 0.2.1 in der CI in allen sieben Kombinationen (Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.13.1 mit
 Node-RED 3.1.15, 4.1.18 und 5.0.10). Seit 0.2.2-beta.1 sind es 146 Tests, seit 0.2.2-beta.2 155,
-seit 0.2.2-beta.3 158, seit 0.2.2-beta.4 168 (die nur lokal, nicht in der CI). Sie liefen am 09. und 10.12.2026 zunächst nur lokal unter macOS mit Node.js 26.12.1
+seit 0.2.2-beta.3 158, seit 0.2.2-beta.4 168, nach dem Lauf gegen die Sparkasse 170 (beides nur lokal, nicht in der CI). Sie liefen am 09. und 10.12.2026 zunächst nur lokal unter macOS mit Node.js 26.12.1
 und Node-RED 5.0.10. Seit dem Push `3b0923b..5293df2` vom 10.12.2026 auch in der CI: alle sieben
 Kombinationen grün mit je 158 Tests (Lauf 48524023946; Node.js 18.20.8, 20.20.2, 22.23.5, 24.23.0 und
 26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Die Testbank antwortet seit
@@ -173,7 +176,10 @@ an die Bibliothek; das geht auch unter Node.js 18.
   erlauben (`subAccount`, `transactions`), und die Kontenliste kann mit einem Eintrag ohne Konto enden
   (`customerEntry`). Ein TAN-Verfahren kann die Bezeichnung eines TAN-Mediums verlangen oder freistellen
   (`mediaRequired`); die Bank nennt ihre TAN-Medien auf Anfrage (`tanMedia`, `listedTanMedia`,
-  `offersTanMediaList`) und lehnt eine unbekannte Bezeichnung ab wie die Sparkasse. Sie nimmt nur Nachrichten an, deren Signatur-
+  `offersTanMediaList`) und lehnt eine unbekannte Bezeichnung ab wie die Sparkasse. Wie bei der Sparkasse
+  können die Benutzerparameter die Version 0 tragen (`updVersion`), kann die Bank zwei CAMT-Formate anbieten
+  und im älteren liefern (`camtFormats`, `camtFormat`), kann ein Konto ohne IBAN in der Liste stehen und ein
+  TAN-Verfahren seinen eigenen Freigabetext haben (`challenge`). Sie nimmt nur Nachrichten an, deren Signatur-
   und Verschlüsselungskopf an den vier Stellen berichtigt sind (`strictEnvelope`, `readEnvelope`): eine
   Vorsichtsmaßnahme der Tests, kein beobachtetes Bankverhalten.
 
@@ -395,8 +401,9 @@ So wurde das Testpaket 0.2.2-beta.3 am 10.12.2026 gebaut und geprüft:
 So wurde das Testpaket 0.2.2-beta.4 am 10.12.2026 gebaut und geprüft:
 
 - Gebaut aus `bc42a98` (`npm pack`, 58.078 Bytes), bytegleich mit einem Bau aus dem sauberen Export des Commits
-  (SHA-256 `1c4d041c398216abd97e204e133b70de910ed4601dae72c725c5b41bf6943a10`). Der Commit danach ändert nur
-  diese Datei.
+  (SHA-256 `1c4d041c398216abd97e204e133b70de910ed4601dae72c725c5b41bf6943a10`). Die Commits danach ändern nur
+  Tests und Dokumentation, nicht `lib/` und `nodes/`. Mit diesem Paket ist der Nutzer am selben Tag gegen die
+  Sparkasse gelaufen.
 - Geprüft wie 0.2.2-beta.3: in ein leeres Verzeichnis installiert (Abhängigkeiten wie in der Lock-Datei, die
   installierten Dateien gleich dem Export) und damit gegen die Testbank abgerufen, im Ablauf der VR-Bank und
   in dem der HypoVereinsbank; Upload in ein leeres Node-RED 5.0.10 (Node.js 26.12.1) mit Konten, 4 und 1
@@ -629,13 +636,15 @@ Sparkasse (eine bayerische, Rechenzentrum Finanz Informatik), dritte Bank des Nu
   bis 0.2.2-beta.3 erst nach dieser Anmeldung, auch wenn im Bankzugang eine Bezeichnung stand; eingetragen
   hätte sie also nichts genützt. Aus dem Log abgeleitet, nicht in einer Debug-Ausgabe gesehen: Welches
   Verfahren der Node gewählt hat, was HITANS dazu sagt und zu welchem Segment die Bank 9955 meldet, ist nicht
-  bekannt. Ob im Bankzugang ein TAN-Medium oder ein TAN-Verfahren eingetragen war, auch nicht.
+  bekannt. Ob im Bankzugang ein TAN-Medium oder ein TAN-Verfahren eingetragen war, auch nicht. Der Lauf mit
+  0.2.2-beta.4 bestätigt es: Die Bankparameter machen das TAN-Medium für 923 zur Pflicht, und mit der
+  richtigen Bezeichnung nahm die Bank die Anmeldung an.
 - Denselben Fehler mit derselben internen Nummer (MBV07390100255) berichtet ein anderes Projekt mit lib-fints
   von zwei Sparkassen, darunter einer bayerischen (`banking-by2.s-fints-pt-by.de`); dort gelang die Anmeldung
   mit dem Verfahren 923 „pushTAN 2.0“ und dem TAN-Medium „Alle Geräte“ (Speicherstadt/haben, Pull Request
   1583 und Issue 1587, gelesen am 10.12.2026). Bei phpFinTS heißt es, die Sparkasse nenne für 923 in der
   Liste der TAN-Medien nur „Alle Geräte“, und der Umlaut müsse als ISO 8859-1 hinausgehen (Issue 423, 2024).
-  lib-fints und der Node kodieren so; ein Test prüft es. Nicht selbst beobachtet.
+  lib-fints und der Node kodieren so; ein Test prüft es. Im Lauf vom 10.12.2026 bestätigt.
 - Im Online-Banking der Sparkasse steht der Node unter „Dienste und Anwendungen“ (Bildschirmfoto des Nutzers
   vom 10.12.2026): Anwendung `node-red-contrib-fints`, Hersteller COMPESO GmbH (so ist die Produkt-ID bei der
   Deutschen Kreditwirtschaft registriert), Kontozugriff „Komplettzugriff“, Gültigkeit „dauerhaft“, 2 Zugriffe
@@ -644,11 +653,43 @@ Sparkasse (eine bayerische, Rechenzentrum Finanz Informatik), dritte Bank des Nu
   forum.kuketz-blog.de, Thema 4566): Ein FinTS-Zugang meldet sich mit Benutzerkennung und PIN an und darf,
   was der Zugang darf. Der Node schickt nur HKIDN, HKVVB, HKSYN, HKTAN, HKTAB, HKSPA, HKSAL, HKCAZ, HKKAZ und
   HKEND; lib-fints 1.6.0 enthält keinen Auftrag, der Geld bewegt (Segmente nachgesehen am 10.12.2026).
-- Nicht bekannt: Adresse und Bankleitzahl im Bankzugang, ob die Sparkasse HKTAB in HIPINS nennt (nur dann
-  fragt lib-fints die TAN-Medien ab), wie lib-fints deren Liste liest (HITAB kennt die Bibliothek nur in
-  einem Aufbau, die Bank bietet womöglich eine ältere Version), ob eine Anmeldung ganz ohne Bezeichnung
-  angenommen würde, ob die Bank die abgelehnte Anmeldung als Fehlversuch zählt (die PIN hatte sie angenommen)
-  und alles nach der Anmeldung: Freigabe, Umsätze, Kontostand.
+- **Erstanmeldung gelungen am 10.12.2026 mit 0.2.2-beta.4** und dem TAN-Medium „Alle Geräte“ (*Konten und
+  TAN-Verfahren*, Debug-Log vom Nutzer kopiert; Namen, Kontonummern, die Bankleitzahl und der Name der
+  Sparkasse gehören nicht in diese Datei). Der Ablauf:
+  - Adresse: Die Bankparameter nennen `banking-by2.s-fints-pt-by.de/fints30` mit der Zugangsart 3 (HTTPS),
+    dieselbe wie die eingestellte; im Log steht keine Zeile zu einer abweichenden Adresse.
+  - Die Antworten der Bank tragen selbst Signaturkopf und -abschluss (HNSHK, HNSHA); der Node und die
+    Bibliothek kommen damit zurecht. Alle Nachrichten gingen mit berichtigten Köpfen hinaus.
+  - Erste Anmeldung (ohne TAN-Verfahren, HKSYN): 3060, 3050 „BPD nicht mehr aktuell, aktuelle Version
+    enthalten.“, 3920 mit dem einen erlaubten Verfahren 923; Bankparameter Version 21, HBCI 3.0, Kundensystem-ID
+    zugeteilt.
+  - Bankparameter: HITANS Version 6 mit chipTAN manuell, optisch, USB und QR (910 bis 913, TAN-Medium nicht
+    erlaubt) und Version 7 mit 923 „pushTAN 2.0“: entkoppelt, TAN-Medium Pflicht, fünf aktive TAN-Medien,
+    bis zu 180 Statusabfragen, Wartezeit vor der ersten und zwischen weiteren je 1 Sekunde. HIPINS nennt
+    HKTAB (ohne TAN), eine TAN verlangen unter anderem HKSAL, HKCAZ und HKKAZ, nicht HKSPA. Angeboten sind
+    HISALS 5 und 8, HISPAS 1 und 2, HITABS 2 bis 4, HIKAZS 4 und 5 (360 Tage) und HICAZS 1 mit
+    camt.052.001.02 und camt.052.001.08 (450 Tage). PIN mit 5 bis 38 Zeichen.
+  - Zweite Anmeldung (Verfahren 923, HKTAN Version 7, Prozess 4, TAN-Medium „Alle Geräte“): 3060 und 3920,
+    zum HKTAN 3955 „Auftrag empfangen - Bitte Auftrag in Ihrer App freigeben.(MBT62870200005)“, dazu ein
+    HITAN mit Auftragsreferenz, dem Text „Bitte Auftrag in Ihrer App freigeben.“ und dem TAN-Medium.
+  - Statusabfragen (HKTAN Prozess S) im Sekundentakt, wie die Bank es vorgibt: 35-mal 3956 „Starke
+    Kundenauthentifizierung noch ausstehend.“ Nach 38 Sekunden war freigegeben: 0020 „Ihr Gerät wurde
+    erfolgreich als vertrauenswürdig gespeichert.“, 3050 „UPD nicht mehr aktuell, aktuelle Version
+    enthalten.“, 3920, die Benutzerparameter und die Kontenliste.
+  - Benutzerparameter mit Version 0. Als Benutzerkennung nennt die Bank darin eine andere als die
+    eingetragene; im Debug-Log steht sie deshalb ungeschwärzt (geschwärzt wird, was im Bankzugang steht),
+    ebenso als Kunden-ID in der Kontenliste.
+  - Kontenliste (HIUPD Version 6), ohne Unterkontomerkmal und ohne Eintrag ohne Konto: ein Sparkassenbrief
+    (Kontoart 20), ein Depot (Kontoart 30, ohne IBAN, ohne HKCAZ und HKKAZ, aber mit HKSAL) und zwei Konten der
+    Kontoart 1; die drei mit IBAN erlauben HKCAZ, HKKAZ und HKSAL.
+  - HKSPA in Version 2: drei Konten mit IBAN und BIC, das Depot fehlt. HKTAB in Version 4 (alle Medien,
+    alle Klassen): eine Zeile, Klasse A, Status 1, Bezeichnung „Alle Geräte“; lib-fints liest sie richtig.
+    HKEND, 0100 „Dialog beendet.“ Der Node meldete „synchronisiert, 4 Konto/Konten“.
+- Nicht bekannt: ob die Bank bei späteren Anmeldungen wieder eine Freigabe verlangt (das Gerät gilt ihr
+  jetzt als vertrauenswürdig), in welchem CAMT-Format sie Umsätze liefert, was sie zum Saldenabruf sagt
+  (HKSAL geht in Version 8 mit der IBAN hinaus, für das Depot mit der Kontonummer), ob eine Anmeldung ganz
+  ohne Bezeichnung angenommen würde und ob sie die abgelehnte Anmeldung als Fehlversuch gezählt hat (die PIN
+  hatte sie angenommen).
 
 Aus Berichten, nicht selbst beobachtet:
 
@@ -816,6 +857,14 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
   gesehen am 10.12.2026: Anmeldung, HKTAB, dann erst der Auftrag). Lehnt die Bank HKTAB ab, meldet die
   Bibliothek den ganzen Aufruf als abgelehnt; `synchronize()` gibt trotzdem die Antwort auf die Anmeldung
   zurück. Sie nimmt aus der Liste alle Namen, gleich welcher Klasse und welchen Status.
+- Von jedem Auftrag nimmt die Bibliothek die höchste Version, die die Bank anbietet und die sie selbst
+  kennt (`getMaxSupportedTransactionVersion`): HKSAL bis 8, HKSPA bis 3, HKTAB bis 5, HKKAZ bis 7, HKCAZ 1.
+  Im Umsatzabruf nennt sie jedes camt.052-Format, das die Bank anbietet; in welchem die Bank antwortet,
+  entscheidet die Bank. Ihr Parser liest den älteren Aufbau (camt.052.001.02: Status ohne `<Cd>`, Name ohne
+  `<Pty>`) wie den neueren – gegen die Testbank ausprobiert am 10.12.2026, an einer echten Bank nicht.
+- Tragen die Benutzerparameter die Version 0 (Sparkasse), schickt die Bank sie bei jeder Anmeldung neu, und
+  die Bibliothek fragt danach jedes Mal die IBANs ab (HKSPA). Mit dem Abruf der TAN-Medien sind das zwei
+  Nachrichten mehr je Dialog: Anmeldung, HKSPA, HKTAB, Auftrag, Dialogende.
 - Die Bibliothek war am 07.12.2026 in Bewegung: 1.5.4 und 1.6.0 erschienen am 04. und 05.12.2026, und zwei
   Korrekturen an der Fehlerbehandlung im Dialog waren offen (github.com/robocode13/lib-fints, Pull Requests
   56 und 57). Eine Folgefassung kann die Form der Fehler erneut ändern; dann schlagen die Tests zu `REQUEST`
@@ -862,24 +911,26 @@ Eigenheiten von Node-RED:
   enthält die Buchungen. Gebraucht werden daraus nur die Rückmeldungen (HIRMG, HIRMS) und die Fehlermeldung.
   Die beiden Prüfskripte waren Wegwerfskripte außerhalb des Repositorys (Regel 1: Im Repository spricht
   nichts mit einer echten Bank) und gaben sich in keiner Form als Browser aus; das bleibt so.
-- Sparkasse: Mit 0.2.2-beta.4 soll der Nutzer im Bankzugang das TAN-Medium eintragen (nach Berichten „Alle
-  Geräte“) und *Konten und TAN-Verfahren* einmal auslösen, mit Debug-Option. Die Sperre nach der einen
-  Ablehnung hebt der Neustart nach der Installation auf. Der Zähler steht auf 1; die erste Anmeldung der
-  Erstanmeldung (ohne TAN-Verfahren) setzt ihn zurück, wenn sie gelingt. Aus dem Log gebraucht werden die Rückmeldungen (HIRMG, HIRMS), die
-  Zeile HITANS zum gewählten Verfahren, HIPINS (ob HKTAB genannt ist) und HITAB; Name und Kontonummern des
-  Nutzers gehören nicht in diese Datei. Scheitert der Abruf der TAN-Medien (HKTAB) bei dieser Bank, scheitert
-  mit lib-fints 1.6.0 jeder Auftrag danach (siehe „Eigenheiten von lib-fints“).
+- Sparkasse: Die Erstanmeldung läuft mit 0.2.2-beta.4. Offen sind *Kontostand* und *Umsätze*, zuerst für ein
+  Konto mit IBAN. Worauf dabei zu achten ist: ob die Bank wieder eine Freigabe verlangt; in welchem
+  CAMT-Format sie liefert; ob sie HKSAL in Version 8 annimmt; ob der Abruf der TAN-Medien (HKTAB) in jedem
+  Dialog durchgeht – scheitert er, scheitert mit lib-fints 1.6.0 jeder Auftrag danach. Bei „alle Konten“
+  steht das Depot an zweiter Stelle und erlaubt den Saldenabruf: Lehnt die Bank ihn dafür ab, bekommen die
+  Konten danach keinen Kontostand mehr (siehe unten, „Ein Fehler bei einem Konto“). Bittet man den Nutzer um
+  ein Log: Es enthält Namen, Kontonummern, Buchungen und die Benutzerkennung, die die Bank nennt. Gebraucht
+  werden nur die Rückmeldungen (HIRMG, HIRMS), die Versionen der Aufträge und die Fehlermeldung.
 - Ohne eingetragene Bezeichnung kommt der Node bei einer Bank mit Pflichtangabe nicht weiter: Der Nutzer muss
   sie kennen. Abrufen ließe sie sich vorab mit einem eigenen Dialog für HKTAB (siehe „Eigenheiten von
   lib-fints“, Pull Request 55 dort); sobald die Bibliothek das anbietet, kann der Node die Namen selbst holen
   und in der Fehlermeldung nennen.
 - Dem Autor von lib-fints nicht gemeldet: der erfundene Name `default` für ein Pflicht-TAN-Medium.
-- Vor einer Veröffentlichung als 0.2.2 fehlen: ein gelungener Lauf gegen die Sparkasse oder die Entscheidung,
-  ohne ihn zu veröffentlichen, ein Abruf gegen VR-Bank oder HypoVereinsbank mit 0.2.2-beta.4 (geändert ist
+- Vor einer Veröffentlichung als 0.2.2 fehlen: Kontostand und Umsätze bei der Sparkasse oder die
+  Entscheidung, ohne sie zu veröffentlichen (die Erstanmeldung ist dort am 10.12.2026 gelungen), ein Abruf
+  gegen VR-Bank oder HypoVereinsbank mit 0.2.2-beta.4 (geändert ist
   dort nichts, was diese Banken betrifft: Ihre Verfahren kennen kein TAN-Medium), die Entscheidung über die
   Berichtigung der Köpfe (siehe unten) und der Umstieg von einem installierten 0.2.1. Der Abruf gegen die
   VR-Bank mit 0.2.2-beta.3 ist am 10.12.2026 gelungen. Die CI ist mit dem Stand von
-  0.2.2-beta.3 gelaufen (siehe „Befehle“), mit 0.2.2-beta.4 noch nicht; auf GitHub steht seit dem 10.12.2026
+  0.2.2-beta.3 gelaufen (siehe „Befehle“), mit 0.2.2-beta.4 und den Tests danach noch nicht; auf GitHub steht seit dem 10.12.2026
   der Stand von 0.2.2-beta.3 auf `main` (`5293df2`), auf npmjs.com weiter 0.2.1. Die README braucht bis dahin den Weg für die TAN-Eingabe ohne Deploy ausführlicher (siehe
   unten); die Tabelle zur HypoVereinsbank steht schon darin.
 - Die README sagt nicht, wie eine TAN im laufenden Flow an den wartenden Node kommt. Ein Deploy in dieser

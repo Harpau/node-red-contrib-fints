@@ -17,9 +17,10 @@ Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.
 > die zweite Anmeldung an eine Adresse schickte, unter der kein FinTS-Server für PIN/TAN antwortet; mit
 > 0.2.2-beta.3 liefen dort am 10.12.2026 die Erstanmeldung mit TAN-Eingabe (*Konten und TAN-Verfahren*) und
 > danach *Kontostand* und *Umsätze* ohne weitere TAN. Eine Sparkasse lehnte am selben Tag die Anmeldung mit
-> 0.2.2-beta.3 ab, weil die Bibliothek als TAN-Medium den erfundenen Namen „default“ schickte; ob die
-> Anmeldung dort mit 0.2.2-beta.4 gelingt, ist noch nicht erprobt. Gegen die VR-Bank lief am 10.12.2026 ein
-> Abruf mit 0.2.2-beta.3. 0.2.2-beta.4 selbst ist nur gegen eine simulierte Bank gelaufen. Mit dem
+> 0.2.2-beta.3 ab, weil die Bibliothek als TAN-Medium den erfundenen Namen „default“ schickte; mit
+> 0.2.2-beta.4 und dem TAN-Medium „Alle Geräte“ gelang dort die Erstanmeldung mit Freigabe in der App
+> (*Konten und TAN-Verfahren*). *Kontostand* und *Umsätze* sind bei der Sparkasse noch nicht gelaufen. Gegen
+> die VR-Bank lief am 10.12.2026 ein Abruf mit 0.2.2-beta.3. Mit dem
 > veröffentlichten 0.2.1 liefen gegen die
 > VR-Bank am 07.12.2026 die Abrufe *Umsätze*, *Kontostand* und *Konten und
 > TAN-Verfahren*, und zwar mit der Testfassung 0.2.1-beta.1, von der sich 0.2.1 nur in Versionsnummer und
@@ -141,13 +142,16 @@ Ab 0.2.2-beta.3; frühere Fassungen scheitern dort an der Erstanmeldung.
 
 ### Sparkassen
 
-Noch nicht erprobt. An einer bayerischen Sparkasse scheiterte am 10.12.2026 die Anmeldung mit 0.2.2-beta.3; ab
-0.2.2-beta.4 ist die Ursache behoben, ein Lauf damit steht aus.
+Ab 0.2.2-beta.4; frühere Fassungen scheitern dort an der Anmeldung. Erprobt ist an einer bayerischen Sparkasse
+die Erstanmeldung (*Konten und TAN-Verfahren*, 10.12.2026); *Kontostand* und *Umsätze* stehen aus.
 
 | | |
 | --- | --- |
-| FinTS-URL | nennt die Sparkasse; die Server betreibt die Finanz Informatik |
-| TAN-Medium | Pflichtangabe. Für pushTAN führen Sparkassen nach Berichten zu anderen FinTS-Programmen die Bezeichnung `Alle Geräte`. Bis 0.2.2-beta.3 schickte der Node stattdessen den Namen `default`, den die Bibliothek lib-fints erfindet, wenn keine Bezeichnung gewählt ist, und die Bank lehnte die Anmeldung ab: 9955 „Die Gerätebezeichnung ist unbekannt“. Das galt auch, wenn im Bankzugang eine Bezeichnung stand. |
+| FinTS-URL | nennt die Sparkasse; die Server betreibt die Finanz Informatik. Erprobt ist `https://banking-by2.s-fints-pt-by.de/fints30`. |
+| TAN-Verfahren | 923 „pushTAN 2.0“ mit Freigabe in der S-pushTAN-App. Der Node wählt es selbst, wenn die Bank dem Zugang nur dieses erlaubt. Die Bank lässt die Freigabe bis zu 180-mal im Sekundentakt abfragen; länger als etwa drei Minuten wartet der Node deshalb nicht, auch wenn im Bankzugang mehr eingestellt ist. |
+| TAN-Medium | Pflichtangabe: `Alle Geräte`. So führt es die Bank auch in ihrer Liste der TAN-Medien. Ohne Eintrag meldet der Node `CONFIG`. Bis 0.2.2-beta.3 schickte er stattdessen den Namen `default`, den die Bibliothek lib-fints erfindet, wenn keine Bezeichnung gewählt ist, und die Bank lehnte die Anmeldung ab: 9955 „Die Gerätebezeichnung ist unbekannt“. |
+| Freigabe | Bei der Erstanmeldung. Danach meldete die Bank, das Gerät sei als vertrauenswürdig gespeichert; ob spätere Anmeldungen ohne Freigabe auskommen, ist noch nicht erprobt. |
+| Konten | Ein Depot erscheint in der Kontenliste ohne IBAN. Ansprechen lässt es sich mit seiner Kontonummer; Umsätze bietet die Bank dafür über FinTS nicht an. |
 | Nach einer Ablehnung | Der Node sperrt weitere Anmeldungen (siehe [Schutz vor einer Zugangssperre](#schutz-vor-einer-zugangssperre)). Nach einer einzelnen Ablehnung hebt ein Deploy des geänderten Bankzugangs oder ein Neustart von Node-RED die Sperre auf, nach zweien in Folge nur `msg.resetAuthBlock = true`. |
 | Anzeige bei der Bank | Im Online-Banking der Sparkasse steht der Node unter „Dienste und Anwendungen“ mit dem Namen des registrierten FinTS-Produkts und dem Kontozugriff „Komplettzugriff“. Siehe [Sicherheit](#sicherheit-und-gespeicherte-daten). |
 
@@ -376,8 +380,9 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 
 - Erprobt sind zwei Banken. Eine VR-Bank (Atruvia) mit dem Verfahren 946 „SecureGo plus (Direktfreigabe)“
   und Umsätzen im Format CAMT, in fünf Läufen am 29.11., 01.12., 02.12., 07.12. und 10.12.2026, zuletzt mit
-  0.2.2-beta.3. An einer Sparkasse ist die Anmeldung mit 0.2.2-beta.3 gescheitert (siehe
-  [Sparkassen](#sparkassen)); ob sie mit 0.2.2-beta.4 gelingt, ist offen.
+  0.2.2-beta.3. An einer Sparkasse ist am 10.12.2026 mit 0.2.2-beta.4 die Erstanmeldung gelungen (Verfahren
+  923 „pushTAN 2.0“ mit Freigabe in der App); *Kontostand* und *Umsätze* stehen dort aus (siehe
+  [Sparkassen](#sparkassen)).
   Und die HypoVereinsbank am 10.12.2026 mit 0.2.2-beta.3: Erstanmeldung mit dem Verfahren 904
   „appTAN-Verfahren“ und TAN-Eingabe, danach *Kontostand* und *Umsätze* ohne weitere TAN. Eine TAN für einen
   einzelnen Auftrag ist gegen keine echte Bank gelaufen, das Format MT940 auch nicht.

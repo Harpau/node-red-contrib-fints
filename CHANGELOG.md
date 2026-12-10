@@ -4,8 +4,10 @@
 
 Vierte Testfassung zu 0.2.2, nicht auf npmjs.com. Anlass ist eine dritte Bank: Bei einer Sparkasse lehnte
 die Bank am 10.12.2026 die Anmeldung mit 0.2.2-beta.3 ab – 9955 „Auftrag nicht ausgeführt - Die
-Gerätebezeichnung ist unbekannt.“ Gegen eine echte Bank ist diese Fassung noch nicht gelaufen. Mit
-0.2.2-beta.3 lief am selben Tag ein Abruf gegen die VR-Bank.
+Gerätebezeichnung ist unbekannt.“ Mit 0.2.2-beta.3 lief am selben Tag ein Abruf gegen die VR-Bank.
+Nachtrag: Mit dieser Fassung und dem TAN-Medium „Alle Geräte“ ist dem Nutzer am 10.12.2026 die Erstanmeldung
+bei der Sparkasse gelungen, mit Freigabe in der App (*Konten und TAN-Verfahren*). *Kontostand* und *Umsätze*
+sind dort noch nicht gelaufen.
 
 ### Das TAN-Medium steht schon in der Anmeldung
 
@@ -42,6 +44,10 @@ Gerätebezeichnung ist unbekannt.“ Gegen eine echte Bank ist diese Fassung noc
 - Ein Test hält fest, dass lib-fints 1.6.0 den Namen `default` schickt: Ändert eine neue Fassung das,
   schlägt er fehl
 - 168 Tests, 10 mehr als in 0.2.2-beta.3. Gelaufen lokal unter macOS mit Node.js 26.12.1 und Node-RED 5.0.10
+- Nachtrag nach dem Lauf gegen die Sparkasse: Die simulierte Bank bildet auch nach, was deren Bankparameter
+  und Kontenliste zeigen – Benutzerparameter mit Version 0, zwei CAMT-Formate für den Umsatzabruf, ein Depot
+  ohne IBAN, der Text zur Freigabe. Zwei Tests rufen damit Kontostand und Umsätze ab, einmal je CAMT-Format;
+  170 Tests
 
 ## 0.2.2-beta.3 – 2026-12-10
 

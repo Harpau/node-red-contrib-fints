@@ -42,15 +42,26 @@
  *   - Mit 0.2.1 lautete die Meldung dazu „Not all mandatory values are present in 'segHeader', expected a
  *     value for element 'segNr'“: So meldet der Dekoder von lib-fints 1.6.0 unter anderem eine HTML-Seite.
  *
- * An einer bayerischen Sparkasse beobachtet (Lauf des Nutzers am 10.12.2026 mit 0.2.2-beta.3, ohne Debug-Ausgabe):
- *   - Die Anmeldung mit dem TAN-Verfahren lehnt die Bank ab, wenn sie die Bezeichnung des TAN-Mediums im
- *     HKTAN nicht kennt: 9955 „Auftrag nicht ausgeführt - Die Gerätebezeichnung ist unbekannt.
+ * An einer bayerischen Sparkasse beobachtet (Läufe des Nutzers am 10.12.2026; der zweite mit Debug-Ausgabe):
+ *   - Mit 0.2.2-beta.3 lehnte die Bank die Anmeldung mit dem TAN-Verfahren ab, weil sie die Bezeichnung des
+ *     TAN-Mediums im HKTAN nicht kannte: 9955 „Auftrag nicht ausgeführt - Die Gerätebezeichnung ist unbekannt.
  *     (MBV07390100255)“, 9800 „Dialog abgebrochen“, 9050, 3920 und 3905 „Es wurde keine Challenge erzeugt.“
  *     Geschickt hatte lib-fints 1.6.0 den erfundenen Namen „default“ (tanMethods: mediaRequired, tanMedia).
  *     Beobachtet sind die Codes und Texte; zu welchem Segment die Bank sie meldet, ist nachgebildet.
- *   - Aus Berichten zu anderen Programmen, nicht beobachtet: Sparkassen führen für pushTAN die Bezeichnung
- *     „Alle Geräte“ und nennen sie in der Liste der TAN-Medien (HKTAB). Was die Bank zu einer Anmeldung ganz
- *     ohne Bezeichnung sagt, ist nicht bekannt; die Testbank lehnt sie bei einer Pflichtangabe ebenso ab.
+ *   - Mit 0.2.2-beta.4 und der Bezeichnung „Alle Geräte“ gelang die Erstanmeldung. Erlaubt ist dem Zugang das
+ *     Verfahren 923 „pushTAN 2.0“: App-Freigabe, HKTAN Version 7, Bezeichnung des TAN-Mediums Pflicht, laut
+ *     Bankparametern fünf aktive TAN-Medien (mediaCount), bis zu 180 Statusabfragen im Sekundentakt. Der Text
+ *     zur Freigabe lautet „Bitte Auftrag in Ihrer App freigeben.“ (challenge). HIPINS nennt HKTAB, und die
+ *     Liste der TAN-Medien nennt genau eine Bezeichnung: „Alle Geräte“ (offersTanMediaList).
+ *   - Die Benutzerparameter tragen die Version 0; die Bank schickt sie deshalb bei jeder Anmeldung neu
+ *     (updVersion), und lib-fints fragt danach jedes Mal die IBANs ab. Die Kontenliste enthält ein Depot ohne
+ *     IBAN, dem der Saldenabruf erlaubt ist. Angeboten sind der Saldenabruf in den Versionen 5 und 8
+ *     (balanceVersion), die IBAN-Abfrage in 1 und 2 (spaVersion) und der Umsatzabruf in den Formaten
+ *     camt.052.001.02 und camt.052.001.08 (camtFormats).
+ *   - Nicht beobachtet: Kontostand und Umsätze. In welchem CAMT-Format die Bank liefert (camtFormat), ob sie
+ *     dabei eine Freigabe verlangt und was sie zu einer Anmeldung ganz ohne Bezeichnung sagt, ist nicht
+ *     bekannt; die Testbank lehnt eine fehlende Pflichtangabe ab wie eine unbekannte. Die Rückmeldecodes und
+ *     die Reihenfolge der Segmente bleiben sonst die der Atruvia.
  *
  * Signatur- und Verschlüsselungskopf verlangt die Testbank so, wie hbci4java und python-fints sie füllen
  * (strictEnvelope): Kundensystem-ID im Verschlüsselungskopf, Schlüsselart V, Schlüssel aus acht Null-Bytes,
@@ -65,6 +76,7 @@
  */
 
 const CAMT_FORMAT = 'urn:iso:std:iso:20022:tech:xsd:camt.052.001.08';
+const CAMT_FORMAT_02 = 'urn:iso:std:iso:20022:tech:xsd:camt.052.001.02';
 
 /**
  * Was unter https://hbci.hypovereinsbank.de/ statt einer FinTS-Nachricht antwortet, aus dem Log des Nutzers
@@ -98,7 +110,10 @@ function xmlEscape(text) {
  * @param {string} [defect] Dokument, an dem lib-fints scheitert: 'no-balance' ohne jeden Saldo (die
  *   Bibliothek verlangt mindestens einen), 'truncated' mitten im Dokument abgeschnitten
  */
-function camtDocument(account, entries, closing, defect) {
+function camtDocument(account, entries, closing, defect, format = CAMT_FORMAT) {
+	// camt.052.001.02 nennt den Status ohne <Cd> und den Namen einer Partei ohne <Pty>.
+	const older = format === CAMT_FORMAT_02;
+	const named = (party, name) => (older ? `<${party}><Nm>${xmlEscape(name)}</Nm></${party}>` : `<${party}><Pty><Nm>${xmlEscape(name)}</Nm></Pty></${party}>`);
 	const items = entries
 		.map((e) => {
 			const debit = e.amount < 0;
@@ -107,7 +122,7 @@ function camtDocument(account, entries, closing, defect) {
       <Ntry>
         <Amt Ccy="EUR">${Math.abs(e.amount).toFixed(2)}</Amt>
         <CdtDbtInd>${debit ? 'DBIT' : 'CRDT'}</CdtDbtInd>
-        <Sts><Cd>BOOK</Cd></Sts>
+        <Sts>${older ? 'BOOK' : '<Cd>BOOK</Cd>'}</Sts>
         <BookgDt><Dt>${e.date}</Dt></BookgDt>
         <ValDt><Dt>${e.valueDate || e.date}</Dt></ValDt>
         <AcctSvcrRef>${xmlEscape(e.ref || '')}</AcctSvcrRef>
@@ -117,7 +132,7 @@ function camtDocument(account, entries, closing, defect) {
               <EndToEndId>${xmlEscape(e.e2e || 'NOTPROVIDED')}</EndToEndId>${e.mandate ? `\n              <MndtId>${xmlEscape(e.mandate)}</MndtId>` : ''}
             </Refs>
             <RltdPties>
-              <${party}><Pty><Nm>${xmlEscape(e.name)}</Nm></Pty></${party}>
+              ${named(party, e.name)}
               <${party}Acct><Id><IBAN>${e.iban}</IBAN></Id></${party}Acct>
             </RltdPties>
             <RmtInf><Ustrd>${xmlEscape(e.purpose)}</Ustrd></RmtInf>
@@ -138,7 +153,7 @@ function camtDocument(account, entries, closing, defect) {
         <Dt><Dt>${closing.date}</Dt></Dt>
       </Bal>`;
 	const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<Document xmlns="${CAMT_FORMAT}">
+<Document xmlns="${format}">
   <BkToCstmrAcctRpt>
     <GrpHdr><MsgId>camt52_test</MsgId><CreDtTm>2026-11-19T10:00:00+01:00</CreDtTm></GrpHdr>
     <Rpt>
@@ -202,8 +217,7 @@ async function createFakeBank(options = {}) {
 		// Was die Liste der TAN-Medien (HKTAB) nennt, wenn es nicht tanMedia ist.
 		listedTanMedia: null,
 		// Ob die Bankparameter (HIPINS) den Abruf dieser Liste nennen. Nur dann fragt lib-fints sie ab, und zwar
-		// in jedem Dialog nach der Anmeldung. Ob die Sparkasse ihn nennt, ist nicht beobachtet; die
-		// HypoVereinsbank nennt ihn nicht.
+		// in jedem Dialog nach der Anmeldung. Die Sparkasse nennt ihn, die HypoVereinsbank nicht.
 		offersTanMediaList: true,
 		tan: '123456',
 		// Version von HITANS und HITAN, und damit die von HKTAN, die der Kunde schickt. Die Atruvia bietet 7
@@ -214,6 +228,13 @@ async function createFakeBank(options = {}) {
 		// mit der IBAN.
 		spaVersion: 3,
 		balanceVersion: 7,
+		// CAMT-Formate, die die Bank für den Umsatzabruf anbietet, und das Format, in dem sie liefert. Die
+		// Sparkasse bietet camt.052.001.02 und camt.052.001.08 an; in welchem sie liefert, ist nicht beobachtet.
+		// lib-fints nennt im Auftrag jedes angebotene Format.
+		camtFormats: [CAMT_FORMAT],
+		camtFormat: CAMT_FORMAT,
+		// Version der Benutzerparameter. Die Sparkasse nennt 0 und schickt sie deshalb bei jeder Anmeldung neu.
+		updVersion: 3,
 		// Die Kontenliste enthält am Ende einen Eintrag ohne Konto, nur mit den Aufträgen, die dem Kunden
 		// insgesamt erlaubt sind – wie bei der HypoVereinsbank.
 		customerEntry: false,
@@ -283,7 +304,6 @@ async function createFakeBank(options = {}) {
 	const pending = new Map();
 	// Offene Dialoge: Dialog-ID -> { id, msgNr: Nummer der letzten Nachricht, marks: Aufsetzpunkt -> Position }
 	const dialogs = new Map();
-	const updVersion = 3;
 
 	const seg = (segId, version, data, refSegNr) => encode({ header: { segId, segNr: 0, version, refSegNr }, ...data });
 	const answers = (segId, refSegNr, list) =>
@@ -347,7 +367,7 @@ async function createFakeBank(options = {}) {
 						: {}),
 				})),
 			}),
-			parameter('HICAZS', 1, { maxDays: 450, maxEntryCountAllowed: false, allAccountsAllowed: false, supportedCamtFormats: [CAMT_FORMAT] }),
+			parameter('HICAZS', 1, { maxDays: 450, maxEntryCountAllowed: false, allAccountsAllowed: false, supportedCamtFormats: bank.camtFormats }),
 			parameter('HISPAS', bank.spaVersion, { individualAccountRetrievalAllowed: true, nationalAccountAllowed: true, structuredPurposeAllowed: false, maxEntriesAllowed: false, reservedPurposePositions: 0, supportedSepaFormats: [] }),
 			`HISALS:0:${bank.balanceVersion}:4+1+1+1'`,
 			"HITABS:0:4:4+1+1+0'",
@@ -356,7 +376,7 @@ async function createFakeBank(options = {}) {
 
 	function updSegments() {
 		return [
-			seg('HIUPA', 4, { internalUserId: bank.userId, updVersion, updUsage: 0 }, 4),
+			seg('HIUPA', 4, { internalUserId: bank.userId, updVersion: bank.updVersion, updUsage: 0 }, 4),
 			...bank.accounts.map((a) =>
 				seg(
 					'HIUPD',
@@ -400,8 +420,10 @@ async function createFakeBank(options = {}) {
 		isDecoupled(secFunc) ? [3955, 'Sicherheitsfreigabe erfolgt über anderen Kanal.'] : [30, 'Auftrag empfangen - Sicherheitsfreigabe erforderlich.'];
 	// Der Text für die App-Freigabe ist der einer VR-Bank im ersten echten Lauf (29.11.2026). Er nennt
 	// nicht, wofür freigegeben wird; in der App stand dazu nur „Kundenauthentifizierung 2FA“.
+	// Ein Verfahren kann seinen eigenen Text mitbringen (challenge), wie die Sparkasse für pushTAN.
 	const challengeText = (secFunc, what) =>
-		isDecoupled(secFunc) ? 'Bitte bestätigen Sie den Vorgang in Ihrer SecureGo plus App' : `Bitte geben Sie die TAN für ${what} ein.`;
+		(bank.tanMethods.find((m) => m.id === secFunc) || {}).challenge ||
+		(isDecoupled(secFunc) ? 'Bitte bestätigen Sie den Vorgang in Ihrer SecureGo plus App' : `Bitte geben Sie die TAN für ${what} ein.`);
 	const methodIds = () => bank.tanMethods.map((m) => String(m.id));
 	/**
 	 * Was an der Bezeichnung des TAN-Mediums in einem HKTAN nicht stimmt: nichts (null), eine Angabe, wo keine
@@ -419,8 +441,8 @@ async function createFakeBank(options = {}) {
 		}
 		return bank.tanMedia.includes(hktan.tanMedia) ? null : 'unknown';
 	};
-	// Codes und Texte wie von der Sparkasse des Nutzers am 10.12.2026; die Zuordnung zu den Segmenten der
-	// Anfrage (HKVVB an vierter, HKTAN an fünfter Stelle) ist nachgebildet.
+	// Codes und Texte wie von der Sparkasse des Nutzers am 10.12.2026 (0.2.2-beta.3, ohne Debug-Ausgabe); die
+	// Zuordnung zu den Segmenten der Anfrage (HKVVB an vierter, HKTAN an fünfter Stelle) ist nachgebildet.
 	const unknownMediaAnswer = () => [
 		answers('HIRMG', undefined, [
 			[9050, 'Die Nachricht enthält Fehler.'],
@@ -443,13 +465,13 @@ async function createFakeBank(options = {}) {
 		const days = [...new Set(entries.map((e) => e.date))].sort();
 		let documents;
 		if (!(bank.documentsPerMessage > 0) || days.length === 0) {
-			documents = [camtDocument(account, entries, closing, defect)];
+			documents = [camtDocument(account, entries, closing, defect, bank.camtFormat)];
 		} else {
 			// Je Buchungstag ein Dokument, mit dem Saldo am Ende dieses Tages
 			documents = days.map((day) => {
 				const later = all.filter((e) => e.date > day).reduce((sum, e) => sum + e.amount, 0);
 				const ofDay = entries.filter((e) => e.date === day);
-				return camtDocument(account, ofDay, { amount: closing.amount - later, date: day }, defect);
+				return camtDocument(account, ofDay, { amount: closing.amount - later, date: day }, defect, bank.camtFormat);
 			});
 		}
 		// CAMT ist UTF-8, FinTS transportiert Bytes als Latin-1-Zeichen
@@ -480,7 +502,7 @@ async function createFakeBank(options = {}) {
 		}
 		return {
 			outcome,
-			segment: seg('HICAZ', 1, { account: kti(account), camtDescriptor: CAMT_FORMAT, bookedTransactions: part }, 3),
+			segment: seg('HICAZ', 1, { account: kti(account), camtDescriptor: bank.camtFormat, bookedTransactions: part }, 3),
 		};
 	}
 
@@ -642,7 +664,7 @@ async function createFakeBank(options = {}) {
 					hitan('4', reference, challengeText(record.secFunc, 'die Anmeldung')),
 				);
 			}
-			if (hkvvb.updVersion !== updVersion) {
+			if (hkvvb.updVersion !== bank.updVersion || bank.updVersion === 0) {
 				segments.push(updSegments());
 			}
 			return reply(
@@ -667,7 +689,8 @@ async function createFakeBank(options = {}) {
 		// --- IBAN/BIC der Konten
 		const hkspa = find('HKSPA');
 		if (hkspa) {
-			const sepaAccounts = bank.accounts.map((a) => ({ isSepaAccount: true, iban: a.iban, bic: a.bic, ...ktv(a) }));
+			// Ein Konto ohne IBAN, etwa das Depot der Sparkasse, fehlt in dieser Liste.
+			const sepaAccounts = bank.accounts.filter((a) => a.iban).map((a) => ({ isSepaAccount: true, iban: a.iban, bic: a.bic, ...ktv(a) }));
 			return reply(answers('HIRMG', undefined, [received]), answers('HIRMS', 3, [[20, 'Auftrag ausgeführt.']]), seg('HISPA', hkspa.header.version, { sepaAccounts }, 3));
 		}
 
@@ -714,7 +737,7 @@ async function createFakeBank(options = {}) {
 		const hksal = find('HKSAL');
 		if (hksal) {
 			const account = bank.accounts.find((a) => a.iban === hksal.account.iban || a.number === hksal.account.accountNumber);
-			const value = bank.balances[account.iban];
+			const value = bank.balances[account.iban || account.number]; // ein Konto ohne IBAN unter seiner Nummer
 			return reply(
 				answers('HIRMG', undefined, [received]),
 				answers('HIRMS', 3, [[20, 'Auftrag ausgeführt.']]),
@@ -806,4 +829,4 @@ async function createFakeBank(options = {}) {
 	return bank;
 }
 
-module.exports = { createFakeBank, OTHER_SERVER_PAGE };
+module.exports = { createFakeBank, OTHER_SERVER_PAGE, CAMT_FORMAT, CAMT_FORMAT_02 };

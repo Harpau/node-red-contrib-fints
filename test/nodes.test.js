@@ -589,7 +589,7 @@ test('TAN-Medium aus dem Bankzugang: steht schon in der Anmeldung, der Umlaut al
 	// Wie die Sparkasse: Das Verfahren verlangt die Bezeichnung, und eine unbekannte lehnt die Bank ab. Im
 	// Bankzugang steht sie hier mit Leerzeichen am Ende und mit einem ä aus zwei Zeichen (a und Trema), wie es
 	// aus einem Dateinamen unter macOS kommt.
-	const sparkasse = { tanMethods: [{ id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 1 }], tanMedia: ['Alle Geräte'] };
+	const sparkasse = { tanMethods: [{ id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 5 }], tanMedia: ['Alle Geräte'] };
 	const t = await start(sparkasse, { operation: 'accounts' }, credentials, { tanMediaName: 'Alle Gera\u0308te ' });
 	await t.run();
 
@@ -602,7 +602,7 @@ test('TAN-Medium aus dem Bankzugang: steht schon in der Anmeldung, der Umlaut al
 });
 
 test('fehlt das TAN-Medium, das die Bank verlangt: Fehler CONFIG, und keine Anmeldung, die sie ablehnen könnte', async () => {
-	const sparkasse = { tanMethods: [{ id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 1 }], tanMedia: ['Alle Geräte'] };
+	const sparkasse = { tanMethods: [{ id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2, mediaCount: 5 }], tanMedia: ['Alle Geräte'] };
 	const t = await start(sparkasse, { operation: 'accounts' });
 	await t.run();
 
