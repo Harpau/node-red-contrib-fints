@@ -11,7 +11,7 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 Veröffentlicht ist 0.2.3: seit dem 10.12.2026 mit Tag `v0.2.3` und Release auf GitHub und als
 `@compeso/node-red-contrib-fints` auf npmjs.com. In der Flow Library von Node-RED ist das Paket seit dem
-02.12.2026 angemeldet; ihr Katalog führte am 10.12.2026 noch 0.2.1 (siehe „Offene Punkte“). 0.2.0 vom
+02.12.2026 angemeldet; ihr Katalog, in dem die Palette sucht, führt seit dem 11.12.2026 0.2.3. 0.2.0 vom
 02.12.2026 war die erste veröffentlichte Fassung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren
 Testfassungen unter dem Namen `node-red-contrib-fints`), 0.2.1 folgte am 07.12.2026, 0.2.2 am 10.12.2026 und
 0.2.3 am selben Tag.
@@ -674,7 +674,14 @@ So lief 0.2.3 am 10.12.2026, und was daraus folgt:
   der Sparkasse und einer Bank mit zwei Verfahren: ohne Abweichung, beide Beispiele vorhanden, Produktversion
   0.2.3. Die installierten Dateien gleichen dem Export des Tags, die Abhängigkeiten denen der Lock-Datei.
 - Flow Library: Der Katalog vom 10.12.2026 (20:12 UTC, eine Stunde vor der Veröffentlichung erzeugt) führte
-  0.2.1. Die Palette findet 0.2.3 erst nach „request refresh“ auf der Seite des Nodes.
+  0.2.1, ebenso der von 22:12 UTC, eine Stunde danach: Von selbst kommt eine neue Fassung nicht hinein. Der
+  Nutzer hat danach „request refresh“ auf der Seite des Nodes ausgelöst (gemeldet am 11.12.2026; wann genau,
+  ist nicht bekannt). Am 11.12.2026 nachgesehen: Die Seite nennt 0.2.3, und der Katalog von 03:12 UTC führt
+  0.2.3 mit dem Zeitstempel der Veröffentlichung auf npm. Damit findet die Palette die Fassung. 0.2.2 stand
+  in keinem Katalog, der hier gesehen wurde; ob es dazwischen einmal darin war, ist nicht bekannt.
+- Der Katalog trägt bei jedem Nachsehen einen Zeitstempel zur zwölften Minute einer Stunde (am 10. und
+  11.12.2026: 18:12, 20:12, 22:12 und 03:12 UTC). In welchem Abstand er neu erzeugt wird, sagt das nicht
+  sicher; gerechnet werden kann mit ein bis zwei Stunden nach „request refresh“.
 - Die README im Paket nennt als Stand, was beim Bau galt: Die Abrufe des Nutzers mit dem fertigen Paket
   0.2.3 stehen dort nicht, nur im CHANGELOG und hier. Mit der nächsten Fassung nachziehen.
 
@@ -1225,8 +1232,9 @@ Eigenheiten von Node-RED:
   - Der Nutzer hat die Testfassung am 10.12.2026 ausprobiert: „Funktioniert bei allen drei Banken“ (ohne
     Einzelheiten, siehe „Stand“). Danach hat er verlangt, 0.2.3 vorzubereiten; das ist am selben Tag
     geschehen (Schritte 1 und 2 der Veröffentlichung, siehe dort), ebenso auf sein Ja der Push mit grüner CI
-    (Schritt 3), Tag `v0.2.3` und Release (Schritt 4) und `npm publish` durch ihn selbst (Schritt 5). Es
-    fehlt „request refresh“ in der Flow Library (Schritt 6, siehe unten). Vor dem Tag hat der Nutzer mit dem
+    (Schritt 3), Tag `v0.2.3` und Release (Schritt 4), `npm publish` durch ihn selbst (Schritt 5) und
+    „request refresh“ in der Flow Library (Schritt 6). Die Veröffentlichung ist damit abgeschlossen; der
+    Katalog der Palette führt 0.2.3 seit dem 11.12.2026. Vor dem Tag hat der Nutzer mit dem
     fertigen Paket gegen seine drei Banken abgerufen, wie bei 0.2.2 (siehe „Stand“). Am Abruf ändert die
     Fassung nur, dass der
     Stand nach der ersten Anmeldung der Erstanmeldung einmal mehr geschrieben wird, und die Produktversion
@@ -1299,12 +1307,11 @@ Eigenheiten von Node-RED:
   beim Autor ist dazu der Pull Request 56 offen, der sie abschaltet (`redirect: 'manual'`). Ob der Node sie
   bis dahin über den Eingriff in `fetch` selbst abweisen soll, ist nicht entschieden; beobachtet ist eine
   solche Umleitung bei keiner Bank.
-- Flow Library: 0.2.3 steht auf npmjs.com, der Katalog der Palette führte am 10.12.2026 aber noch 0.2.1
-  (zuletzt nachgesehen im Katalog von 20:12 UTC, nach der Veröffentlichung von 0.2.3). Es
-  fehlt „request refresh“ durch den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; danach
-  im Katalog nachsehen (siehe „Veröffentlichung“, Schritt 6). Bis dahin bietet die Palette 0.2.1 an, und
-  damit scheitert die Erstanmeldung bei HypoVereinsbank und Sparkassen. Ob der Nutzer es für 0.2.2 schon
-  ausgelöst hat, ist nicht bekannt; ein Katalog mit 0.2.2 ist nicht gesehen worden.
+- Flow Library: erledigt für 0.2.3. Der Katalog der Palette führt die Fassung seit dem 11.12.2026 (siehe
+  „Veröffentlichung“, „So lief 0.2.3“). Bei jeder weiteren Fassung braucht es wieder „request refresh“ durch
+  den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; ohne das bleibt die Palette bei der
+  alten. Am 10.12.2026 bot sie noch 0.2.1 an, obwohl 0.2.2 und 0.2.3 veröffentlicht waren, und mit 0.2.1
+  scheitert die Erstanmeldung bei HypoVereinsbank und Sparkassen.
 - Ob die Bank des Nutzers Umsätze in Teilen schickt, ist weiter nicht bekannt: Im Debug-Log stünde der
   Rückmeldecode 3040.
 - Die Testbank bildet Teillieferungen und die Prüfung der Nachrichtennummern so nach, wie lib-fints 1.6.0 sie
