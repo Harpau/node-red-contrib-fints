@@ -7,14 +7,16 @@ möglich.
 
 Die FinTS-Kommunikation übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.4-beta.1:** Testfassung, nicht auf npmjs.com; veröffentlicht ist 0.2.3. Neu ist die Fassung der
-> Bibliothek lib-fints, über die der Node mit der Bank spricht: 1.7.0 statt 1.6.0. Sie behebt zwei Fehler, vor
-> denen der Node sich bisher selbst schützen musste, und folgt keiner Umleitung mehr; Näheres im
-> [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Gegen eine echte Bank
-> ist die Testfassung noch nicht gelaufen, nur gegen eine simulierte. Gegen echte Banken erprobt ist 0.2.3 mit
-> lib-fints 1.6.0: Am 10.12.2026 liefen mit dem fertigen Paket Abrufe gegen eine VR-Bank (Atruvia), die
-> HypoVereinsbank und eine Sparkasse, mit dem Ergebnis „Abruf funktioniert bei allen drei Banken“; welche
-> Abrufe es waren, ist nicht festgehalten. *Konten und TAN-Verfahren*, *Kontostand* und *Umsätze* samt
+> **Stand 0.2.4:** Neu gegenüber 0.2.3 ist die Fassung der Bibliothek lib-fints, über die der Node mit der
+> Bank spricht: 1.7.0 statt 1.6.0. Sie behebt zwei Fehler, vor denen der Node sich bisher selbst schützen
+> musste, und folgt keiner Umleitung mehr; Näheres im
+> [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Als Testfassung
+> 0.2.4-beta.1, von der sich 0.2.4 nur in Versionsnummer und Dokumentation unterscheidet, lief der Stand am
+> 12.12.2026 gegen eine VR-Bank (Atruvia), die HypoVereinsbank und eine Sparkasse, mit dem Ergebnis „Abruf
+> funktioniert bei allen drei Banken“; welche Abrufe es waren, ist nicht festgehalten. Eine Erstanmeldung ist
+> mit lib-fints 1.7.0 nur gegen eine simulierte Bank gelaufen: Die drei Bankzugänge waren schon angemeldet.
+> Mit lib-fints 1.6.0 liefen am 10.12.2026 Abrufe des fertigen Pakets 0.2.3 gegen dieselben drei Banken.
+> *Konten und TAN-Verfahren*, *Kontostand* und *Umsätze* samt
 > Erstanmeldung liefen bei allen dreien mit 0.2.2 und seinen Testfassungen: bei der VR-Bank zuletzt am
 > 07.12.2026 mit der Testfassung zu 0.2.1 und am 10.12.2026 mit einem Abruf der Testfassung 0.2.2-beta.3, bei
 > der HypoVereinsbank am 10.12.2026 mit 0.2.2-beta.3, bei der Sparkasse am 10.12.2026 mit 0.2.2-beta.4. Seit
@@ -453,15 +455,16 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
 
 ## Grenzen
 
-- Erprobt sind drei Banken, alle mit lib-fints bis 1.6.0; mit lib-fints 1.7.0, also mit dieser Testfassung,
-  ist noch kein Abruf gegen eine echte Bank gelaufen. Eine VR-Bank (Atruvia) mit dem Verfahren 946
-  „SecureGo plus (Direktfreigabe)“ und Umsätzen im Format CAMT, in Läufen am 29.11., 01.12., 02.12., 07.12. und
-  10.12.2026. Die HypoVereinsbank am 10.12.2026 mit der Testfassung 0.2.2-beta.3: Erstanmeldung mit dem
+- Erprobt sind drei Banken. Eine VR-Bank (Atruvia) mit dem Verfahren 946
+  „SecureGo plus (Direktfreigabe)“ und Umsätzen im Format CAMT, in Läufen am 29.11., 01.12., 02.12., 07.12.,
+  10.12. und 12.12.2026. Die HypoVereinsbank am 10.12.2026 mit der Testfassung 0.2.2-beta.3: Erstanmeldung mit dem
   Verfahren 904 „appTAN-Verfahren“ und TAN-Eingabe, danach *Kontostand* und *Umsätze* ohne weitere TAN. Und
   eine Sparkasse am 10.12.2026 mit der Testfassung 0.2.2-beta.4: Erstanmeldung mit dem Verfahren 923
   „pushTAN 2.0“ und Freigabe in der App, danach *Kontostand* und *Umsätze* ohne weitere Freigabe. Mit den
   fertigen Paketen 0.2.2 und 0.2.3 lief am 10.12.2026 je ein Abruf: 0.2.2 gegen VR-Bank und HypoVereinsbank,
-  0.2.3 gegen alle drei. Eine TAN für einen einzelnen Auftrag ist gegen keine echte Bank gelaufen, das Format
+  0.2.3 gegen alle drei. Mit lib-fints 1.7.0 lief am 12.12.2026 je ein Abruf gegen alle drei, mit der
+  Testfassung 0.2.4-beta.1; die Erstanmeldungen liefen alle mit lib-fints 1.6.0. Eine TAN für einen einzelnen
+  Auftrag ist gegen keine echte Bank gelaufen, das Format
   MT940 auch nicht. lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken, die
   HypoVereinsbank und Sparkassen stehen dort nicht.
 - Bei der HypoVereinsbank und bei Sparkassen scheitern Fassungen bis 0.2.1 an der Erstanmeldung: bei der
@@ -469,7 +472,7 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   (`hbci.hypovereinsbank.de`), unter der eine HTML-Seite antwortet statt FinTS; bei Sparkassen, weil als
   TAN-Medium ein erfundener Name hinausging.
 - Lehnt eine Bank nach gelungener Anmeldung die Abfrage der TAN-Medien oder, nach einer Freigabe, die der
-  IBANs ab, scheitert seit dieser Fassung schon die Erstanmeldung mit dem Fehler der Bank; lib-fints 1.6.0
+  IBANs ab, scheitert seit 0.2.4 schon die Erstanmeldung mit dem Fehler der Bank; lib-fints 1.6.0
   ließ sie gelten, und es scheiterten erst die Abrufe danach. Beobachtet ist das bei keiner Bank.
 - Verteilt eine Bank die Umsätze auf mehrere Nachrichten, holt der Node alle Teile oder meldet einen Fehler.
   Das ist nur gegen die simulierte Bank gelaufen; ob es in den echten Läufen vorkam, ist nicht bekannt.

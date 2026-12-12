@@ -62,8 +62,11 @@ er nicht gesagt; als Lauf gegen eine echte Bank zählt die Meldung unten deshalb
 Dialog hat er nicht genannt. Mit dem fertigen Paket 0.2.3 hat er am 10.12.2026 gegen alle drei Banken
 abgerufen und gemeldet: „Abruf funktioniert bei allen drei Banken“. Vorgeschlagen war je Bank ein
 gewöhnlicher Abruf, *Umsätze* oder *Kontostand*; welche es waren, hat er nicht gesagt.
-Der Arbeitsstand ist seit dem 12.12.2026 die Testfassung 0.2.4-beta.1: lokal auf `main` committet, nicht
-gepusht, kein Tag, nicht veröffentlicht. Sie hebt lib-fints von 1.6.0 auf 1.7.0, auf Verlangen des Nutzers,
+Der Arbeitsstand ist seit dem 12.12.2026 0.2.4: vorbereitet und lokal auf `main` committet, kein Tag, nicht
+veröffentlicht (siehe „Veröffentlichung“). Vorausgegangen ist die Testfassung 0.2.4-beta.1 vom selben Tag,
+seit dem Push `ede4609..226f432` auf GitHub (`main`); 0.2.4 unterscheidet sich davon nur in Versionsnummer
+und Dokumentation, `lib/` und `nodes/` sind gleich. Die Fassung hebt lib-fints von 1.6.0 auf 1.7.0, auf
+Verlangen des Nutzers,
 nachdem der Autor der Bibliothek dessen beide Issues darin behoben hat (siehe „Eigenheiten von lib-fints“).
 Im Node ändert sich damit: Die Prüfung jeder Antwort auf At-Zeichen ist entfallen, weil der Dekoder von 1.7.0
 nicht mehr hängen bleibt (Zufallsprüfung, siehe dort). Der Node sorgt selbst dafür, dass keiner Umleitung
@@ -74,7 +77,10 @@ Berichtigung der Köpfe und der Schutz vor dem erfundenen TAN-Medium. Mit dem Te
 12.12.2026 gegen seine drei Banken abgerufen und gemeldet: „Abruf funktioniert bei allen drei Banken mit
 0.2.4-beta.1“. Damit ist lib-fints 1.7.0 zum ersten Mal gegen echte Banken gelaufen. Vorgeschlagen war je
 Bank ein gewöhnlicher Abruf, *Umsätze* oder *Kontostand*; welche es waren und ob im Log etwas stand, hat er
-nicht gesagt. Die Vorbereitung von 0.2.4 steht aus (siehe „Offene Punkte“).
+nicht gesagt. Eine Erstanmeldung ist mit lib-fints 1.7.0 gegen keine echte Bank gelaufen: Die drei
+Bankzugänge des Nutzers waren schon angemeldet. Gefragt, ob gepusht und nach grüner CI 0.2.4 lokal
+vorbereitet werden soll, hat er mit „Ja, pushen“ geantwortet; beides ist am selben Tag geschehen. Tag,
+Release und Veröffentlichung stehen aus (siehe „Offene Punkte“).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0, dreimal
 mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Achtmal gegen dieselbe VR-Bank: am 29.11.2026
@@ -156,9 +162,11 @@ Kombinationen grün, je 192 Tests, keiner übersprungen (Lauf 48642445087; Node.
 24.22.3 und 26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Ebenso mit dem getaggten
 Commit `628ddfe` (Push `9d5f22c..628ddfe`, Lauf 48644438496, dieselben Fassungen). Seit 0.2.4-beta.1
 (lib-fints 1.7.0) sind es 205 Tests. Sie liefen am 12.12.2026 lokal unter macOS mit Node.js 26.12.1 und
-Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.18 und 3.1.15. In
-der CI ist dieser Stand noch nicht gelaufen (nicht gepusht); lib-fints 1.7.0 lief damit erst mit
-Node.js 26.
+Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.18 und 3.1.15. Seit
+dem Push `ede4609..226f432` vom 12.12.2026 auch in der CI: alle sieben Kombinationen grün mit je 205 Tests,
+keiner übersprungen (Lauf 49002014277; Node.js 18.20.8, 20.20.2, 22.23.5, 24.22.3 und 26.13.1 mit Node-RED
+3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Damit lief lib-fints 1.7.0 erstmals auch mit Node.js 18 bis
+24.
 
 ## Regeln ohne Ausnahme
 
@@ -719,7 +727,8 @@ So wurde das Testpaket 0.2.4-beta.1 am 12.12.2026 gebaut und geprüft:
 
 - Gebaut aus `d4dca10` (`npm pack`, 67.536 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export
   des Commits (SHA-256 `d9b27e199cbb196a811eac98030fcd81af4a27923f5881e5c8c2be50cbeb2a3c`). Der Commit danach
-  ändert nur diese Datei. Kein Tag, kein Release, nicht gepusht, nicht veröffentlicht. Ein erster Bau aus
+  ändert nur diese Datei. Kein Tag, kein Release, nicht veröffentlicht; gepusht ist der Stand erst nach dem
+  Abruf des Nutzers (siehe unten). Ein erster Bau aus
   `d632111` (67.464 Bytes) ist verworfen: Danach kam noch hinzu, dass nur 301, 302, 303, 307 und 308 als
   Umleitung gelten. Alles Folgende ist mit dem endgültigen Paket gelaufen. Gegenüber 0.2.3 sind
   `package.json` (Versionsnummer, lib-fints 1.7.0), `README.md`, `lib/answer.js`, `lib/session.js` und
@@ -764,10 +773,17 @@ So wurde das Testpaket 0.2.4-beta.1 am 12.12.2026 gebaut und geprüft:
 - Mit genau diesem Paket hat der Nutzer am 12.12.2026 gegen die VR-Bank, die HypoVereinsbank und die
   Sparkasse abgerufen („Abruf funktioniert bei allen drei Banken mit 0.2.4-beta.1“; welche Abrufe, hat er
   nicht gesagt). Die Commits danach ändern nur diese Datei und den CHANGELOG, das Paket also nicht.
-- Nicht geprüft: Node.js 18 bis 24 (lokal steht
-  nur 26.12.1 bereit, das zeigt erst die CI nach einem Push); das Paket in anderen Fassungen als Node-RED
-  5.0.10 (die Tests liefen auch mit Node-RED 4.1.18 und 3.1.15, siehe „Befehle“); der Dialog des Bankzugangs
-  im Browser (an `nodes/` ändert die Fassung nichts).
+- Danach, auf Ja des Nutzers: Push `ede4609..226f432` am 12.12.2026, die CI in allen sieben Kombinationen
+  grün mit je 205 Tests (siehe „Befehle“). `git push` über SSH scheiterte dabei an der Prüfung des
+  Rechnerschlüssels („Host key verification failed“): In der Liste bekannter Rechner fehlte `github.com`.
+  Der Schlüssel, den der Server vorlegte, war der, den GitHub selbst nennt (`gh api meta`,
+  `ssh_key_fingerprints`). Gepusht ist über HTTPS mit der Anmeldung von `gh`, nur für diesen einen Aufruf
+  (`git -c url."https://github.com/".insteadOf="git@github.com:" -c credential.helper= -c
+  credential.helper='!gh auth git-credential' push origin main`); an der Konfiguration von Git und SSH ist
+  nichts geändert. Den Eintrag wieder anzulegen ist Sache des Nutzers.
+- Nicht geprüft: das Paket in anderen Fassungen als Node-RED 5.0.10 (die Tests liefen auch mit Node-RED
+  4.1.18 und 3.1.15, lokal und in der CI, siehe „Befehle“); der Dialog des Bankzugangs im Browser (an
+  `nodes/` ändert die Fassung nichts).
 - Die Skripte waren wieder Wegwerfskripte außerhalb des Repositorys. Das eingebettete Node-RED sammelt die
   Ausgänge in einem Objekt aus `functionGlobalContext`; der Function-Node dafür darf die Eigenschaften der
   Statusnachricht nicht über die eigene Kennung legen (`payload.from` ist beim Umsatzabruf das Anfangsdatum).
@@ -1094,8 +1110,8 @@ Aus Berichten, nicht selbst beobachtet:
   Installation als neues Gerät und braucht eine Freigabe.
 - Umsätze, die mehr als 90 Tage zurückliegen, verlangen immer eine Freigabe, dann für den Auftrag.
 
-Eigenheiten von lib-fints (Stand 1.7.0; 0.2.0 wurde mit 1.5.3 ausgeliefert, 0.2.1 bis 0.2.3 mit 1.6.0, die
-Testfassung 0.2.4-beta.1 trägt 1.7.0):
+Eigenheiten von lib-fints (Stand 1.7.0; 0.2.0 wurde mit 1.5.3 ausgeliefert, 0.2.1 bis 0.2.3 mit 1.6.0, 0.2.4
+und seine Testfassung tragen 1.7.0):
 
 - Datumsfelder werden beim Senden in UTC gelesen. Deshalb erzeugt `dayToDate` 12 Uhr UTC.
 - Empfangene Daten haben je nach Quelle ein anderes Raster (Mitternacht UTC, Mitternacht oder 12 Uhr Ortszeit,
@@ -1364,20 +1380,24 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- Die Testfassung 0.2.4-beta.1 mit lib-fints 1.7.0 ist am 12.12.2026 gegen die drei Banken des Nutzers
-  gelaufen („Abruf funktioniert bei allen drei Banken mit 0.2.4-beta.1“, ohne Einzelheiten, siehe „Stand“).
-  Nicht bekannt ist, ob bei der HypoVereinsbank die Zeile „Bei den gespeicherten Bankdaten liegt eine andere
-  Adresse …“ im Log stand und ob sonst etwas darin stand. Bittet man um ein Log: Gebraucht werden nur die
-  Rückmeldungen (HIRMG, HIRMS) und die Fehlermeldung, nicht Namen, Kontonummern und Buchungen. Bis zu einer
-  Veröffentlichung als 0.2.4 fehlt, jeder Schritt nach außen erst auf Ja des Nutzers:
-  - der Push der lokalen Commits und die CI: lib-fints 1.7.0 ist mit Node.js 18 bis 24 noch nicht gelaufen,
-    in der CI auch nicht mit Node-RED 3.1 und 4.1;
-  - Schritt 1 und 2 der Veröffentlichung: Versionsnummer 0.2.4, Abschnitt im CHANGELOG, „Stand“ in der README
-    und hier, Paket bauen und prüfen. Die README im Testpaket sagt noch, die Testfassung sei gegen keine
-    echte Bank gelaufen; das wird dabei berichtigt;
-  - Tag, Release, `npm publish` durch den Nutzer und „request refresh“ in der Flow Library. Ob er vorher noch
-    einmal mit dem fertigen Paket abruft wie bei 0.2.2 und 0.2.3, entscheidet er; 0.2.4 unterscheidet sich
-    von der Testfassung dann nur in Versionsnummer und Dokumentation, wie 0.2.1 von seiner Testfassung.
+- 0.2.4 ist vorbereitet (siehe „Stand“ und „Veröffentlichung“), nach dem Abruf des Nutzers mit der
+  Testfassung gegen seine drei Banken und nach grüner CI. Bis zur Veröffentlichung fehlt, jeder Schritt erst
+  auf Ja des Nutzers: der Push des vorbereiteten Stands mit grüner CI (Schritt 3), Tag `v0.2.4` und Release
+  (Schritt 4), `npm publish` durch ihn (Schritt 5) und „request refresh“ in der Flow Library (Schritt 6). Ob
+  er vorher noch einmal mit dem fertigen Paket abruft wie bei 0.2.2 und 0.2.3, entscheidet er; 0.2.4
+  unterscheidet sich von der Testfassung nur in Versionsnummer und Dokumentation, wie 0.2.1 von seiner
+  Testfassung. Aus dem Lauf mit der Testfassung nicht bekannt: ob bei der HypoVereinsbank die Zeile „Bei den
+  gespeicherten Bankdaten liegt eine andere Adresse …“ im Log stand und ob sonst etwas darin stand. Bittet
+  man um ein Log: Gebraucht werden nur die Rückmeldungen (HIRMG, HIRMS) und die Fehlermeldung, nicht Namen,
+  Kontonummern und Buchungen.
+- Eine Erstanmeldung ist mit lib-fints 1.7.0 gegen keine echte Bank gelaufen, nur gegen die Testbank: Die
+  drei Bankzugänge des Nutzers waren schon angemeldet. Anders als mit 1.6.0 scheitert sie, wenn nach
+  gelungener Anmeldung die Abfrage der TAN-Medien scheitert oder, nach einer Freigabe, die der IBANs (siehe
+  „Eigenheiten von lib-fints“). Wer mit 0.2.4 eine Bank neu einrichtet, macht den ersten echten Lauf.
+- `git push` über SSH scheitert auf dem Rechner des Nutzers seit dem 12.12.2026 an der Prüfung des
+  Rechnerschlüssels, bis `github.com` wieder in der Liste bekannter Rechner steht (siehe „Veröffentlichung“,
+  Testpaket 0.2.4-beta.1). Den Eintrag legt der Nutzer selbst an; bis dahin geht der Push über HTTPS mit der
+  Anmeldung von `gh`.
 - Der Autor von lib-fints hat beide Issues des Nutzers (58, 59) am 12.12.2026 als erledigt geschlossen und
   fragt darin zweierlei: ob die Prüfung mit 50 000 fehlerhaften Eingaben gegen seine Korrektur wiederholt
   wurde (das Ergebnis hätte er gern), und ob es einen Bedarf gibt, die Einträge aus HIKOM aufzulisten. Die

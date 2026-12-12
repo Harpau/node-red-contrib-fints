@@ -1,14 +1,17 @@
 # Änderungen
 
-## 0.2.4-beta.1 – 2026-12-12
+## 0.2.4 – 2026-12-12
 
-Testfassung zu 0.2.4, nicht auf npmjs.com; veröffentlicht ist 0.2.3. Sie hebt die Bibliothek lib-fints, über
-die der Node mit der Bank spricht, von 1.6.0 auf 1.7.0. Anlass: 1.7.0 behebt die beiden Fehler, die aus den
-Läufen gegen die HypoVereinsbank dem Autor der Bibliothek gemeldet wurden (Issues 58 und 59 dort), und folgt
-keiner Umleitung mehr. Weil sich die Bibliothek ändert, die mit der Bank spricht, lief die Testfassung vor
-einer Veröffentlichung gegen die drei Banken, bei denen 0.2.3 läuft: Am 12.12.2026 gelangen mit dem Testpaket
-Abrufe gegen die VR-Bank, die HypoVereinsbank und die Sparkasse („Abruf funktioniert bei allen drei Banken“).
-Welche Abrufe es waren und ob im Log etwas stand, ist nicht festgehalten.
+Hebt die Bibliothek lib-fints, über die der Node mit der Bank spricht, von 1.6.0 auf 1.7.0. Anlass: 1.7.0
+behebt die beiden Fehler, die aus den Läufen gegen die HypoVereinsbank dem Autor der Bibliothek gemeldet
+wurden (Issues 58 und 59 dort), und folgt keiner Umleitung mehr.
+
+Weil sich die Bibliothek ändert, die mit der Bank spricht, lief der Stand vorher als Testfassung 0.2.4-beta.1
+gegen die drei Banken, bei denen 0.2.3 läuft: Am 12.12.2026 gelangen damit Abrufe gegen die VR-Bank, die
+HypoVereinsbank und die Sparkasse („Abruf funktioniert bei allen drei Banken“). Welche Abrufe es waren und ob
+im Log etwas stand, ist nicht festgehalten. Eine Erstanmeldung ist mit lib-fints 1.7.0 nur gegen die
+simulierte Bank gelaufen: Die drei Bankzugänge waren schon angemeldet. 0.2.4 unterscheidet sich von der
+Testfassung nur in Versionsnummer und Dokumentation.
 
 **Wer von 0.2.3 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
 gespeicherte Stand bleiben; eine neue Erstanmeldung ist nicht nötig.
@@ -78,7 +81,8 @@ gespeicherte Stand bleiben; eine neue Erstanmeldung ist nicht nötig.
   auch mit einem solchen Stand an die eingestellte
 - Was der Dekoder von 1.6.0 nicht zu Ende las, läuft weiter in einem eigenen Prozess mit Frist: Bliebe eine
   künftige Fassung wieder hängen, scheitert der Test, statt den Testlauf anzuhalten
-- 205 Tests (vorher 192)
+- 205 Tests (vorher 192). In der CI liefen sie mit dem Stand der Testfassung in allen sieben Kombinationen
+  von Node.js 18 bis 26 und Node-RED 3.1 bis 5.0
 
 ## 0.2.3 – 2026-12-10
 
