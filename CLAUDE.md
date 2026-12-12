@@ -11,9 +11,8 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 Veröffentlicht ist 0.2.4: seit dem 12.12.2026 mit Tag `v0.2.4` und Release auf GitHub und als
 `@compeso/node-red-contrib-fints` auf npmjs.com. In der Flow Library von Node-RED ist das Paket seit dem
-02.12.2026 angemeldet. Für 0.2.4 hat der Nutzer am 12.12.2026 „request refresh“ ausgelöst; die Seite des
-Nodes nennt seither 0.2.4, der Katalog, in dem die Palette sucht, führte um 18:12 UTC noch 0.2.3 (seit dem
-11.12.2026). 0.2.0 vom
+02.12.2026 angemeldet; ihr Katalog, in dem die Palette sucht, führt seit dem 12.12.2026 0.2.4, nachdem der
+Nutzer „request refresh“ ausgelöst hat. 0.2.0 vom
 02.12.2026 war die erste veröffentlichte Fassung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren
 Testfassungen unter dem Namen `node-red-contrib-fints`), 0.2.1 folgte am 07.12.2026, 0.2.2 am 10.12.2026,
 0.2.3 am selben Tag und 0.2.4 am 12.12.2026.
@@ -875,7 +874,13 @@ So lief 0.2.4 am 12.12.2026, und was daraus folgt:
   erzeugt) führte 0.2.3. Der Nutzer hat danach „request refresh“ auf der Seite des Nodes ausgelöst (gemeldet
   gegen 18:14 UTC). Um 18:15 UTC nannte die Seite 0.2.4 („Latest version“ in ihren Angaben, „Updated 28 minutes
   ago“); der Katalog von 18:12 UTC führte noch 0.2.3. Ob er die Fassung zu dem Zeitpunkt schon hätte kennen
-  können, ist nicht bekannt: Wann genau der Nutzer ausgelöst hat, hat er nicht gesagt.
+  können, ist nicht bekannt: Wann genau der Nutzer ausgelöst hat, hat er nicht gesagt. Der nächste Katalog
+  (19:12 UTC) führt 0.2.4 mit dem Zeitstempel der Veröffentlichung auf npm, nachgesehen um 19:16 UTC. Damit
+  findet die Palette die Fassung. Gewartet hat ein Skript im Hintergrund, das alle fünf Minuten die
+  Kopfzeilen des Katalogs abfragte und ihn nur lud, wenn er sich geändert hatte.
+- Der Katalog trug am 12.12.2026 nacheinander die Zeitstempel 17:12, 18:12 und 19:12 UTC: Er wird offenbar
+  stündlich zur zwölften Minute neu erzeugt. Nach „request refresh“ ist mit höchstens gut einer Stunde zu
+  rechnen, wenn die Seite des Nodes die neue Fassung schon nennt.
 - In der Woche vom 05. bis 11.12.2026 zählte npm 642 Abrufe des Pakets (api.npmjs.org); in diese Woche
   fielen 0.2.1, 0.2.2 und 0.2.3.
 - Was über die Veröffentlichung festzuhalten war, ging danach auf Verlangen des Nutzers hinaus: Push
@@ -1474,10 +1479,9 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- 0.2.4 ist seit dem 12.12.2026 veröffentlicht (siehe „Veröffentlichung“, „So lief 0.2.4“). „request
-  refresh“ hat der Nutzer am selben Tag ausgelöst, und die Seite des Nodes nennt 0.2.4; der Katalog von
-  18:12 UTC führte noch 0.2.3. Bis ein neuer Katalog die Fassung führt, bietet die Palette 0.2.3 an;
-  nachsehen in `https://catalogue.nodered.org/catalogue.json`, gerechnet werden kann mit ein bis zwei Stunden.
+- 0.2.4 ist seit dem 12.12.2026 veröffentlicht, und die Veröffentlichung ist abgeschlossen (siehe
+  „Veröffentlichung“, „So lief 0.2.4“): „request refresh“ hat der Nutzer am selben Tag ausgelöst, und der
+  Katalog der Palette führt die Fassung seit 19:12 UTC. Vereinbart ist danach nichts Weiteres.
   Mit dem
   fertigen Paket hat der Nutzer nicht gegen seine Banken abgerufen, nur mit der Testfassung, von der es sich
   in Versionsnummer und README unterscheidet. Aus dem Lauf mit der Testfassung nicht bekannt: ob bei der
@@ -1607,8 +1611,8 @@ Eigenheiten von Node-RED:
   ja, über denselben Eingriff in `fetch`, der schon die Adresse bestimmt – die Anfrage enthält die PIN, und
   wohin sie geht, soll nicht von der Fassung der Bibliothek abhängen. Beobachtet ist eine Umleitung bei keiner
   Bank.
-- Flow Library: erledigt für 0.2.3; für 0.2.4 ist „request refresh“ ausgelöst, der Katalog steht noch aus
-  (siehe oben). Der Katalog der Palette führt 0.2.3 seit
+- Flow Library: erledigt für 0.2.3 und für 0.2.4 (Katalog seit dem 12.12.2026, siehe oben). Der Katalog der
+  Palette führte 0.2.3 seit
   dem 11.12.2026 (siehe
   „Veröffentlichung“, „So lief 0.2.3“). Bei jeder weiteren Fassung braucht es wieder „request refresh“ durch
   den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; ohne das bleibt die Palette bei der
