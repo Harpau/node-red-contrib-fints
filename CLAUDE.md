@@ -245,7 +245,7 @@ Node.js 26.
   prüft die Nachrichtennummern jedes Dialogs und liefert Umsätze auf Wunsch in Teilen (`documentsPerMessage`).
   Statt ihrer Antwort kann etwas anderes ankommen (`garbledAnswer`, mit Content-Type), oder die
   Antwort wird vor dem Verschicken verändert (`alterAnswer`). Unter ihrer Adresse kann eine Umleitung
-  antworten (`redirect`): Mit `redirect: 'manual'` kommt sie als Antwort mit dem Status 3xx an, wie `fetch`
+  antworten (`redirect`): Mit `redirect: 'manual'` kommt sie als Antwort mit ihrem Status an, wie `fetch`
   von Node.js sie liefert; sonst geht die Anfrage an das Ziel, und `urls` nennt es. In ihren Bankparametern
   kann sie andere Adressen nennen, bis zu neun (`announced`), und nur unter einer Adresse antworten
   (`onlyAt`); unter jeder anderen kommt dann die Seite, die an der HypoVereinsbank beobachtet ist
@@ -1200,7 +1200,8 @@ Testfassung 0.2.4-beta.1 trägt 1.7.0):
   PIN, auch zu einem anderen Rechnernamen; bei 301 bis 303 wurde daraus eine Abfrage ohne Inhalt (nachgesehen
   am 09.12.2026). Der Node setzt `redirect: 'manual'` seit 0.2.4-beta.1 selbst (`withWatchedFetch`), verlässt
   sich also auch hier nicht auf die Bibliothek, und beschreibt die Umleitung in der Fehlermeldung: Status und
-  Ziel, das Ziel ohne Abfrageteil und geschwärzt. Ein Test hält fest, dass auch die Bibliothek allein keiner
+  Ziel, das Ziel ohne Abfrageteil und geschwärzt. Als Umleitung gelten 301, 302, 303, 307 und 308; ein anderer
+  Status bleibt der HTTP-Fehler, als den die Bibliothek ihn meldet. Ein Test hält fest, dass auch die Bibliothek allein keiner
   Umleitung folgt. Beobachtet ist eine Umleitung bei keiner Bank.
 - Die Produktversion darf höchstens fünf Zeichen haben (Segment HKVVB), sonst lehnt die Bibliothek jede
   Anfrage ab. `finTsProductVersion` kürzt deshalb die Versionsnummer des Pakets.

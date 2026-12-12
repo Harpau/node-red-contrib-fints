@@ -331,6 +331,11 @@ test('Mitlesen: Jede Anfrage geht mit redirect manual hinaus, und zu einer Umlei
 	assert.deepEqual(unreadableAnswer(await client.exchange().catch((err) => err)), { kind: 'redirect', status: 302, location: undefined });
 	globalThis.fetch = async () => new Response('', { status: 302, headers: { location: 'http://[' } });
 	assert.deepEqual(unreadableAnswer(await client.exchange().catch((err) => err)), { kind: 'redirect', status: 302, location: undefined });
+	// Ein anderer Status aus derselben Hunderterreihe ist keine Umleitung, auch nicht mit dieser Kopfzeile
+	globalThis.fetch = async () => new Response('', { status: 300, headers: { location: '/auswahl' } });
+	const other = await client.exchange().catch((err) => err);
+	assert.equal(other.message, 'Request failed with status code 300');
+	assert.equal(unreadableAnswer(other), undefined);
 });
 
 test('Mitlesen: Fremde Anfragen laufen nie über den Eingriff', async () => {
