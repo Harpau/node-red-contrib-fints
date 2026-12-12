@@ -788,6 +788,49 @@ So wurde das Testpaket 0.2.4-beta.1 am 12.12.2026 gebaut und geprüft:
   Ausgänge in einem Objekt aus `functionGlobalContext`; der Function-Node dafür darf die Eigenschaften der
   Statusnachricht nicht über die eigene Kennung legen (`payload.from` ist beim Umsatzabruf das Anfangsdatum).
 
+Das Paket 0.2.4 wurde am 12.12.2026 so vorbereitet, gebaut und geprüft:
+
+- Gebaut aus `b1ceed2` (`npm pack`, 67.581 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export
+  des Commits (SHA-256 `a6c4456fd8dff95f068f5a1d814699e49332bdd27bbeaf954ce6d098dca33f53`). Der Commit danach
+  ändert nur diese Datei. Gegenüber dem Testpaket 0.2.4-beta.1 sind `package.json` (Versionsnummer) und
+  `README.md` anders; `lib/`, `nodes/` und `examples/` sind gleich, und es sind dieselben 18 Dateien.
+- In ein leeres Verzeichnis installiert: lib-fints 1.7.0, Abhängigkeiten wie in der Lock-Datei, die
+  installierten Dateien gleich dem Export. Damit gegen die Testbank abgerufen wie beim Testpaket, mit
+  demselben Ergebnis: im Ablauf der VR-Bank (31 Anfragen, Produktversion 0.2.4), der HypoVereinsbank (auch mit
+  der Adresse der Bank im Stand; die Zeile dazu steht einmal im Log) und der Sparkasse (ohne TAN-Medium
+  `CONFIG` und die Auswahl mit Pflichtangabe, mit „Alle Geräte“ Konten, Umsätze, Kontostand), gegen eine Bank
+  mit zwei Verfahren, mit falscher PIN (`BANK`, dann `AUTH_BLOCKED`, ein Versuch bei der Bank), mit einer
+  Umleitung (`REQUEST`, keine Anfrage an das Ziel), einer Antwort mit unmaskiertem At-Zeichen (gelesen) und
+  einer HTML-Seite (`REQUEST`).
+- Upload in ein leeres Node-RED 5.0.10 (Node.js 26.12.1): beide Node-Typen, beide Beispiele, lib-fints 1.7.0.
+  Dieselben Abläufe wie beim Testpaket mit demselben Ergebnis (VR-Bank: Konten, 4 und 1 Buchungen, „nur neue
+  Buchungen“ erst 5, dann nichts, Kontostand; HTML-Seite und Umleitung mit `REQUEST`; Sparkasse: `CONFIG`,
+  nach einem Deploy mit „Alle Geräte“ Konten und Umsätze; zwei Verfahren: `CONFIG` mit beiden in der Auswahl;
+  der Endpunkt mit 404 für unbekannte und fremde Nodes), 96 Anfragen, alle an die eingestellten Adressen und
+  mit berichtigten Köpfen, Produktversion 0.2.4.
+- Umstieg von einem installierten 0.2.3 im laufenden Node-RED: 0.2.3 aus der Registry (lib-fints 1.6.0), drei
+  Testbanken eingerichtet (VR-Bank, eine wie die HypoVereinsbank, eine wie die Sparkasse), 0.2.4 darüber
+  hochgeladen (`pending_version` 0.2.4), neu gestartet: 0.2.4 mit lib-fints 1.7.0. Die Auswahl im Bankzugang
+  steht sofort bereit, ohne Anfrage an die Bank und ohne dass sich die Datei ändert. Bei allen dreien: nichts
+  gilt als neu, Kontostand, keine neue Erstanmeldung, die abgelegte Kundensystem-ID, alle Anfragen an die
+  eingestellten Adressen, obwohl jeder Stand eine andere trägt; die Zeile dazu steht je Bankzugang einmal im
+  Log, sonst keine Warnung.
+- Umstieg von der installierten Testfassung, der Weg des Nutzers: 0.2.4-beta.1 hochgeladen, dieselben drei
+  Testbanken eingerichtet, 0.2.4 darüber hochgeladen (`pending_version` 0.2.4), neu gestartet. Dasselbe
+  Ergebnis; hier liegt im Stand die eingestellte Adresse, und im Log steht keine Zeile dazu. Die Bankzugänge
+  des Nutzers sind mit Fassungen bis 0.2.2 angemeldet worden; ihren Stand bildet der Umstieg von 0.2.3 nach.
+- Der ganze Weg mit dem echten `fetch` von Node.js 26.12.1 gegen einen lokalen HTTPS-Server: Konten, Umsätze,
+  Kontostand (21 Anfragen); Umleitungen (307, 308, 302) enden mit `REQUEST`, je eine Anfrage, und beim Ziel
+  kam nichts an; eine HTML-Seite mit HTTP 200 wird gemeldet wie bisher.
+- lib-fints 1.7.0 war am 12.12.2026 weiter die neueste Fassung; in der Registry zeigt `latest` auf 0.2.3.
+- Die Skripte waren die der Testfassung: Wegwerfskripte außerhalb des Repositorys, im flüchtigen Verzeichnis
+  jener Sitzung noch vorhanden und vor dem Ausführen gelesen. Für die Umstiege nimmt eine Kopie die erwartete
+  Fassung und die Ausgangsfassung als Angabe entgegen.
+- Nicht geprüft: ein Abruf gegen eine echte Bank mit dem fertigen Paket (gelaufen ist dort die Testfassung,
+  siehe „Stand“); das Paket in anderen Fassungen als Node-RED 5.0.10 mit Node.js 26.12.1 (die Tests liefen in
+  der CI mit dem Stand der Testfassung in allen sieben Kombinationen); der Dialog des Bankzugangs im Browser
+  (an `nodes/` ändert die Fassung nichts); die CI mit dem Stand von 0.2.4 (nicht gepusht).
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
