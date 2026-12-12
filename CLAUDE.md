@@ -709,6 +709,58 @@ So lief 0.2.3 am 10.12.2026, und was daraus folgt:
 - Die README im Paket nennt als Stand, was beim Bau galt: Die Abrufe des Nutzers mit dem fertigen Paket
   0.2.3 stehen dort nicht, nur im CHANGELOG und hier. Mit der nächsten Fassung nachziehen.
 
+So wurde das Testpaket 0.2.4-beta.1 am 12.12.2026 gebaut und geprüft:
+
+- Gebaut aus `d632111` (`npm pack`, 67.464 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export
+  des Commits (SHA-256 `b97c10e95c13d4100df887489a53ec2946a337021d6df35f3a68e9469fd179a1`). Der Commit danach
+  ändert nur diese Datei. Kein Tag, kein Release, nicht gepusht, nicht veröffentlicht. Gegenüber 0.2.3 sind
+  `package.json` (Versionsnummer, lib-fints 1.7.0), `README.md`, `lib/answer.js`, `lib/session.js` und
+  `lib/envelope.js` (dort nur ein Kommentar) anders; `nodes/` und `examples/` sind gleich.
+- In ein leeres Verzeichnis installiert: lib-fints 1.7.0, die Abhängigkeiten wie in der Lock-Datei, die
+  installierten Dateien gleich dem Export. Damit gegen die Testbank abgerufen: im Ablauf der VR-Bank (Freigabe
+  je Anmeldung, Umsätze in Teilen; 31 Anfragen, Produktversion 0.2.4); in dem der HypoVereinsbank mit zwei
+  Adressen in den Bankparametern und einer Bank, die nur unter der eingestellten antwortet (alle Anfragen an
+  die eingestellte, und `bpd.url` ist die eingestellte; mit der Adresse der Bank im Stand, wie 0.2.3 sie
+  ablegt, ebenso, und die Zeile dazu steht einmal im Log); in dem der Sparkasse (ohne TAN-Medium `CONFIG` und
+  die Auswahl mit Pflichtangabe, mit „Alle Geräte“ Konten, Umsätze, Kontostand); gegen eine Bank mit zwei
+  Verfahren; mit falscher PIN (`BANK`, dann `AUTH_BLOCKED`, ein Versuch bei der Bank); mit einer Umleitung
+  (`REQUEST`, keine Anfrage an das Ziel), einer Antwort mit unmaskiertem At-Zeichen (gelesen) und einer
+  HTML-Seite (`REQUEST`).
+- Upload in ein leeres Node-RED 5.0.10 (Node.js 26.12.1), eingebettet wie bei den früheren Testpaketen, mit
+  drei Testbanken in einem Prozess: beide Node-Typen, beide Beispiele, lib-fints 1.7.0. Im Ablauf der VR-Bank:
+  Konten, 4 und 1 Buchungen, „nur neue Buchungen“ erst 5, dann nichts, Kontostand. Eine HTML-Seite statt einer
+  Antwort und eine Umleitung (307) enden mit `REQUEST` und den neuen Meldungen; zur Umleitung ging eine
+  Anfrage hinaus und keine an ihr Ziel. Im Ablauf der Sparkasse: ohne TAN-Medium `CONFIG`, der Endpunkt nennt
+  923 mit Pflichtangabe; nach einem Deploy der geänderten Nodes mit „Alle Geräte“ Konten und Umsätze. Mit
+  zwei Verfahren: `CONFIG`, der Endpunkt nennt beide. Der Endpunkt selbst: 404 vor dem Deploy, für eine
+  unbekannte ID und einen anderen Node-Typ, vor dem ersten Abruf eine leere Auswahl, keine Zugangsdaten.
+  96 Anfragen, alle an die eingestellten Adressen und mit berichtigten Köpfen.
+- Umstieg von einem installierten 0.2.3 im laufenden Node-RED: 0.2.3 aus der Registry (`POST /nodes` mit
+  `module` und `version`; lib-fints 1.6.0), drei Testbanken eingerichtet (VR-Bank, eine wie die
+  HypoVereinsbank mit TAN-Eingabe, eine wie die Sparkasse), je *Konten* und *Umsätze* mit „nur neue
+  Buchungen“. 0.2.3 legte dabei bei allen dreien die Adresse aus den Bankparametern ab, bei der Bank wie die
+  HypoVereinsbank `https://hbci.bank.test`. Das Testpaket darüber hochgeladen (`pending_version`
+  0.2.4-beta.1), neu gestartet: 0.2.4-beta.1 mit lib-fints 1.7.0. Die Auswahl im Bankzugang steht sofort
+  bereit, ohne Anfrage an die Bank und ohne dass sich die Datei ändert. Danach bei allen dreien: nichts gilt
+  als neu, Kontostand, keine neue Erstanmeldung (kein HKSYN, `syncedAt` unverändert), die abgelegte
+  Kundensystem-ID, keine TAN und keine Freigabe bei den beiden Banken, die sie nur einmal verlangen. Alle
+  Anfragen gingen an die eingestellten Adressen, obwohl jeder der drei Stände eine andere trägt; jede andere
+  Adresse hätte das Skript abgewiesen, angefragt wurde keine. Die Zeile dazu steht je Bankzugang einmal im
+  Log, sonst keine Warnung, und die Adresse der Bank bleibt im Stand stehen.
+- Der ganze Weg mit dem echten `fetch` von Node.js 26.12.1 gegen einen lokalen HTTPS-Server, hinter dem die
+  Testbank stand: Konten, Umsätze, Kontostand (21 Anfragen). Antwortete der Server mit einer Umleitung (307,
+  308, 302) auf einen zweiten lokalen Server, endete der Abruf mit `REQUEST` und der neuen Meldung; es ging
+  je eine Anfrage hinaus, und beim Ziel kam nichts an. Eine HTML-Seite mit HTTP 200 wird gemeldet wie bisher.
+- lib-fints 1.7.0 war am 12.12.2026 die neueste Fassung; in der Registry standen vom Paket 0.2.0 bis 0.2.3
+  und `0.0.0-stage`, `latest` zeigt auf 0.2.3.
+- Nicht geprüft: ein Abruf gegen eine echte Bank (das kann nur der Nutzer); Node.js 18 bis 24 (lokal steht
+  nur 26.12.1 bereit, das zeigt erst die CI nach einem Push); das Paket in anderen Fassungen als Node-RED
+  5.0.10 (die Tests liefen auch mit Node-RED 4.1.18 und 3.1.15, siehe „Befehle“); der Dialog des Bankzugangs
+  im Browser (an `nodes/` ändert die Fassung nichts).
+- Die Skripte waren wieder Wegwerfskripte außerhalb des Repositorys. Das eingebettete Node-RED sammelt die
+  Ausgänge in einem Objekt aus `functionGlobalContext`; der Function-Node dafür darf die Eigenschaften der
+  Statusnachricht nicht über die eigene Kennung legen (`payload.from` ist beim Umsatzabruf das Anfangsdatum).
+
 ## Wissen über FinTS und Atruvia
 
 Nicht aus dem Code ableitbar und leicht falsch zu machen:
