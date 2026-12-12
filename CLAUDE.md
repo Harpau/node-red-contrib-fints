@@ -787,7 +787,8 @@ So wurde das Testpaket 0.2.4-beta.1 am 12.12.2026 gebaut und geprüft:
   `ssh_key_fingerprints`). Gepusht ist über HTTPS mit der Anmeldung von `gh`, nur für diesen einen Aufruf
   (`git -c url."https://github.com/".insteadOf="git@github.com:" -c credential.helper= -c
   credential.helper='!gh auth git-credential' push origin main`); an der Konfiguration von Git und SSH ist
-  nichts geändert. Den Eintrag wieder anzulegen ist Sache des Nutzers.
+  nichts geändert. Den Eintrag wieder anzulegen ist Sache des Nutzers; am Abend des 12.12.2026 stand er
+  wieder da, und der Push ging über SSH wie gewohnt.
 - Nicht geprüft: das Paket in anderen Fassungen als Node-RED 5.0.10 (die Tests liefen auch mit Node-RED
   4.1.18 und 3.1.15, lokal und in der CI, siehe „Befehle“); der Dialog des Bankzugangs im Browser (an
   `nodes/` ändert die Fassung nichts).
@@ -877,6 +878,9 @@ So lief 0.2.4 am 12.12.2026, und was daraus folgt:
   können, ist nicht bekannt: Wann genau der Nutzer ausgelöst hat, hat er nicht gesagt.
 - In der Woche vom 05. bis 11.12.2026 zählte npm 642 Abrufe des Pakets (api.npmjs.org); in diese Woche
   fielen 0.2.1, 0.2.2 und 0.2.3.
+- Was über die Veröffentlichung festzuhalten war, ging danach auf Verlangen des Nutzers hinaus: Push
+  `4213885..3f1823a` (nur diese Datei), die CI in allen sieben Kombinationen grün mit je 205 Tests (Lauf
+  49009257249, dieselben Fassungen), im Log nachgesehen. Der Tag bleibt auf `4213885`.
 
 ## Wissen über FinTS und Atruvia
 
@@ -1484,17 +1488,15 @@ Eigenheiten von Node-RED:
   drei Bankzugänge des Nutzers waren schon angemeldet. Anders als mit 1.6.0 scheitert sie, wenn nach
   gelungener Anmeldung die Abfrage der TAN-Medien scheitert oder, nach einer Freigabe, die der IBANs (siehe
   „Eigenheiten von lib-fints“). Wer mit 0.2.4 eine Bank neu einrichtet, macht den ersten echten Lauf.
-- `git push` über SSH scheitert auf dem Rechner des Nutzers seit dem 12.12.2026 an der Prüfung des
-  Rechnerschlüssels, bis `github.com` wieder in der Liste bekannter Rechner steht (siehe „Veröffentlichung“,
-  Testpaket 0.2.4-beta.1). Den Eintrag legt der Nutzer selbst an; bis dahin geht der Push über HTTPS mit der
-  Anmeldung von `gh`.
-- Der Autor von lib-fints hat beide Issues des Nutzers (58, 59) am 12.12.2026 als erledigt geschlossen und
-  fragt darin zweierlei: ob die Prüfung mit 50 000 fehlerhaften Eingaben gegen seine Korrektur wiederholt
-  wurde (das Ergebnis hätte er gern), und ob es einen Bedarf gibt, die Einträge aus HIKOM aufzulisten. Die
-  Prüfung ist wiederholt (siehe „Eigenheiten von lib-fints“). Ein Entwurf für die Antwort liegt dem Nutzer
-  seit dem 12.12.2026 vor; gepostet ist nichts. Eine Antwort ginge unter dem Konto des Nutzers hinaus und
-  braucht sein Ja, und hinein gehört nichts über sein Projekt und seine Banken, was nicht schon in den Issues
-  steht.
+- Die beiden Fragen des Autors von lib-fints in den geschlossenen Issues 58 und 59 sind beantwortet: am
+  12.12.2026 als je ein Kommentar unter dem Konto des Nutzers, auf sein Ja zu den vorgelegten Texten, danach
+  zurückgelesen und verglichen. In Issue 58 steht das Ergebnis der wiederholten Zufallsprüfung (180 000
+  Eingaben und 20 000 ganze Abläufe ohne Hänger, 1.6.0 hängt an 24 der ersten 150; siehe „Eigenheiten von
+  lib-fints“), in Issue 59, dass kein Bedarf besteht, die Einträge aus HIKOM aufzulisten, und dass Anfragen
+  an die HypoVereinsbank mit 1.7.0 laufen. Vor dem Posten nachgeprüft: die Ergebnisdateien der
+  Zufallsprüfung, eine neue Stichprobe gegen 1.7.0 (3000 Eingaben, kein Hänger) und die Gegenprobe gegen
+  1.6.0 (wieder 24 von 150). Über das Projekt und die anderen Banken des Nutzers steht in den Kommentaren
+  nichts; das gilt auch für jede weitere Antwort dort, und jede braucht wieder sein Ja.
 - Vorgeschlagen, nicht gebaut: Mit `client.getTanMedia()` aus lib-fints 1.7.0 könnte der Node die
   Bezeichnungen der TAN-Medien selbst holen, bevor er sich mit dem TAN-Verfahren anmeldet, sie in der
   Fehlermeldung nennen, ein einziges von selbst nehmen und im Dialog des Bankzugangs zur Auswahl stellen. Das
