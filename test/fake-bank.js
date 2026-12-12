@@ -10,7 +10,7 @@
  *   - Umsätze gibt es nur als CAMT (HKCAZ, camt.052.001.08), nicht als MT940 (HKKAZ)
  *   - die erste Anmeldung ohne TAN-Verfahren liefert nur Bankparameter, keine Konten
  *
- * Nachgebildet nach dem, was lib-fints 1.6.0 umsetzt, nicht an einer echten Bank beobachtet:
+ * Nachgebildet nach dem, was lib-fints 1.6.0 und 1.7.0 umsetzen, nicht an einer echten Bank beobachtet:
  *   - Teillieferungen: Passt ein Ergebnis nicht in eine Nachricht, meldet die Bank 3040 mit einem
  *     Aufsetzpunkt und liefert den Rest, wenn der Auftrag mit diesem Aufsetzpunkt wiederholt wird
  *     (documentsPerMessage). Welche Menge eine echte Bank in eine Nachricht packt, ist nicht bekannt.
@@ -18,12 +18,14 @@
  *     Nachrichtenende (HNHBS) nennt dieselbe Nummer wie der Kopf (HNHBK). Sonst bricht die Bank den
  *     Dialog ab. Ob und mit welchem Rückmeldecode eine echte Bank das tut, ist nicht bekannt.
  *
- * Antworten, die keine lesbare FinTS-Nachricht sind (garbledAnswer, alterAnswer), sind ausgedacht.
+ * Antworten, die keine lesbare FinTS-Nachricht sind (garbledAnswer, alterAnswer), sind ausgedacht, ebenso
+ * die Umleitung (redirect) und die abgelehnte Abfrage der TAN-Medien (tanMediaListAnswer).
  *
  * An der HypoVereinsbank beobachtet (Läufe des Nutzers am 09. und 10.12.2026, der letzte mit Debug-Ausgabe):
  *   - Die Bankparameter nennen als Adresse (HIKOM) zuerst einen Rechnernamen mit der Zugangsart 2,
  *     hbci.hypovereinsbank.de, nicht die Adresse für PIN/TAN (announced). Ob weitere Einträge folgen, ist
- *     nicht bekannt: lib-fints liest nur den ersten. Die Testbank nennt immer nur einen.
+ *     nicht bekannt: lib-fints 1.6.0, mit dem das Log entstand, las nur den ersten. Die Testbank kann bis zu
+ *     neun nennen, wie FinTS es erlaubt; lib-fints liest sie seit 1.7.0 alle.
  *   - Dem Zugang erlaubt die Bank das Verfahren 904 „appTAN-Verfahren“ mit TAN-Eingabe; HITANS bietet sie
  *     höchstens in Version 6 an (tanVersion).
  *   - Seit 0.2.2-beta.3 gelingt die Erstanmeldung (Lauf am 10.12.2026). Auf die Anmeldung mit HKTAN antwortet
@@ -35,12 +37,14 @@
  *     Rückmeldecodes und die Reihenfolge der Segmente bleiben die der Atruvia.
  *   - Kontostand und Umsätze liefen danach ohne weitere TAN (Angabe des Nutzers vom 10.12.2026, ohne Log);
  *     das entspricht loginNeedsApproval: true. Welche Rückmeldungen die Bank dabei schickt, ist nicht bekannt.
- *   - lib-fints 1.6.0 schickt nach der ersten Antwort dorthin statt an die eingestellte FinTS-URL. Dort
- *     antwortet kein FinTS-Server, sondern ein Webserver mit seiner Startseite: HTTP 200, text/html,
- *     420 Zeichen, Titel „New Project -QHI“ (onlyAt, OTHER_SERVER_PAGE). Betroffen ist die zweite Anmeldung
- *     der Erstanmeldung, die mit dem TAN-Verfahren; die erste und ihr Dialogende kommen noch richtig an.
+ *   - lib-fints 1.6.0 schickte nach der ersten Antwort dorthin statt an die eingestellte FinTS-URL und legte
+ *     die Adresse bei den Bankdaten ab; ein Stand aus dieser Zeit trägt sie noch. Dort antwortet kein
+ *     FinTS-Server, sondern ein Webserver mit seiner Startseite: HTTP 200, text/html, 420 Zeichen, Titel
+ *     „New Project -QHI“ (onlyAt, OTHER_SERVER_PAGE). Betroffen war die zweite Anmeldung der Erstanmeldung,
+ *     die mit dem TAN-Verfahren; die erste und ihr Dialogende kamen noch richtig an. lib-fints 1.7.0 bleibt
+ *     bei der eingestellten Adresse.
  *   - Mit 0.2.1 lautete die Meldung dazu „Not all mandatory values are present in 'segHeader', expected a
- *     value for element 'segNr'“: So meldet der Dekoder von lib-fints 1.6.0 unter anderem eine HTML-Seite.
+ *     value for element 'segNr'“: So meldete der Dekoder von lib-fints 1.6.0 unter anderem eine HTML-Seite.
  *
  * An einer bayerischen Sparkasse beobachtet (Läufe des Nutzers am 10.12.2026; der zweite mit Debug-Ausgabe):
  *   - Mit 0.2.2-beta.3 lehnte die Bank die Anmeldung mit dem TAN-Verfahren ab, weil sie die Bezeichnung des
@@ -73,7 +77,7 @@
  * Hashalgorithmus 999. Das ist eine Vorsichtsmaßnahme der Tests, kein beobachtetes Bankverhalten: So fällt
  * auf, wenn eine Nachricht hinausgeht, die der Node nicht berichtigt hat (lib/envelope.js). Echte Banken
  * nahmen bisher beide Formen an: die Server der Atruvia in vier Läufen bis zum 07.12.2026 die Form, die
- * lib-fints 1.6.0 von sich aus schickt, die HypoVereinsbank am 09.12.2026 diese und am 10.12.2026 die
+ * lib-fints von sich aus schickt (1.7.0 wie 1.6.0), die HypoVereinsbank am 09.12.2026 diese und am 10.12.2026 die
  * berichtigte (jeweils die erste Anmeldung der Erstanmeldung).
  *
  * Gesprochen wird echtes FinTS: Die Anfragen der Bibliothek lib-fints werden dekodiert, die
@@ -177,8 +181,8 @@ function isoDay(value) {
 }
 
 /**
- * Was Signatur- und Verschlüsselungskopf einer Anfrage an den vier Stellen nennen, an denen lib-fints 1.6.0
- * von hbci4java und python-fints abweicht. Aus dem Text der Nachricht gelesen: Beim Dekodieren ersetzt
+ * Was Signatur- und Verschlüsselungskopf einer Anfrage an den vier Stellen nennen, an denen lib-fints (1.7.0
+ * wie 1.6.0) von hbci4java und python-fints abweicht. Aus dem Text der Nachricht gelesen: Beim Dekodieren ersetzt
  * lib-fints den Verschlüsselungskopf durch die Segmente, die er umschließt.
  * @returns {{party: string, key: string, keyType: string, hash: string, standard: boolean}|null} null bei
  *   einer Nachricht ohne Verschlüsselungskopf
@@ -222,8 +226,12 @@ async function createFakeBank(options = {}) {
 		tanMethods: [{ id: 946, name: 'SecureGo plus (Direktfreigabe)', decoupled: true }],
 		// Bezeichnungen der TAN-Medien, die die Bank kennt. Eine andere im HKTAN lehnt sie ab wie die Sparkasse.
 		tanMedia: [],
-		// Was die Liste der TAN-Medien (HKTAB) nennt, wenn es nicht tanMedia ist.
+		// Was die Liste der TAN-Medien (HKTAB) nennt, wenn es nicht tanMedia ist. Statt einer Bezeichnung auch
+		// { name, status }: 1 aktiv (die Vorgabe), 2 verfügbar, aber nicht aktiv. lib-fints nimmt seit 1.7.0 nur
+		// aktive TAN-Medien in seine Liste.
 		listedTanMedia: null,
+		// [Code, Text]: Damit lehnt die Bank die Abfrage dieser Liste ab, statt sie zu liefern.
+		tanMediaListAnswer: null,
 		// Ob die Bankparameter (HIPINS) den Abruf dieser Liste nennen. Nur dann fragt lib-fints sie ab, und zwar
 		// in jedem Dialog nach der Anmeldung. Die Sparkasse nennt ihn, die HypoVereinsbank nicht.
 		offersTanMediaList: true,
@@ -252,7 +260,8 @@ async function createFakeBank(options = {}) {
 		// Kundensystem-ID, unter der die Bank diese Installation wiedererkennt; null: Sie teilt keine zu.
 		systemId: 'SYSTEM-4711',
 		// Adresse, die die Bank in ihren Bankparametern nennt (HIKOM): Zugangsart und Adresse. Zugangsart 3 ist
-		// HTTPS, also PIN/TAN. Die HypoVereinsbank nennt { service: 2, address: 'hbci.hypovereinsbank.de' }.
+		// HTTPS, also PIN/TAN. Die HypoVereinsbank nennt zuerst { service: 2, address: 'hbci.hypovereinsbank.de' }.
+		// Statt eines Eintrags auch eine Liste mit bis zu neun.
 		announced: { service: 3, address: 'fints.bank.test/cgi-bin/hbciservlet' },
 		// Nur unter dieser Adresse antwortet der FinTS-Server; unter jeder anderen ein fremder Webserver mit
 		// seiner Startseite (OTHER_SERVER_PAGE), und die Bank sieht die Anfrage nicht. null: Die Bank antwortet
@@ -287,9 +296,15 @@ async function createFakeBank(options = {}) {
 		endlessContinuation: false,
 		// { status, body }: Statt der Bank antwortet ein Proxy mit einem HTTP-Fehler; die Bank sieht die Anfrage nicht
 		httpError: null,
+		// { status, location }: Unter der Adresse der Bank antwortet eine Umleitung; die Bank sieht die Anfrage
+		// nicht. Mit redirect: 'manual' liefert fetch sie als Antwort mit diesem Status und dem Ziel in der
+		// Kopfzeile Location (so nachgesehen mit Node.js 26.12.1 gegen einen lokalen Server). Ohne diese Angabe
+		// folgt fetch ihr: Die Anfrage geht dann an das Ziel – bei 307 und 308 samt Inhalt, also samt PIN –, und
+		// dort antwortet ein fremder Webserver mit seiner Startseite. urls nennt auch diese Adresse.
+		redirect: null,
 		// Text, der statt der Antwort der Bank ankommt und keine FinTS-Nachricht ist. Die Bank hat die Anfrage
 		// verarbeitet; nur ihre Antwort ist unterwegs unbrauchbar geworden. Statt des Texts auch
-		// { body, contentType, url }: mit diesem Content-Type; mit url wurde die Anfrage dorthin umgeleitet.
+		// { body, contentType }: mit diesem Content-Type.
 		garbledAnswer: null,
 		// (text) => text: verändert die fertige FinTS-Nachricht der Bank, bevor sie kodiert und verschickt
 		// wird – hängt etwa Zeichen an, die nicht zur Nachricht gehören.
@@ -326,7 +341,8 @@ async function createFakeBank(options = {}) {
 	function bpdSegments() {
 		return [
 			seg('HIBPA', 3, { bpdVersion: bank.bpdVersion, bank: { country: 280, bankId: bank.blz }, bankName: bank.name, maxNumTransactions: 3, supportedLanguages: [1], supportedHbciVersions: [300] }, 4),
-			seg('HIKOM', 4, { bank: { country: 280, bankId: bank.blz }, defLang: 1, comParams: { service: bank.announced.service, address: bank.announced.address } }, 4),
+			// Bis zu neun Einträge; lib-fints führt sie seit 1.7.0 als Liste.
+			seg('HIKOM', 4, { bank: { country: 280, bankId: bank.blz }, defLang: 1, comParams: [].concat(bank.announced).map(({ service, address }) => ({ service, address })) }, 4),
 			parameter('HIPINS', 1, {
 				minPinLen: 5,
 				maxPinLen: 20,
@@ -689,7 +705,10 @@ async function createFakeBank(options = {}) {
 		// --- Liste der TAN-Medien
 		const hktab = find('HKTAB');
 		if (hktab) {
-			const mediaList = (bank.listedTanMedia || bank.tanMedia).map((name) => ({ class: 'M', status: 1, name }));
+			if (bank.tanMediaListAnswer) {
+				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [bank.tanMediaListAnswer]));
+			}
+			const mediaList = (bank.listedTanMedia || bank.tanMedia).map((medium) => ({ class: 'M', status: 1, ...(typeof medium === 'string' ? { name: medium } : medium) }));
 			return reply(
 				answers('HIRMG', undefined, [received]),
 				answers('HIRMS', 3, [[20, 'Auftrag ausgeführt.']]),
@@ -793,20 +812,24 @@ async function createFakeBank(options = {}) {
 	/**
 	 * Eine Antwort, wie fetch sie liefert. Ohne Angabe hat sie keinen Content-Type: Welchen eine echte Bank
 	 * nennt, ist nicht beobachtet.
+	 * @param {string} [location] Ziel einer Umleitung
 	 */
-	function httpAnswer(body, status, contentType, redirectedTo) {
-		const headers = contentType ? { 'content-type': contentType } : {};
-		const response = new Response(Buffer.from(String(body), 'utf8'), { status, headers });
-		if (!redirectedTo) {
-			return response;
-		}
-		// Dass eine Antwort nach einer Umleitung kam, lässt sich einer Response nicht mitgeben.
-		return { ok: response.ok, status, headers: response.headers, redirected: true, url: redirectedTo, text: () => response.text() };
+	function httpAnswer(body, status, contentType, location) {
+		const headers = { ...(contentType ? { 'content-type': contentType } : {}), ...(location ? { location } : {}) };
+		return new Response(Buffer.from(String(body), 'utf8'), { status, headers });
 	}
 
 	bank.fetch = async (url, init) => {
 		bank.urls.push(String(url));
 		if (bank.onlyAt && String(url) !== bank.onlyAt) {
+			return httpAnswer(OTHER_SERVER_PAGE, 200, 'text/html');
+		}
+		if (bank.redirect) {
+			if (init && init.redirect === 'manual') {
+				return httpAnswer('<html><head><title>Moved</title></head></html>', bank.redirect.status, 'text/html', bank.redirect.location);
+			}
+			// fetch folgt der Umleitung: Die Anfrage kommt beim Ziel an.
+			bank.urls.push(new URL(bank.redirect.location, String(url)).href);
 			return httpAnswer(OTHER_SERVER_PAGE, 200, 'text/html');
 		}
 		if (bank.failNextRequests > 0) {
@@ -827,7 +850,7 @@ async function createFakeBank(options = {}) {
 		}
 		const garbled = typeof bank.garbledAnswer === 'string' ? { body: bank.garbledAnswer } : bank.garbledAnswer;
 		if (garbled) {
-			return httpAnswer(garbled.body, 200, garbled.contentType, garbled.url);
+			return httpAnswer(garbled.body, 200, garbled.contentType);
 		}
 		const sent = typeof bank.alterAnswer === 'function' ? bank.alterAnswer(response) : response;
 		return httpAnswer(Buffer.from(sent, 'latin1').toString('base64'), 200);

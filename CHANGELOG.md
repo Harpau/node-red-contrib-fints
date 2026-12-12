@@ -1,5 +1,84 @@
 # Änderungen
 
+## 0.2.4-beta.1 – 2026-12-12
+
+Testfassung zu 0.2.4, nicht auf npmjs.com; veröffentlicht ist 0.2.3. Sie hebt die Bibliothek lib-fints, über
+die der Node mit der Bank spricht, von 1.6.0 auf 1.7.0. Anlass: 1.7.0 behebt die beiden Fehler, die aus den
+Läufen gegen die HypoVereinsbank dem Autor der Bibliothek gemeldet wurden (Issues 58 und 59 dort), und folgt
+keiner Umleitung mehr. Gegen eine echte Bank ist diese Fassung nicht gelaufen, nur gegen die simulierte. Weil
+sich die Bibliothek ändert, die mit der Bank spricht, gehört vor eine Veröffentlichung ein Abruf gegen jede
+der drei Banken, bei denen 0.2.3 läuft.
+
+**Wer von 0.2.3 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
+gespeicherte Stand bleiben; eine neue Erstanmeldung ist nicht nötig.
+
+### Was lib-fints 1.7.0 ändert
+
+- Der Dekoder bleibt an keiner Antwort mehr hängen: Als Längenangabe von Binärdaten gilt nur noch die genaue
+  Form `@<Ziffern>@`. Bis 1.6.0 konnte ein At-Zeichen, das die Bank nicht maskiert hatte, eine Endlosschleife
+  auslösen, die ganz Node-RED anhielt, oder Segmente verschwinden lassen
+- Die Bibliothek bleibt bei der Adresse, die man ihr nennt. Bis 1.6.0 schickte sie nach der ersten Antwort an
+  die erste Adresse aus den Bankparametern, gleich für welche Zugangsart; bei der HypoVereinsbank ging die
+  Anmeldung samt PIN so an einen Webserver, der kein FinTS spricht
+- Sie folgt keiner Umleitung mehr: Bei HTTP 307 und 308 ginge die Anfrage samt PIN sonst an das Ziel der
+  Umleitung
+- Sie weist selbst ab, was nicht mit einem Nachrichtenkopf beginnt, und verlangt in jeder Antwort eine
+  Rückmeldung der Bank; eine Antwort, die nach dem Kopf abbricht, ist damit ein Fehler
+- Scheitert nach gelungener Anmeldung eine spätere Nachricht desselben Dialogs, meldet sie das mit der
+  Antwort auf die Anmeldung. Bis 1.6.0 galt die Anmeldung dann als gelungen
+- Aus der Liste der TAN-Medien übernimmt sie nur noch aktive
+- Unverändert: Für ein TAN-Medium, das Pflicht ist und fehlt, schickt die Bibliothek weiter den erfundenen
+  Namen `default`, und Signatur- und Verschlüsselungskopf füllt sie weiter an vier Stellen anders als andere
+  FinTS-Programme. Beides fängt der Node wie bisher ab
+
+### Was der Node weiter selbst tut und was entfällt
+
+- **Entfallen:** die Prüfung jeder Antwort auf ein At-Zeichen, das weder maskiert ist noch Binärdaten
+  einleitet. Sie war ein Notbehelf gegen den Hänger im Dekoder. Vorher geprüft, jeweils in einem eigenen
+  Prozess mit Frist: 180 000 fehlerhafte Eingaben gegen den Dekoder von 1.7.0 und 20 000 ganze Abrufe gegen
+  die simulierte Bank mit verfälschten Antworten – kein Hänger. Zur Gegenprobe blieb der Dekoder von 1.6.0 an
+  24 der ersten 150 dieser Eingaben hängen. Eine Nachricht mit einer unmaskierten E-Mail-Adresse liest die
+  Bibliothek jetzt einfach
+- **Bleibt:** Der Bibliothek gibt der Node nur, was mit einem Nachrichtenkopf beginnt. So bestimmt er, was
+  mit der Debug-Option von einer HTML-Seite oder anderem im Log steht: lesbar, geschwärzt und ohne lange
+  Zeichenketten, in denen eine zitierte Anfrage samt PIN stecken kann
+- **Bleibt:** Jede Anfrage geht an die FinTS-URL aus dem Bankzugang. Nötig ist das weiter für Bankzugänge,
+  die mit 0.2.3 oder früher angemeldet wurden: Bei deren gespeicherten Bankdaten kann noch die Adresse liegen,
+  die die Bank genannt hat, und die Bibliothek schickt an die Adresse aus den Bankdaten. Im Log steht dann
+  einmal je Sitzung „Bei den gespeicherten Bankdaten liegt eine andere Adresse …“. Mit `msg.resync = true`
+  legt eine neue Erstanmeldung die eingestellte Adresse ab
+- **Neu:** Der Node sorgt selbst dafür, dass keiner Umleitung gefolgt wird, und verlässt sich dabei nicht auf
+  die Bibliothek. Antwortet unter der FinTS-URL eine Umleitung, endet der Abruf mit `REQUEST` und der Meldung
+  „Statt einer Antwort der Bank kam eine Umleitung (HTTP 307) nach … Ihr folgt der Node nicht …“; das Ziel
+  steht ohne Abfrageteil und geschwärzt darin. Für die Anmeldesperre zählt das nicht
+- **Bleibt:** die Berichtigung von Signatur- und Verschlüsselungskopf und die Regel, dass es ohne Bezeichnung
+  keine Anmeldung mit einem Verfahren gibt, das ein TAN-Medium verlangt
+
+### Was sich im Verhalten ändert
+
+- Lehnt die Bank nach gelungener Anmeldung die Abfrage der TAN-Medien ab oder kommt darauf etwas Unlesbares,
+  scheitert schon die Erstanmeldung: mit dem Fehler der Bank (`BANK`) oder mit `REQUEST` und der Beschreibung
+  dessen, was ankam. Dasselbe gilt für die Abfrage der IBANs, wenn die Anmeldung eine Freigabe brauchte. Bis
+  0.2.3 galt die Erstanmeldung dann als gelungen, und es scheiterten erst die Abrufe danach. Für die
+  Anmeldesperre zählt beides nicht, solange die Bank dabei nicht die PIN ablehnt
+- Die Meldung zu einer HTML-Seite nennt nicht mehr, wohin die Anfrage umgeleitet wurde: Dazu kommt es nicht
+  mehr. Die Meldung „… der Node hat sie ihr deshalb nicht übergeben“ gibt es nicht mehr
+- TAN-Medien, die bei der Bank nicht aktiv sind, stehen im Dialog des Bankzugangs und in `msg.tanMethods`
+  nicht mehr zur Auswahl
+- Der Aufbau des gespeicherten Stands ist derselbe; ein Wechsel zurück zu 0.2.3 ist ohne Weiteres möglich
+- Gegenüber der Bank nennt diese Fassung die Produktversion 0.2.4
+
+### Tests
+
+- Die simulierte Bank nennt in ihren Bankparametern bis zu neun Adressen, kann unter ihrer Adresse eine
+  Umleitung antworten lassen, die Abfrage der TAN-Medien ablehnen und TAN-Medien nennen, die nicht aktiv sind
+- Neu gefasst sind die Tests, die das alte Verhalten der Bibliothek zur Adresse festhielten: Die Bibliothek
+  bleibt bei der eingestellten Adresse, schickt aber an eine fremde aus abgelegten Bankdaten; der Node schickt
+  auch mit einem solchen Stand an die eingestellte
+- Was der Dekoder von 1.6.0 nicht zu Ende las, läuft weiter in einem eigenen Prozess mit Frist: Bliebe eine
+  künftige Fassung wieder hängen, scheitert der Test, statt den Testlauf anzuhalten
+- 205 Tests (vorher 192)
+
 ## 0.2.3 – 2026-12-10
 
 Zwei Hilfen im Dialog des Bankzugangs, beide aus der Einrichtung dreier Banken mit 0.2.2: Die Produkt-ID

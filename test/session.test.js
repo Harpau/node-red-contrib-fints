@@ -431,9 +431,10 @@ const REJECTION_PAGE =
 
 test('erste Anmeldung, auf die eine HTML-Seite antwortet: Die Meldung sagt, was ankam, und nichts zählt als Ablehnung', async () => {
 	// Mit 0.2.1 lautete die Meldung in diesem Fall „Not all mandatory values are present in 'segHeader', expected
-	// a value for element 'segNr'“: das, woran der Dekoder von lib-fints 1.6.0 an dieser Seite scheitert
+	// a value for element 'segNr'“: das, woran der Dekoder von lib-fints 1.6.0 an dieser Seite scheiterte
 	// (ausprobiert am 09.12.2026). So meldete es ein Nutzer am selben Tag vom ersten Abruf gegen die
-	// HypoVereinsbank; was die Bank dabei wirklich geschickt hat, ist nicht bekannt.
+	// HypoVereinsbank. lib-fints 1.7.0 meldete dazu „The reply of the bank is not a FinTS message“; zu lesen
+	// bekommt die Bibliothek die Seite aber gar nicht.
 	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
 	bank.garbledAnswer = { body: REJECTION_PAGE, contentType: 'text/html; charset=utf-8' };
 	await assert.rejects(session.accounts(ctx), (err) => {
@@ -458,19 +459,62 @@ test('erste Anmeldung, auf die eine HTML-Seite antwortet: Die Meldung sagt, was 
 	assert.equal((await session.accounts(ctx)).accounts.length, 2);
 });
 
-test('HTML-Seite nach einer Umleitung: Die Meldung nennt, wohin die Anfrage ging, ohne den Abfrageteil', async () => {
-	const { bank, session, ctx } = await setup({ loginNeedsApproval: false });
-	bank.garbledAnswer = {
-		body: '<!DOCTYPE html><html><body>Wartung</body></html>',
-		contentType: 'text/html',
-		url: 'https://www.bank.test/wartung.html?session=4711',
-	};
-	await assert.rejects(session.accounts(ctx), (err) => {
+test('Umleitung statt einer Antwort: Die Anfrage folgt ihr nicht, und die Meldung nennt das Ziel ohne den Abfrageteil', async () => {
+	// Einer Umleitung mit 307 oder 308 folgte fetch samt Inhalt der Anfrage, also samt PIN.
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
+	await session.accounts(ctx);
+	const before = bank.urls.length;
+	bank.redirect = { status: 307, location: 'https://www.bank.test/wartung.html?session=4711' };
+	await assert.rejects(session.balance(GIRO, ctx), (err) => {
 		assert.equal(err.code, 'REQUEST');
-		assert.match(err.message, /HTML-Seite ohne Titel \(HTTP 200, text\/html, 48 Zeichen\)\. Die Anfrage wurde umgeleitet nach https:\/\/www\.bank\.test\/wartung\.html\. Bitte/);
-		assert.ok(!err.message.includes('4711'));
+		assert.equal(
+			err.message,
+			'Saldenabruf fehlgeschlagen: Statt einer Antwort der Bank kam eine Umleitung (HTTP 307) nach https://www.bank.test/wartung.html. ' +
+				'Ihr folgt der Node nicht: Die Anfrage enthält die PIN und ginge sonst an eine Adresse, die niemand eingetragen hat. ' +
+				'Bitte die FinTS-URL im Bankzugang prüfen.',
+		);
+		assert.equal(err.authFailure, undefined);
 		return true;
 	});
+	assert.deepEqual(bank.urls.slice(before), ['https://fints.bank.test/cgi-bin/hbciservlet'], 'eine Anfrage, und keine an das Ziel der Umleitung');
+	assert.equal(store.data.authFailures, 0, 'eine Umleitung ist keine abgelehnte Anmeldung');
+
+	// Ein Ziel, das nur ein Pfad ist, und eine Umleitung ohne Ziel
+	bank.redirect = { status: 302, location: '/neu/hbciservlet?x=1' };
+	await assert.rejects(session.balance(GIRO, ctx), /Umleitung \(HTTP 302\) nach https:\/\/fints\.bank\.test\/neu\/hbciservlet\. Ihr folgt/);
+	bank.redirect = { status: 301 };
+	await assert.rejects(session.balance(GIRO, ctx), /Umleitung \(HTTP 301\), die kein Ziel nennt\. Ihr folgt/);
+
+	bank.redirect = null;
+	assert.equal((await session.balance(GIRO, ctx)).balance.amount, 1675.01);
+});
+
+test('Umleitung bei der ersten Anmeldung: Was aus ihrem Ziel zitiert wird, ist geschwärzt', async () => {
+	const { bank, session, store, ctx } = await setup({ redirect: { status: 308, location: 'https://login.bank.test/konto/vrnetkey1/start' } });
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(err.message, /^Anmeldung\/Synchronisation fehlgeschlagen: Statt einer Antwort der Bank kam eine Umleitung \(HTTP 308\) nach https:\/\/login\.bank\.test\/konto\/\*\*\*\/start\./);
+		return true;
+	});
+	assert.deepEqual(bank.urls, ['https://fints.bank.test/cgi-bin/hbciservlet']);
+	assert.equal(bank.requests.length, 0, 'die Bank hat die Anmeldung nicht gesehen');
+	assert.equal(store.data.authFailures, 0);
+});
+
+test('lib-fints folgt seit 1.7.0 selbst keiner Umleitung', async () => {
+	// Der Node verlässt sich nicht darauf (withWatchedFetch in lib/answer.js). Folgt eine neue Fassung der
+	// Bibliothek Umleitungen wieder, schlägt der Test fehl; am Verhalten des Nodes ändert das nichts.
+	const lib = await loader.load();
+	const bank = await createFakeBank({ redirect: { status: 307, location: 'https://www.bank.test/wartung.html' }, strictEnvelope: false });
+	globalThis.fetch = bank.fetch;
+	const url = 'https://fints.bank.test/cgi-bin/hbciservlet';
+	const client = new lib.FinTSClient(lib.FinTSConfig.forFirstTimeUse('PRODUCT123', '0.2.4', url, bank.blz, bank.userId, bank.pin));
+
+	const response = await client.synchronize();
+
+	assert.equal(response.success, false);
+	assert.equal(response.error.message, 'Request failed with status code 307');
+	assert.deepEqual(bank.urls, [url]);
 });
 
 test('HTML-Seite statt der Antwort auf einen Auftrag: auch für die zweite Nachricht eines Abrufs sagt die Meldung, was ankam', async () => {
@@ -493,7 +537,7 @@ test('HTML-Seite statt der Antwort auf einen Auftrag: auch für die zweite Nachr
 });
 
 test('leere Antwort bei der ersten Anmeldung: ein Fehler, nicht „kein TAN-Verfahren gemeldet“', async () => {
-	// lib-fints 1.6.0 lässt eine leere Antwort gelten: Für sie ist das eine Nachricht ohne Segmente und ohne
+	// lib-fints ließ bis 1.6.0 eine leere Antwort gelten: Für sie war das eine Nachricht ohne Segmente und ohne
 	// Fehlercode. Bis 0.2.1 endete die erste Anmeldung damit im Fehler BANK „kein TAN-Verfahren gemeldet“.
 	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
 	bank.garbledAnswer = '';
@@ -509,9 +553,29 @@ test('leere Antwort bei der ersten Anmeldung: ein Fehler, nicht „kein TAN-Verf
 	assert.equal(store.data.authFailures, 0);
 });
 
+test('Antwort, die nach dem Nachrichtenkopf abbricht: ein Fehler, weil die Bank darin nichts zurückmeldet', async () => {
+	// lib-fints verlangt seit 1.7.0 in jeder Antwort eine Rückmeldung der Bank (HIRMG oder HIRMS). Ohne sie ist
+	// nicht bekannt, was die Bank mit der Anfrage gemacht hat.
+	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
+	bank.alterAnswer = (text) => text.slice(0, text.indexOf("'") + 1);
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(
+			err.message,
+			/^Anmeldung\/Synchronisation fehlgeschlagen: Die FinTS-Nachricht der Bank lässt sich nicht lesen\. Der Nachrichtenkopf nennt \d+ Zeichen, angekommen sind \d+ \(HTTP 200, \d+ Zeichen, 1 Segment\)\. Meldung der Bibliothek lib-fints: The bank reply carried no answer\./,
+		);
+		assert.equal(err.authFailure, undefined);
+		return true;
+	});
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKSYN']);
+	assert.equal(store.data.authFailures, 0);
+	bank.alterAnswer = null;
+	assert.equal((await session.accounts(ctx)).accounts.length, 2);
+});
+
 test('FinTS-Nachricht mit Zeichen hinter dem letzten Segment: Die Meldung nennt sie und die Meldung der Bibliothek', async () => {
-	// Diese Antwort bekommt die Bibliothek zu lesen; sie scheitert daran mit derselben Meldung wie an einer
-	// HTML-Seite. Ob eine echte Bank so etwas schickt, ist nicht beobachtet.
+	// Diese Antwort bekommt die Bibliothek zu lesen; sie scheitert daran mit der Meldung, die sie bis 1.6.0 auch
+	// zu einer HTML-Seite ausgab. Ob eine echte Bank so etwas schickt, ist nicht beobachtet.
 	const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false });
 	bank.alterAnswer = (text) => `${text}\r\n`;
 	await assert.rejects(session.accounts(ctx), (err) => {
@@ -528,10 +592,11 @@ test('FinTS-Nachricht mit Zeichen hinter dem letzten Segment: Die Meldung nennt 
 	assert.equal((await session.accounts(ctx)).accounts.length, 2);
 });
 
-test('FinTS-Nachricht, an der die Bibliothek hängen bliebe: Der Node weist sie ab, statt Node-RED anzuhalten', () => {
-	// Ein At-Zeichen, das die Bank nicht maskiert hat, vor einer Ziffer – etwa in einer E-Mail-Adresse. Der
-	// Dekoder von lib-fints 1.6.0 gerät daran in eine Endlosschleife. Der Abruf läuft deshalb hier in einem
-	// eigenen Prozess mit Frist: Ginge die Nachricht doch an die Bibliothek, hinge sonst der ganze Testlauf.
+test('FinTS-Nachricht mit einem At-Zeichen, das die Bank nicht maskiert hat: Die Bibliothek liest sie, und Node-RED bleibt nicht stehen', () => {
+	// Ein At-Zeichen vor einer Ziffer, etwa in einer E-Mail-Adresse. Der Dekoder von lib-fints 1.6.0 geriet daran
+	// in eine Endlosschleife; bis 0.2.3 wies der Node eine solche Nachricht deshalb ab. lib-fints 1.7.0 liest sie.
+	// Der Abruf läuft trotzdem in einem eigenen Prozess mit Frist: Bliebe eine künftige Fassung der Bibliothek
+	// wieder hängen, soll der Test scheitern und nicht der ganze Testlauf stehen.
 	const script = `
 		const { createFakeBank } = require('./test/fake-bank');
 		const { BankSession } = require('./lib/session');
@@ -548,24 +613,24 @@ test('FinTS-Nachricht, an der die Bibliothek hängen bliebe: Der Node weist sie 
 				settings: { blz: '70093400', url: 'https://fints.bank.test/cgi-bin/hbciservlet', productId: 'PRODUCT123', userId: 'vrnetkey1', pin: '12345' },
 			});
 			const attempt = () => session.accounts({}).then(
-				() => console.log('kein Fehler'),
+				(info) => console.log('gelesen: ' + info.accounts.length + ' Konten'),
 				(err) => console.log(err.code + ': ' + err.message),
 			);
 			await attempt();
-			// Und eine HTML-Seite, an der der Dekoder ebenso hängen bleibt, wenn er sie als Base64 liest: Die
-			// Buchstaben „QDa“ ergeben dabei ein At-Zeichen vor einer Ziffer.
+			// Und eine HTML-Seite, an der der Dekoder von 1.6.0 ebenso hängen blieb, wenn er sie als Base64 las:
+			// Die Buchstaben „QDa“ ergeben dabei ein At-Zeichen vor einer Ziffer. Sie bekommt die Bibliothek
+			// weiterhin nicht zu lesen.
 			bank.alterAnswer = null;
 			bank.garbledAnswer = '<html><head><title>Error</title></head><body>Bitte wenden Sie sich an die QDatenbank-Hotline.</body></html>';
-			await attempt();
+			await session.accounts({}, { resync: true }).then(
+				() => console.log('kein Fehler'),
+				(err) => console.log(err.code + ': ' + err.message),
+			);
 		})();`;
 	const result = spawnSync(process.execPath, ['-e', script], { cwd: path.join(__dirname, '..'), timeout: 30000, encoding: 'utf8' });
 	assert.equal(result.error, undefined, 'der Abruf ist nicht zu Ende gekommen');
 	const [first, second] = result.stdout.split('\n');
-	assert.match(
-		first,
-		/^REQUEST: Anmeldung\/Synchronisation fehlgeschlagen: Die FinTS-Nachricht der Bank lässt sich nicht lesen\. Sie enthält ein At-Zeichen, das weder maskiert ist noch Binärdaten einleitet \(im Segment HIRMS\) \(HTTP 200, \d+ Zeichen, \d+ Segmente\)\. An einer solchen Nachricht kann die Bibliothek lib-fints hängen bleiben; der Node hat sie ihr deshalb nicht übergeben\./,
-		result.stderr,
-	);
+	assert.equal(first, 'gelesen: 2 Konten', result.stderr);
 	assert.match(second, /^REQUEST: Anmeldung\/Synchronisation fehlgeschlagen: Die Bank hat nicht mit einer FinTS-Nachricht geantwortet, sondern mit einer HTML-Seite mit dem Titel „Error“ \(HTTP 200, 107 Zeichen\)/);
 });
 
@@ -589,7 +654,7 @@ test('Debug-Ausgabe: Was statt einer FinTS-Nachricht ankam, steht lesbar im Log 
 });
 
 test('jede signierte Nachricht geht mit berichtigtem Signatur- und Verschlüsselungskopf hinaus', async () => {
-	// lib-fints 1.6.0 füllt beide Köpfe an vier Stellen anders als hbci4java und python-fints (siehe
+	// lib-fints füllt beide Köpfe an vier Stellen anders als hbci4java und python-fints (siehe
 	// lib/envelope.js). Die Testbank nimmt nur die übliche Form an; hier zusätzlich ausdrücklich geprüft, für
 	// alle Arten von Nachrichten: Anmeldung, Statusabfrage zur Freigabe, Auftrag, Fortsetzung, Dialogende.
 	const { bank, session, ctx } = await setup({ loginNeedsApproval: 'always', statementsNeedApproval: true, documentsPerMessage: 1 });
@@ -1613,64 +1678,127 @@ test('resync mit unvollständigen Einstellungen: die Bankdaten bleiben erhalten'
 	assert.equal(first.store.data.bankingInformation.upd.bankAccounts.length, 2);
 });
 
-// Die HypoVereinsbank nennt in ihren Bankparametern nur einen Rechnernamen für HBCI ohne PIN/TAN, und unter
-// ihm antwortet ein Webserver mit seiner Startseite (beobachtet am 10.12.2026, siehe test/fake-bank.js).
-const HVB_LIKE = { announced: { service: 2, address: 'hbci.bank.test' }, onlyAt: 'https://fints.bank.test/cgi-bin/hbciservlet' };
+// Die HypoVereinsbank nennt in ihren Bankparametern zuerst einen Rechnernamen für HBCI ohne PIN/TAN, und unter
+// ihm antwortet ein Webserver mit seiner Startseite (beobachtet am 10.12.2026, siehe test/fake-bank.js). Ob sie
+// danach auch die Adresse für PIN/TAN nennt, ist nicht bekannt; hier folgt sie als zweiter Eintrag.
+const CONFIGURED_URL = 'https://fints.bank.test/cgi-bin/hbciservlet';
+const HVB_LIKE = {
+	announced: [
+		{ service: 2, address: 'hbci.bank.test' },
+		{ service: 3, address: 'fints-neu.bank.test/cgi-bin/hbciservlet' },
+	],
+	onlyAt: CONFIGURED_URL,
+};
+// So legte lib-fints 1.6.0 die Adresse aus dem ersten Eintrag bei den Bankdaten ab.
+const STALE_URL = 'https://hbci.bank.test';
 
-test('lib-fints nimmt die Adresse aus den Bankparametern, gleich für welche Zugangsart sie gilt', async () => {
-	// Hält fest, wovor _requestAddress schützt. Übernimmt eine neue Fassung der Bibliothek nur noch Adressen
-	// für HTTPS (Zugangsart 3), schlägt der Test fehl; die eingestellte Adresse zu erzwingen bleibt trotzdem
-	// richtig, weil die Anmeldung samt PIN sonst an eine Adresse geht, die niemand eingetragen hat.
+test('lib-fints bleibt seit 1.7.0 bei der eingestellten Adresse, auch wenn die Bank andere nennt', async () => {
+	// Bis 1.6.0 übernahm die Bibliothek den ersten Eintrag aus den Bankparametern, gleich für welche Zugangsart,
+	// und die zweite Anmeldung der Erstanmeldung ging samt PIN dorthin. Der Node erzwingt die eingestellte
+	// Adresse weiterhin selbst (_requestAddress); dieser Test hält nur fest, was die Bibliothek jetzt tut.
 	const lib = await loader.load();
 	const bank = await createFakeBank({ ...HVB_LIKE, strictEnvelope: false });
 	globalThis.fetch = bank.fetch;
-	const config = lib.FinTSConfig.forFirstTimeUse('PRODUCT123', '0.2.2', HVB_LIKE.onlyAt, bank.blz, bank.userId, bank.pin);
+	const config = lib.FinTSConfig.forFirstTimeUse('PRODUCT123', '0.2.4', CONFIGURED_URL, bank.blz, bank.userId, bank.pin);
 	const client = new lib.FinTSClient(config);
 
 	const response = await client.synchronize();
 
 	assert.equal(response.success, true);
-	assert.deepEqual(bank.urls, [HVB_LIKE.onlyAt, HVB_LIKE.onlyAt], 'Anmeldung und Dialogende gehen noch an die eingestellte Adresse');
-	assert.equal(config.bankingUrl, 'https://hbci.bank.test', 'die nächste Anmeldung ginge an den Rechner aus den Bankparametern');
+	assert.equal(config.followBankEndpoint, false, 'den Einträgen der Bank folgt die Bibliothek nur auf Wunsch');
+	assert.deepEqual(bank.urls, [CONFIGURED_URL, CONFIGURED_URL]);
+	assert.equal(config.bankingUrl, CONFIGURED_URL, 'auch die nächste Anmeldung geht an die eingestellte Adresse');
+	assert.equal(config.bankingInformation.bpd.url, CONFIGURED_URL);
 });
 
-test('Anfragen gehen an die eingestellte FinTS-URL, auch wenn die Bank eine andere Adresse nennt', async () => {
+test('lib-fints schickt an die Adresse aus abgelegten Bankdaten, auch an eine fremde aus der Zeit von 1.6.0', async () => {
+	// Davor schützt _requestAddress weiterhin. Liest eine neue Fassung der Bibliothek die abgelegte Adresse nicht
+	// mehr, schlägt der Test fehl; die eingestellte Adresse zu erzwingen bleibt trotzdem richtig.
+	const lib = await loader.load();
+	const bank = await createFakeBank({ loginNeedsApproval: false, ...HVB_LIKE, strictEnvelope: false });
+	globalThis.fetch = bank.fetch;
+	const first = lib.FinTSConfig.forFirstTimeUse('PRODUCT123', '0.2.4', CONFIGURED_URL, bank.blz, bank.userId, bank.pin);
+	const firstClient = new lib.FinTSClient(first);
+	await firstClient.synchronize();
+	firstClient.selectTanMethod(946);
+	assert.equal((await firstClient.synchronize()).success, true);
+	const info = JSON.parse(JSON.stringify(first.bankingInformation));
+	info.bpd.url = STALE_URL;
+
+	const config = lib.FinTSConfig.fromBankingInformation('PRODUCT123', '0.2.4', info, bank.userId, bank.pin, 946);
+	bank.urls.length = 0;
+	const response = await new lib.FinTSClient(config).getAccountBalance(config.bankingInformation.upd.bankAccounts[0]);
+
+	assert.equal(config.bankingUrl, STALE_URL);
+	assert.deepEqual(bank.urls, [STALE_URL], 'die Anfrage samt PIN geht an die Adresse aus den Bankdaten');
+	assert.equal(response.success, false);
+	assert.equal(response.error.message, 'The reply of the bank is not a FinTS message');
+});
+
+test('Anfragen gehen an die eingestellte FinTS-URL, auch wenn die Bank andere Adressen nennt', async () => {
 	const { bank, session, store, logs, ctx } = await setup({ loginNeedsApproval: false, ...HVB_LIKE });
 	const info = await session.accounts(ctx);
 
 	assert.equal(info.accounts.length, 2);
 	assert.ok(bank.urls.length > 2, 'mehr als die erste Anmeldung und ihr Dialogende');
-	assert.deepEqual([...new Set(bank.urls)], [HVB_LIKE.onlyAt]);
-	assert.equal(info.bank.url, HVB_LIKE.onlyAt, 'msg.bank.url nennt die Adresse, an die die Anfragen gehen');
-	assert.equal(store.data.bankingInformation.bpd.url, 'https://hbci.bank.test', 'bei den Bankdaten liegt, was die Bank genannt hat');
+	assert.deepEqual([...new Set(bank.urls)], [CONFIGURED_URL]);
+	assert.equal(info.bank.url, CONFIGURED_URL, 'msg.bank.url nennt die Adresse, an die die Anfragen gehen');
+	assert.equal(store.data.bankingInformation.bpd.url, CONFIGURED_URL, 'auch bei den Bankdaten liegt seit lib-fints 1.7.0 die eingestellte Adresse');
+	assert.deepEqual(logs.filter((l) => l.text.includes('Adresse')), [], 'im Log steht dazu nichts');
+
+	const later = await setup(bank, {}, store);
+	assert.equal((await later.session.statements(GIRO, '2026-11-01', undefined, later.ctx)).transactions.length, 4);
+	assert.deepEqual([...new Set(bank.urls)], [CONFIGURED_URL]);
+});
+
+/** Ein Stand, wie 0.2.2 und 0.2.3 (lib-fints 1.6.0) ihn bei einer Bank wie der HypoVereinsbank abgelegt haben. */
+async function staleAddressState() {
+	const first = await setup({ loginNeedsApproval: false, ...HVB_LIKE });
+	await first.session.accounts(first.ctx);
+	first.store.data.bankingInformation.bpd.url = STALE_URL;
+	first.bank.urls.length = 0;
+	return first;
+}
+
+test('Stand aus 0.2.3 mit der Adresse der Bank in den Bankdaten: Anfragen gehen trotzdem an die eingestellte FinTS-URL', async () => {
+	const { bank, store } = await staleAddressState();
+	const { session, logs, ctx } = await setup(bank, {}, store);
+
+	const statement = await session.statements(GIRO, '2026-11-01', undefined, ctx);
+	const balance = await session.balance(GIRO, ctx);
+
+	assert.equal(statement.transactions.length, 4);
+	assert.equal(balance.balance.amount, 1675.01);
+	assert.ok(bank.urls.length >= 4, 'zwei Dialoge mit Anmeldung, Auftrag und Ende');
+	assert.deepEqual([...new Set(bank.urls)], [CONFIGURED_URL], 'keine Anfrage an die Adresse aus den Bankdaten');
+	assert.equal((await session.accounts(ctx)).bank.url, CONFIGURED_URL, 'msg.bank.url nennt die Adresse, an die die Anfragen gehen');
 	const noted = logs.filter((l) => l.text.includes('hbci.bank.test'));
 	assert.equal(noted.length, 1, 'die abweichende Adresse steht einmal im Log, nicht bei jeder Anfrage');
 	assert.equal(noted[0].level, 'log');
-	assert.match(noted[0].text, /andere Adresse \(https:\/\/hbci\.bank\.test\) als die eingestellte FinTS-URL/);
+	assert.match(noted[0].text, /Bei den gespeicherten Bankdaten liegt eine andere Adresse \(https:\/\/hbci\.bank\.test\) als die eingestellte FinTS-URL/);
+	// Die Bibliothek lässt die Adresse bei den Bankdaten, wie sie ist; der Node benutzt sie nicht.
+	assert.equal(store.data.bankingInformation.bpd.url, STALE_URL);
 
-	// Eine neue Sitzung mit den gespeicherten Bankdaten: Dort steht die Adresse der Bank, benutzt wird sie nicht.
-	const later = await setup(bank, {}, store);
-	const statement = await later.session.statements(GIRO, '2026-11-01', undefined, later.ctx);
-	const balance = await later.session.balance(GIRO, later.ctx);
-	assert.equal(statement.transactions.length, 4);
-	assert.equal(balance.balance.amount, 1675.01);
-	assert.deepEqual([...new Set(bank.urls)], [HVB_LIKE.onlyAt]);
-	assert.equal((await later.session.accounts(later.ctx)).bank.url, HVB_LIKE.onlyAt);
+	// Erst eine neue Erstanmeldung legt die eingestellte Adresse ab.
+	await session.accounts(ctx, { resync: true });
+	assert.equal(store.data.bankingInformation.bpd.url, CONFIGURED_URL);
+	assert.deepEqual([...new Set(bank.urls)], [CONFIGURED_URL]);
 });
 
-test('Gegenprobe: an der Adresse aus den Bankparametern scheitert die Anmeldung wie bei der HypoVereinsbank', async () => {
-	// So lief es bis 0.2.2-beta.2: Die zweite Anmeldung der Erstanmeldung ging an den Rechner aus den
+test('Gegenprobe: An der Adresse aus den Bankdaten scheitert der Abruf wie die Anmeldung bei der HypoVereinsbank', async () => {
+	// So lief es bis 0.2.2-beta.2 schon in der Erstanmeldung: Die Anfrage ging an den Rechner aus den
 	// Bankparametern, und die Meldung des Nodes lautete wie hier (Lauf des Nutzers am 09.12.2026).
-	const { bank, session, ctx } = await setup({ loginNeedsApproval: false, ...HVB_LIKE });
+	const { bank, store } = await staleAddressState();
+	const { session, ctx } = await setup(bank, {}, store);
 	session._requestAddress = (wanted) => wanted;
 
-	await assert.rejects(session.accounts(ctx), (err) => {
+	await assert.rejects(session.balance(GIRO, ctx), (err) => {
 		assert.equal(err.code, 'REQUEST');
 		assert.match(err.message, /HTML-Seite mit dem Titel „New Project -QHI“ \(HTTP 200, text\/html, 420 Zeichen\)/);
 		return true;
 	});
-	assert.deepEqual(bank.urls, [HVB_LIKE.onlyAt, HVB_LIKE.onlyAt, 'https://hbci.bank.test']);
-	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKSYN', 'HKEND'], 'die Bank sieht nur die erste Anmeldung und ihr Dialogende');
+	assert.deepEqual(bank.urls, [STALE_URL]);
+	assert.equal(bank.requests.filter((r) => r.ids.includes('HKSAL')).length, 0, 'die Bank sieht den Auftrag nicht');
 });
 
 test('Abrufe laufen nacheinander, nie gleichzeitig', async () => {
@@ -1978,7 +2106,7 @@ test('wie die HypoVereinsbank: Erstanmeldung mit TAN, Depot und Unterkonten, HKT
 
 	const tanSegments = bank.requests.filter((r) => r.hktan).map((r) => r.hktan.header.version);
 	assert.deepEqual([...new Set(tanSegments)], [6], 'HKTAN geht in der Version hinaus, die die Bank anbietet');
-	assert.deepEqual([...new Set(bank.urls)], [HVB_LIKE.onlyAt]);
+	assert.deepEqual([...new Set(bank.urls)], [CONFIGURED_URL]);
 });
 
 // Wie die Sparkasse in den Läufen des Nutzers am 10.12.2026: Das TAN-Verfahren 923 „pushTAN 2.0“ (App-Freigabe,
@@ -2079,6 +2207,97 @@ test('wie die Sparkasse: eine unbekannte Bezeichnung lehnt die Bank ab, und das 
 	assert.equal(bank.unknownMedia, 1, 'kein zweiter Versuch');
 });
 
+// Scheitert nach gelungener Anmeldung eine spätere Nachricht desselben Dialogs (die Abfrage der IBANs oder der
+// TAN-Medien), meldet lib-fints das seit 1.7.0 mit der Antwort auf die Anmeldung: success ist false, und
+// bankAnswers nennt die Rückmeldungen beider Nachrichten. Bis 1.6.0 galt die Anmeldung dann als gelungen.
+for (const loginNeedsApproval of [true, false]) {
+	const how = loginNeedsApproval ? 'nach einer Freigabe' : 'ohne Freigabe';
+
+	test(`unlesbare Antwort auf die Abfrage der TAN-Medien ${how}: Die Meldung sagt, was ankam, und nichts zählt als Ablehnung`, async () => {
+		const { bank, session, store, ctx } = await setup({ ...SPARKASSE_LIKE, loginNeedsApproval }, { tanMediaName: 'Alle Geräte' });
+		bank.onAnswer = () => {
+			bank.garbledAnswer = bank.requests[bank.requests.length - 1].ids.includes('HKTAB') ? REJECTION_PAGE : null;
+		};
+		await assert.rejects(session.accounts(ctx), (err) => {
+			assert.equal(err.code, 'REQUEST');
+			// Nicht „Die Bank hat geantwortet, die Antwort ließ sich aber nicht auswerten“: Zur gescheiterten
+			// Nachricht hat sie nichts gesagt, auch wenn die Rückmeldungen zur Anmeldung dabeistehen.
+			assert.match(err.message, /^Anmeldung\/Synchronisation fehlgeschlagen: Die Bank hat nicht mit einer FinTS-Nachricht geantwortet, sondern mit einer HTML-Seite mit dem Titel „Request Rejected“ \(HTTP 200, 118 Zeichen\)/);
+			assert.equal(err.authFailure, undefined);
+			return true;
+		});
+		assert.equal(bank.trace().at(-1), 'HKTAB', 'danach schickt die Bibliothek in diesem Dialog nichts mehr');
+		assert.equal(store.data.authFailures, 0);
+		assert.equal(store.data.tanMethodId, undefined, 'die Erstanmeldung ist nicht abgeschlossen');
+
+		bank.onAnswer = null;
+		bank.garbledAnswer = null;
+		assert.equal((await session.accounts(ctx)).accounts.length, 2, 'keine Sperre: Der nächste Auslöser meldet sich wieder an');
+	});
+
+	test(`lehnt die Bank die Abfrage der TAN-Medien ${how} ab, scheitert die Erstanmeldung mit ihrem Fehler, ohne Anmeldesperre`, async () => {
+		const refused = [9210, 'Auftrag abgelehnt - Abfrage nicht zugelassen.'];
+		const { bank, session, store, ctx } = await setup({ ...SPARKASSE_LIKE, loginNeedsApproval, tanMediaListAnswer: refused }, { tanMediaName: 'Alle Geräte' });
+		await assert.rejects(session.accounts(ctx), (err) => {
+			assert.equal(err.code, 'BANK');
+			assert.match(err.message, /^Die Bank hat „Anmeldung\/Synchronisation“ abgelehnt: \[9210\] Auftrag abgelehnt - Abfrage nicht zugelassen\. · \[9050\]/);
+			assert.ok(err.bankAnswers.some((a) => a.code === 3920), 'auch die Rückmeldungen zur Anmeldung stehen dabei');
+			// Die PIN hatte die Bank angenommen: Die Anmeldung selbst ist gelungen.
+			assert.equal(err.authFailure, undefined);
+			return true;
+		});
+		assert.equal(store.data.authFailures, 0);
+
+		bank.tanMediaListAnswer = null;
+		assert.equal((await session.accounts(ctx)).accounts.length, 2, 'keine Sperre: Der nächste Auslöser meldet sich wieder an');
+	});
+}
+
+test('lehnt die Bank die PIN erst bei der Abfrage der TAN-Medien ab, zählt das für die Anmeldesperre', async () => {
+	const { bank, session, store, ctx } = await setup(
+		{ ...SPARKASSE_LIKE, loginNeedsApproval: false, tanMediaListAnswer: [9931, 'Anmeldename oder PIN ist falsch.'] },
+		{ tanMediaName: 'Alle Geräte' },
+	);
+	await assert.rejects(session.accounts(ctx), (err) => {
+		assert.equal(err.code, 'BANK');
+		assert.equal(err.authFailure, true);
+		return true;
+	});
+	assert.equal(store.data.authFailures, 1);
+	const before = bank.requests.length;
+	await rejectsWithCode(session.accounts(ctx), 'AUTH_BLOCKED');
+	assert.equal(bank.requests.length, before, 'kein weiterer Versuch bei der Bank');
+});
+
+test('unlesbare Antwort auf die Abfrage der IBANs: nach einer Freigabe scheitert die Erstanmeldung, ohne Freigabe gilt sie und die BIC fehlt vorerst', async () => {
+	// lib-fints 1.7.0 behandelt die Abfrage der IBANs in synchronize() als entbehrlich, in synchronizeWithTan()
+	// nicht. Ohne Freigabe gilt die Erstanmeldung deshalb wie bis 0.2.3 als gelungen; die Konten stehen dann so
+	// da, wie die Benutzerparameter sie nennen, und die Bibliothek fragt im nächsten Dialog noch einmal.
+	const garbleIbans = (bank) => {
+		bank.onAnswer = () => {
+			bank.garbledAnswer = bank.requests[bank.requests.length - 1].ids.includes('HKSPA') ? REJECTION_PAGE : null;
+		};
+	};
+	const approved = await setup({ loginNeedsApproval: true });
+	garbleIbans(approved.bank);
+	await assert.rejects(approved.session.accounts(approved.ctx), (err) => {
+		assert.equal(err.code, 'REQUEST');
+		assert.match(err.message, /^Anmeldung\/Synchronisation fehlgeschlagen: Die Bank hat nicht mit einer FinTS-Nachricht geantwortet, sondern mit einer HTML-Seite/);
+		assert.equal(err.authFailure, undefined);
+		return true;
+	});
+	assert.equal(approved.store.data.authFailures, 0);
+
+	const direct = await setup({ loginNeedsApproval: false });
+	garbleIbans(direct.bank);
+	const info = await direct.session.accounts(direct.ctx);
+	assert.deepEqual(info.accounts.map((a) => [a.iban, a.bic]), [[GIRO, undefined], [SPAR, undefined]]);
+	direct.bank.onAnswer = null;
+	direct.bank.garbledAnswer = null;
+	assert.equal((await direct.session.balance(GIRO, direct.ctx)).balance.amount, 1675.01);
+	assert.equal((await direct.session.accounts(direct.ctx)).accounts[0].bic, 'GENODEF1ISV', 'mit dem nächsten Dialog ist die BIC da');
+});
+
 test('ein TAN-Medium, das sich nicht übertragen lässt, weist der Node vor der Anmeldung ab', async () => {
 	for (const name of ['Erikas iPhone – privat', 'Erikas „Handy“', 'x'.repeat(33)]) {
 		const { bank, session, store, ctx } = await setup(SPARKASSE_LIKE, { tanMediaName: name });
@@ -2110,6 +2329,17 @@ test('bietet die Bank keine Liste der TAN-Medien an, bleibt es bei der eingetrag
 	assert.equal((await unconfigured.session.balance(GIRO, unconfigured.ctx)).balance.amount, 1675.01);
 	assert.deepEqual([...new Set(sentMedia(bank))], ['Alle Geräte']);
 	assert.equal(bank.unknownMedia, 0);
+});
+
+test('TAN-Medien, die bei der Bank nicht aktiv sind, stehen nicht zur Auswahl', async () => {
+	// Bis lib-fints 1.6.0 kamen alle Namen aus der Liste der Bank, gleich welchen Status; seit 1.7.0 nur die aktiven.
+	const options = { ...SPARKASSE_LIKE, listedTanMedia: ['Alle Geräte', { name: 'Altes Telefon', status: 2 }] };
+	const { session, ctx } = await setup(options, { tanMediaName: 'Alle Geräte' });
+
+	const info = await session.accounts(ctx);
+
+	assert.deepEqual(info.tanMethods[0].tanMedia, ['Alle Geräte']);
+	assert.deepEqual(session.tanOptions().tanMethods[0].tanMedia, ['Alle Geräte']);
 });
 
 test('nennt die Liste der Bank die angenommene Bezeichnung nicht, bleibt es bei ihr', async () => {

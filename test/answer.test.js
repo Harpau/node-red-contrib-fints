@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const { watchAnswers, unreadableAnswer, inspectAnswer, describeAnswer, refusal } = require('../lib/answer');
+const { watchAnswers, unreadableAnswer, exchangeFailed, inspectAnswer, describeAnswer, refusal } = require('../lib/answer');
 
 const base64 = (text) => Buffer.from(text, 'latin1').toString('base64');
 const head = (length) => `HNHBK:1:3+${String(length).padStart(12, '0')}+300+abc+1+abc:1'`;
@@ -48,38 +48,46 @@ test('was die Bibliothek zu lesen bekommt: nur Nachrichten mit Nachrichtenkopf',
 	assert.match(refusal(base64(`\r\n${message(INNER)}`)), noMessage, 'Zeichen vor dem Nachrichtenkopf');
 });
 
-test('was die Bibliothek zu lesen bekommt: Binärdaten und maskierte At-Zeichen ja, ein At-Zeichen vor einer Zahl nicht', () => {
+// Nachrichten mit einem At-Zeichen, das weder maskiert ist noch Binärdaten einleitet. An den ersten blieb der
+// Dekoder von lib-fints 1.6.0 hängen, aus anderen las er nur einen Teil, ohne zu scheitern; bis 0.2.3 wies der
+// Node sie deshalb ab. lib-fints 1.7.0 wertet nur noch die genaue Form @<Ziffern>@ als Längenangabe.
+const STRAY_AT = [
+	message("HIRMG:2:2+0010::Hilfe unter info@24bank.de.'"),
+	message("HIRMG:2:2+0010::Preis @ 5 Euro'"),
+	message("HIRMG:2:2+0010::Rabatt @+3'"),
+	message("HIRMG:2:2+0010::Rabatt @-3'"),
+	message("HIRMG:2:2+0010::x@\t7'"),
+	// im verschlüsselten Teil, den die Bibliothek wie eine eigene Nachricht zerlegt
+	message(sealed(INNER.replace('entgegengenommen', 'info@24bank.de'))),
+	// hinter leeren Binärdaten las 1.6.0 das Pluszeichen als Vorzeichen einer Länge
+	message("HIRMG:2:2+0010::ok'HITAN:5:7:3+4+@0@+20261209'"),
+	// im Segmentkopf trennte 1.6.0, ohne auf Binärdaten zu achten
+	message("HIRMS:3:2:@7@3+002@1e30::Text'"),
+	// ein verschlüsselter Teil ohne gültige Längenangabe
+	message(sealed(INNER).replace(/HNVSD:999:1\+@\d+@/, 'HNVSD:999:1+@L@5@EN@@+3')),
+	// 1.6.0 sprang vom ersten At-Zeichen bis hinter das zweite und verschluckte das Segment dazwischen
+	message("HIRMG:2:2+0010::Hilfe unter info@24bank.de.'HITAN:3:7:4+4++ref+Text+@5@abcde'"),
+];
+
+test('was die Bibliothek zu lesen bekommt: auch Nachrichten mit einem At-Zeichen, das nicht maskiert ist', () => {
 	const withText = (text) => base64(message(`HIRMG:2:2+0010::${text}'`));
-	const ok = [
-		'Hilfe unter info?@24bank.de', // maskiert, wie FinTS es verlangt
-		'Hilfe unter info@bank.de', // nicht maskiert, aber keine Zahl dahinter: Daran scheitert die Bibliothek nicht
-		'Fragen??', // ein maskiertes Fragezeichen am Ende
-	];
-	for (const text of ok) {
+	for (const text of ['Hilfe unter info?@24bank.de', 'Hilfe unter info@bank.de', 'Fragen??']) {
 		assert.equal(refusal(withText(text)), undefined, text);
 	}
 	// Binärdaten dürfen alles enthalten, auch Segmentenden und At-Zeichen vor Ziffern
 	const camt = "<Document>'@5 und info@24bank.de</Document>";
 	assert.equal(refusal(base64(message(`HICAZ:4:1:3+DE02:BIC+camt+@${camt.length}@${camt}'`))), undefined);
 	assert.equal(refusal(base64(message(`HITAN:5:7:3+4+@0@+noref'`))), undefined, 'leere Binärdaten');
-
-	const stray = /At-Zeichen/;
-	for (const text of ['Hilfe unter info@24bank.de', 'Preis @ 5 Euro', 'Rabatt @+3', 'Rabatt @-3', 'x@\t7']) {
-		assert.match(refusal(withText(text)), stray, text);
+	// Seit lib-fints 1.7.0 weist der Node auch diese nicht mehr ab
+	for (const text of STRAY_AT) {
+		assert.equal(refusal(base64(text)), undefined, text);
 	}
-	// Auch im verschlüsselten Teil, den die Bibliothek wie eine eigene Nachricht zerlegt
-	assert.match(refusal(base64(message(sealed(INNER.replace('entgegengenommen', 'info@24bank.de'))))), stray);
-	// Hinter leeren Binärdaten liest die Bibliothek das Pluszeichen als Vorzeichen einer Länge
-	assert.match(refusal(base64(message(`HITAN:5:7:3+4+@0@+20261209'`))), stray);
-	// Im Segmentkopf trennt die Bibliothek, ohne auf Binärdaten zu achten
-	assert.match(refusal(base64(message(`HIRMS:3:2:@7@3+002@1e30::Text'`))), stray);
-	// Ohne gültige Längenangabe zerlegt sie den verschlüsselten Teil von einer anderen Stelle an
-	assert.match(refusal(base64(message(sealed(INNER).replace(/HNVSD:999:1\+@\d+@/, 'HNVSD:999:1+@L@5@EN@@+3')))), /Längenangabe/);
 });
 
-test('alles, was der Node durchlässt, liest die Bibliothek zu Ende – sie bleibt an nichts davon hängen', () => {
-	// lib-fints 1.6.0 gerät an manchen Texten in eine Endlosschleife (siehe lib/answer.js). Deshalb läuft ihr
-	// Dekoder hier in einem eigenen Prozess mit Frist: Bliebe er hängen, hinge sonst der ganze Testlauf.
+test('die Bibliothek liest alles zu Ende, was der Node durchlässt – auch das, woran lib-fints 1.6.0 hängen blieb', () => {
+	// lib-fints 1.6.0 geriet an manchen dieser Texte in eine Endlosschleife; 1.7.0 tut das nicht mehr. Ihr
+	// Dekoder läuft hier trotzdem in einem eigenen Prozess mit Frist: Bliebe eine künftige Fassung wieder hängen,
+	// soll dieser Test scheitern und nicht der ganze Testlauf stehen.
 	const texts = [
 		message(INNER),
 		message(sealed(INNER)),
@@ -91,19 +99,32 @@ test('alles, was der Node durchlässt, liest die Bibliothek zu Ende – sie blei
 		message("HITAN:5:7:3+4+@0@+noref'"),
 		message("HICAZ:4:1:3+DE02:BIC+camt+@12@<a>'@5 x</a>'"),
 		message("HIRMG:2:2+0010::@@ und @x@ und @'"),
+		...STRAY_AT,
 	];
-	const allowed = texts.filter((text) => refusal(base64(text)) === undefined);
-	assert.ok(allowed.length >= 8, 'die meisten dieser Nachrichten sind zwar fehlerhaft, aber ungefährlich');
+	assert.deepEqual(texts.filter((text) => refusal(base64(text)) !== undefined), [], 'der Node lässt alle durch');
+	// Gelesen wird wie in HttpClient.sendMessage: einmal ohne, einmal mit einem Antwortsegment, das in Teilen
+	// kommen kann. Das Ergebnis je Text: die Kennungen der gelesenen Segmente oder „Fehler“.
 	const script = `
 		import('lib-fints').then(({ Message }) => {
-			for (const text of ${JSON.stringify(allowed)}) {
-				try { Message.decode(text); } catch (_err) { /* scheitern darf sie */ }
-			}
-			console.log('fertig');
+			const results = ${JSON.stringify(texts)}.map((text) => {
+				try {
+					Message.decode(text, 'HICAZ');
+					return Message.decode(text).segments.map((segment) => segment.header.segId).join(' ');
+				} catch (_err) {
+					return 'Fehler';
+				}
+			});
+			console.log(JSON.stringify(results));
 		});`;
 	const result = spawnSync(process.execPath, ['-e', script], { cwd: path.join(__dirname, '..'), timeout: 30000, encoding: 'utf8' });
 	assert.equal(result.error, undefined, 'der Dekoder der Bibliothek ist nicht fertig geworden');
-	assert.equal(result.stdout.trim(), 'fertig', result.stderr);
+	const read = JSON.parse(result.stdout);
+	assert.equal(read.length, texts.length, result.stderr);
+	const of = (text) => read[texts.indexOf(text)];
+	// Eine E-Mail-Adresse mit Ziffer hinter dem At-Zeichen liest die Bibliothek jetzt einfach …
+	assert.equal(of(STRAY_AT[0]), 'HNHBK HIRMG HNHBS');
+	// … und verschluckt das Segment dahinter nicht mehr
+	assert.equal(of(STRAY_AT.at(-1)), 'HNHBK HIRMG HITAN HNHBS');
 });
 
 test('HTML-Seite statt einer Nachricht: Die Beschreibung nennt Art, Titel, Status und Größe, nicht den Inhalt', () => {
@@ -122,23 +143,25 @@ test('HTML-Seite statt einer Nachricht: Die Beschreibung nennt Art, Titel, Statu
 	// Ein langer Titel wird gekürzt, ein langes Stück ohne Leerzeichen gar nicht genannt
 	assert.match(describe(`<html><title>${'Wort '.repeat(40)}</title></html>`), /Titel „(Wort ){16}…“/);
 	assert.match(describe(`<html><title>Anfrage ${'QUJD'.repeat(12)}</title></html>`), /HTML-Seite ohne Titel/);
-	// Eine umgeleitete Anfrage: wohin, ohne den Abfrageteil
-	assert.match(
-		describe(HTML_PAGE, { redirectedTo: 'https://www.bank.test/wartung.html' }),
-		/Zeichen\)\. Die Anfrage wurde umgeleitet nach https:\/\/www\.bank\.test\/wartung\.html\. Bitte die FinTS-URL/,
+});
+
+test('Umleitung statt einer Antwort: Die Beschreibung nennt Status und Ziel und sagt, warum ihr niemand folgt', () => {
+	assert.equal(
+		describeAnswer({ kind: 'redirect', status: 307, location: 'https://www.bank.test/wartung.html' }, 'unbenutzt'),
+		'Statt einer Antwort der Bank kam eine Umleitung (HTTP 307) nach https://www.bank.test/wartung.html. Ihr folgt der Node nicht: ' +
+			'Die Anfrage enthält die PIN und ginge sonst an eine Adresse, die niemand eingetragen hat. Bitte die FinTS-URL im Bankzugang prüfen.',
 	);
+	assert.match(describeAnswer({ kind: 'redirect', status: 302 }, ''), /^Statt einer Antwort der Bank kam eine Umleitung \(HTTP 302\), die kein Ziel nennt\. Ihr folgt der Node nicht/);
 });
 
 test('was aus der Antwort zitiert wird, läuft durch die Schwärzung', () => {
 	const redact = (text) => text.split('12345').join('***').split('vrnetkey1').join('***');
-	const facts = inspectAnswer({
-		status: 200,
-		body: '<html><title>Fehler für vrnetkey1 mit PIN 12345</title></html>',
-		redirectedTo: 'https://bank.test/fehler/vrnetkey1',
-	});
-	const text = describeAnswer(facts, '', redact);
-	assert.match(text, /Titel „Fehler für \*\*\* mit PIN \*\*\*“/);
-	assert.match(text, /umgeleitet nach https:\/\/bank\.test\/fehler\/\*\*\*\./);
+	const facts = inspectAnswer({ status: 200, body: '<html><title>Fehler für vrnetkey1 mit PIN 12345</title></html>' });
+	assert.match(describeAnswer(facts, '', redact), /Titel „Fehler für \*\*\* mit PIN \*\*\*“/);
+	assert.match(
+		describeAnswer({ kind: 'redirect', status: 308, location: 'https://bank.test/fehler/vrnetkey1' }, '', redact),
+		/Umleitung \(HTTP 308\) nach https:\/\/bank\.test\/fehler\/\*\*\*\./,
+	);
 	assert.match(describeAnswer(inspectAnswer({ status: 200, body: 'PIN 12345 falsch' }), '', redact), /„PIN \*\*\* falsch“/);
 });
 
@@ -183,16 +206,6 @@ test('FinTS-Nachricht, an der die Bibliothek scheitert: Die Beschreibung nennt, 
 	);
 	// Nichts Auffälliges am Aufbau: Dann liegt es an einem Inhalt, und die Meldung der Bibliothek sagt, an welchem
 	assert.match(describe(base64(message(sealed(INNER)))), /Am Aufbau fällt nichts auf \(HTTP 200, \d+ Zeichen, 4 Segmente\)\. Meldung der Bibliothek lib-fints: Meldung der Bibliothek\./);
-});
-
-test('FinTS-Nachricht, die der Node abweist: Die Beschreibung sagt, warum, und nennt keine Meldung der Bibliothek', () => {
-	const body = base64(message("HIRMG:2:2+0010::Hilfe unter info@24bank.de.'"));
-	const text = describeAnswer(inspectAnswer({ status: 200, body, refused: true }), 'unbenutzt');
-	assert.match(text, /Sie enthält ein At-Zeichen, das weder maskiert ist noch Binärdaten einleitet \(im Segment HIRMG\) \(HTTP 200, \d+ Zeichen, 3 Segmente\)\./);
-	assert.match(text, /An einer solchen Nachricht kann die Bibliothek lib-fints hängen bleiben; der Node hat sie ihr deshalb nicht übergeben\./);
-	assert.ok(!text.includes('unbenutzt'));
-	const noLength = base64(message(sealed(INNER).replace(/HNVSD:999:1\+@\d+@/, 'HNVSD:999:1+@L@')));
-	assert.match(describeAnswer(inspectAnswer({ status: 200, body: noLength, refused: true }), ''), /Ihr verschlüsselter Teil beginnt nicht mit einer gültigen Längenangabe/);
 });
 
 // ---------------------------------------------------------------- Mitlesen
@@ -280,6 +293,9 @@ test('Mitlesen: HTTP-Fehler und Netzwerkfehler bleiben, wie die Bibliothek sie m
 	assert.equal(httpError.message, 'Request failed with status code 502');
 	assert.equal(unreadableAnswer(httpError), undefined);
 	assert.equal(unreadableAnswer(httpError.cause), undefined);
+	// Dass der Austausch gescheitert ist, weiß der Node trotzdem – am Fehler und an seiner Ursache
+	assert.equal(exchangeFailed(httpError), true);
+	assert.equal(exchangeFailed(httpError.cause), true);
 
 	globalThis.fetch = async () => {
 		throw new TypeError('fetch failed');
@@ -287,6 +303,34 @@ test('Mitlesen: HTTP-Fehler und Netzwerkfehler bleiben, wie die Bibliothek sie m
 	const networkError = await client.exchange().catch((err) => err);
 	assert.equal(networkError.message, 'fetch failed');
 	assert.equal(unreadableAnswer(networkError), undefined);
+	assert.equal(exchangeFailed(networkError), true);
+
+	assert.equal(exchangeFailed(new Error('anderer Fehler')), false);
+	assert.equal(exchangeFailed(undefined), false);
+	assert.equal(exchangeFailed('Text'), false);
+});
+
+test('Mitlesen: Jede Anfrage geht mit redirect manual hinaus, und zu einer Umleitung gibt es den Befund', async () => {
+	const sent = [];
+	globalThis.fetch = async (url, init) => {
+		sent.push(init);
+		return new Response('<html><title>Moved</title></html>', { status: 307, headers: { location: '/wartung.html?session=4711' } });
+	};
+	const client = watchAnswers(fakeClient());
+	const error = await client.exchange().catch((err) => err);
+	assert.deepEqual(sent, [{ method: 'POST', redirect: 'manual' }], 'was die Bibliothek mitgibt, bleibt; dazu kommt redirect');
+	assert.equal(error.message, 'Request failed with status code 307');
+	for (const key of [error, error.cause]) {
+		// Das Ziel ohne Abfrageteil; ein Pfad gilt ab der Adresse der Anfrage
+		assert.deepEqual(unreadableAnswer(key), { kind: 'redirect', status: 307, location: 'https://bank.test/wartung.html' });
+		assert.equal(exchangeFailed(key), true);
+	}
+
+	// Eine Umleitung ohne Ziel oder mit einem, das keine Adresse ist
+	globalThis.fetch = async () => new Response('', { status: 302 });
+	assert.deepEqual(unreadableAnswer(await client.exchange().catch((err) => err)), { kind: 'redirect', status: 302, location: undefined });
+	globalThis.fetch = async () => new Response('', { status: 302, headers: { location: 'http://[' } });
+	assert.deepEqual(unreadableAnswer(await client.exchange().catch((err) => err)), { kind: 'redirect', status: 302, location: undefined });
 });
 
 test('Mitlesen: Fremde Anfragen laufen nie über den Eingriff', async () => {

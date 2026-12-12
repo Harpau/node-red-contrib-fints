@@ -30,7 +30,7 @@ const sealedData = (text) => /HNVSD:999:1\+@\d+@([\s\S]*)'HNHBS:/.exec(text)[1];
 const declaredLength = (text) => Number(/^HNHBK:1:3\+(\d{12})\+/.exec(text)[1]);
 const stamp = (text) => text.replace(/:\d{8}:\d{6}\+/g, ':DATUM:ZEIT+');
 
-test('lib-fints 1.6.0 füllt die Köpfe an vier Stellen anders als üblich – der Node berichtigt sie', async () => {
+test('lib-fints füllt die Köpfe an vier Stellen anders als üblich, 1.7.0 wie 1.6.0 – der Node berichtigt sie', async () => {
 	const { lib, text } = await firstMessage();
 	// So baut die Bibliothek die Nachricht. Behebt eine spätere Fassung eine der Stellen selbst, schlägt diese
 	// Prüfung fehl; dann berichtigt der Node dort nichts mehr, und die Erwartung hier ist anzupassen.

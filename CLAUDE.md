@@ -62,8 +62,19 @@ er nicht gesagt; als Lauf gegen eine echte Bank zählt die Meldung unten deshalb
 Dialog hat er nicht genannt. Mit dem fertigen Paket 0.2.3 hat er am 10.12.2026 gegen alle drei Banken
 abgerufen und gemeldet: „Abruf funktioniert bei allen drei Banken“. Vorgeschlagen war je Bank ein
 gewöhnlicher Abruf, *Umsätze* oder *Kontostand*; welche es waren, hat er nicht gesagt.
+Der Arbeitsstand ist seit dem 12.12.2026 die Testfassung 0.2.4-beta.1: lokal auf `main` committet, nicht
+gepusht, kein Tag, nicht veröffentlicht. Sie hebt lib-fints von 1.6.0 auf 1.7.0, auf Verlangen des Nutzers,
+nachdem der Autor der Bibliothek dessen beide Issues darin behoben hat (siehe „Eigenheiten von lib-fints“).
+Im Node ändert sich damit: Die Prüfung jeder Antwort auf At-Zeichen ist entfallen, weil der Dekoder von 1.7.0
+nicht mehr hängen bleibt (Zufallsprüfung, siehe dort). Der Node sorgt selbst dafür, dass keiner Umleitung
+gefolgt wird, und meldet eine Umleitung mit ihrem Ziel. Ob der Austausch einer Nachricht gescheitert ist,
+erkennt er daran, dass er es mitgelesen hat (`exchangeFailed`), nicht mehr nur an leeren Rückmeldungen.
+Geblieben sind die Prüfung auf den Nachrichtenkopf, die eingestellte Adresse (`_requestAddress`), die
+Berichtigung der Köpfe und der Schutz vor dem erfundenen TAN-Medium. **Gegen eine echte Bank ist die
+Testfassung nicht gelaufen.** Weil sich die Bibliothek ändert, die mit der Bank spricht, gehört vor eine
+Veröffentlichung je ein Abruf des Nutzers gegen seine drei Banken (siehe „Offene Punkte“).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-zwölfmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer. Siebenmal gegen dieselbe VR-Bank: am 29.11.2026
+zwölfmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer und jedes Mal mit lib-fints bis 1.6.0. Siebenmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
 Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
 Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“), am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
@@ -137,7 +148,11 @@ dem Testpaket verlangt hat, auch in der CI: alle sieben Kombinationen grün mit 
 Node.js 18 bis 24. Mit dem Stand von 0.2.3 (Push `2927f59..9d5f22c` vom 10.12.2026) ebenso: alle sieben
 Kombinationen grün, je 192 Tests, keiner übersprungen (Lauf 48642445087; Node.js 18.20.8, 20.20.2, 22.23.5,
 24.22.3 und 26.13.1 mit Node-RED 3.1.15, 4.1.18 und 5.0.10), im Log nachgesehen. Ebenso mit dem getaggten
-Commit `628ddfe` (Push `9d5f22c..628ddfe`, Lauf 48644438496, dieselben Fassungen).
+Commit `628ddfe` (Push `9d5f22c..628ddfe`, Lauf 48644438496, dieselben Fassungen). Seit 0.2.4-beta.1
+(lib-fints 1.7.0) sind es 205 Tests. Sie liefen am 12.12.2026 lokal unter macOS mit Node.js 26.12.1 und
+Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.18 und 3.1.15. In
+der CI ist dieser Stand noch nicht gelaufen (nicht gepusht); lib-fints 1.7.0 lief damit erst mit
+Node.js 26.
 
 ## Regeln ohne Ausnahme
 
@@ -192,7 +207,8 @@ Commit `628ddfe` (Push `9d5f22c..628ddfe`, Lauf 48644438496, dieselben Fassungen
 - `lib/session.js` – die eigentliche Logik je Bankzugang: Erstanmeldung in zwei Schritten, Wahl des
   TAN-Verfahrens, Warten auf Freigabe, Anmeldesperre, dauerhafte Ablage der Bankdaten. Alle Aufrufe laufen
   nacheinander, auch über eine Zeitüberschreitung oder ein Deploy hinweg. Jede Anfrage geht an die
-  eingestellte FinTS-URL (`_requestAddress`), nicht an die Adresse aus den Bankparametern. Verlangt das
+  eingestellte FinTS-URL (`_requestAddress`), nicht an eine Adresse aus den Bankparametern oder aus
+  abgelegten Bankdaten. Verlangt das
   TAN-Verfahren die Bezeichnung eines TAN-Mediums, legt der Node sie fest, bevor er sich mit dem Verfahren
   anmeldet (`_chooseTanMedia`), und trägt sie selbst bei der Bibliothek ein (`_applyTanMedia`). Welche
   TAN-Verfahren die Bank erlaubt, steht schon nach der ersten Anmeldung der Erstanmeldung im Stand
@@ -205,11 +221,14 @@ Commit `628ddfe` (Push `9d5f22c..628ddfe`, Lauf 48644438496, dieselben Fassungen
   Fehler; der Node prüft das vor dem Kontakt zur Bank (`verify`) und meldet `STORAGE`. Als leer behandelt,
   kämen alle Buchungen noch einmal oder würden mit „beim ersten Abruf nur merken“ verschluckt.
 - `lib/answer.js` – Antworten der Bank, die keine lesbare FinTS-Nachricht sind. Der Node liest jede Antwort
-  mit (`watchAnswers`), gibt der Bibliothek nur, was mit einem Nachrichtenkopf beginnt und nichts enthält,
-  woran ihr Dekoder hängen bleibt (`refusal`), und beschreibt für die Fehlermeldung, was stattdessen ankam
-  (`inspectAnswer`, `describeAnswer`). Dafür greift er in `fetch` ein, aber nur für den einen Aufruf, mit dem
-  die Bibliothek eine Nachricht abschickt (`withWatchedFetch`); siehe „Eigenheiten von lib-fints“. Über
-  denselben Eingriff legt der Aufrufer fest, was hinausgeht (`prepare`) und wohin (`address`).
+  mit (`watchAnswers`), gibt der Bibliothek nur, was mit einem Nachrichtenkopf beginnt (`refusal`), und
+  beschreibt für die Fehlermeldung, was stattdessen ankam (`inspectAnswer`, `describeAnswer`), auch eine
+  Umleitung. Er merkt sich, mit welchen Fehlern der Austausch einer Nachricht gescheitert ist
+  (`exchangeFailed`). Dafür greift er in `fetch` ein, aber nur für den einen Aufruf, mit dem die Bibliothek
+  eine Nachricht abschickt (`withWatchedFetch`); siehe „Eigenheiten von lib-fints“. Über denselben Eingriff
+  legt der Aufrufer fest, was hinausgeht (`prepare`) und wohin (`address`), und jede Anfrage geht mit
+  `redirect: 'manual'` hinaus: Einer Umleitung folgt `fetch` dann nicht. Bis 0.2.3 wies `refusal` auch ab,
+  woran der Dekoder von lib-fints 1.6.0 hängen blieb; mit 1.7.0 ist das entfallen.
 - `lib/envelope.js` – Signatur- und Verschlüsselungskopf ausgehender Nachrichten. `standardEnvelope` füllt
   vier Stellen so, wie hbci4java und python-fints es tun; lib-fints weicht dort ab (siehe „Eigenheiten von
   lib-fints“). Berichtigt wird der Text der fertigen Nachricht, unmittelbar bevor sie hinausgeht: über
@@ -224,17 +243,21 @@ Commit `628ddfe` (Push `9d5f22c..628ddfe`, Lauf 48644438496, dieselben Fassungen
   Nodes, die Node-RED selbst mitbringt; `test/editor.test.js` prüft das.
 - `test/fake-bank.js` – simulierte Bank. Dekodiert und erzeugt echte FinTS-Nachrichten mit lib-fints. Sie
   prüft die Nachrichtennummern jedes Dialogs und liefert Umsätze auf Wunsch in Teilen (`documentsPerMessage`).
-  Statt ihrer Antwort kann etwas anderes ankommen (`garbledAnswer`, mit Content-Type und Umleitung), oder die
-  Antwort wird vor dem Verschicken verändert (`alterAnswer`). In ihren Bankparametern kann sie eine andere
-  Adresse nennen (`announced`) und nur unter einer Adresse antworten (`onlyAt`); unter jeder anderen kommt
-  dann die Seite, die an der HypoVereinsbank beobachtet ist (`OTHER_SERVER_PAGE`). Das TAN-Verfahren bietet
+  Statt ihrer Antwort kann etwas anderes ankommen (`garbledAnswer`, mit Content-Type), oder die
+  Antwort wird vor dem Verschicken verändert (`alterAnswer`). Unter ihrer Adresse kann eine Umleitung
+  antworten (`redirect`): Mit `redirect: 'manual'` kommt sie als Antwort mit dem Status 3xx an, wie `fetch`
+  von Node.js sie liefert; sonst geht die Anfrage an das Ziel, und `urls` nennt es. In ihren Bankparametern
+  kann sie andere Adressen nennen, bis zu neun (`announced`), und nur unter einer Adresse antworten
+  (`onlyAt`); unter jeder anderen kommt dann die Seite, die an der HypoVereinsbank beobachtet ist
+  (`OTHER_SERVER_PAGE`). Das TAN-Verfahren bietet
   sie auf Wunsch mit HKTAN Version 6 an statt mit 7 (`tanVersion`), IBAN-Abfrage und Saldenabruf in älteren
   Versionen (`spaVersion`, `balanceVersion`); Konten können ein Unterkontomerkmal tragen und eigene Aufträge
   erlauben (`subAccount`, `transactions`), und die Kontenliste kann mit einem Eintrag ohne Konto enden
   (`customerEntry`). Ein TAN-Verfahren kann die Bezeichnung eines TAN-Mediums verlangen oder freistellen
   (`mediaRequired`) und in den Bankparametern stehen, ohne dem Zugang erlaubt zu sein (`allowed: false`, wie
   die vier chipTAN-Verfahren der Sparkasse); die Bank nennt ihre TAN-Medien auf Anfrage (`tanMedia`, `listedTanMedia`,
-  `offersTanMediaList`) und lehnt eine unbekannte Bezeichnung ab wie die Sparkasse. Wie bei der Sparkasse
+  `offersTanMediaList`), auch solche, die nicht aktiv sind, oder lehnt die Anfrage ab (`tanMediaListAnswer`),
+  und sie lehnt eine unbekannte Bezeichnung ab wie die Sparkasse. Wie bei der Sparkasse
   können die Benutzerparameter die Version 0 tragen (`updVersion`), kann die Bank zwei CAMT-Formate anbieten
   und im älteren liefern (`camtFormats`, `camtFormat`), kann ein Konto ohne IBAN in der Liste stehen und ein
   TAN-Verfahren seinen eigenen Freigabetext haben (`challenge`). Sie nimmt nur Nachrichten an, deren Signatur-
@@ -272,10 +295,11 @@ Commit `628ddfe` (Push `9d5f22c..628ddfe`, Lauf 48644438496, dieselben Fassungen
   README, Tests, `CHANGELOG.md`.
 - Tests mit `node:test`. Neues Bankverhalten wird in `test/fake-bank.js` nachgebildet, lib-fints wird nicht
   gemockt. So fällt auf, wenn der Code die Bibliothek falsch bedient.
-- Was den Dekoder von lib-fints zum Hängen bringen kann (siehe „Eigenheiten von lib-fints“), läuft in Tests
-  nur in einem eigenen Prozess mit Frist (`spawnSync` mit `timeout`), nie im Testprozess selbst: Ein Hänger
-  hielte sonst den ganzen Lauf an, in der CI bis zu deren Frist. Das gilt auch für Tests, die prüfen, dass der
-  Node eine solche Antwort abweist; versagt der Schutz, soll der Test scheitern und nicht hängen.
+- Was den Dekoder von lib-fints zum Hängen bringen konnte (bis 1.6.0, siehe „Eigenheiten von lib-fints“),
+  läuft in Tests weiter nur in einem eigenen Prozess mit Frist (`spawnSync` mit `timeout`), nie im
+  Testprozess selbst: Bliebe eine künftige Fassung der Bibliothek wieder hängen, hielte das sonst den ganzen
+  Lauf an, in der CI bis zu deren Frist; so scheitert der Test. Dasselbe gilt für jede Zufallsprüfung des
+  Dekoders.
 - Verspätete Antworten der Bank bildet `bank.hold()` nach. Die zurückgegebene Funktion gibt sie wieder frei;
   in `test/nodes.test.js` muss das auch bei einem Fehlschlag geschehen (`finally`), weil sich dort alle Tests
   den Bankzugang `bank` teilen und der nächste sonst auf die offene Anfrage wartet. Aus demselben Grund darf
@@ -917,7 +941,8 @@ Sparkasse (eine bayerische, Rechenzentrum Finanz Informatik), dritte Bank des Nu
   zeigt die Sparkasse auch bei anderen FinTS-Programmen (ein Nutzer berichtet es 2019 von Hibiscus,
   forum.kuketz-blog.de, Thema 4566): Ein FinTS-Zugang meldet sich mit Benutzerkennung und PIN an und darf,
   was der Zugang darf. Der Node schickt nur HKIDN, HKVVB, HKSYN, HKTAN, HKTAB, HKSPA, HKSAL, HKCAZ, HKKAZ und
-  HKEND; lib-fints 1.6.0 enthält keinen Auftrag, der Geld bewegt (Segmente nachgesehen am 10.12.2026).
+  HKEND; lib-fints 1.6.0 enthält keinen Auftrag, der Geld bewegt (Segmente nachgesehen am 10.12.2026), und
+  1.7.0 bringt dieselben Segmente und Aufträge mit (verglichen am 12.12.2026).
 - **Erstanmeldung gelungen am 10.12.2026 mit 0.2.2-beta.4** und dem TAN-Medium „Alle Geräte“ (*Konten und
   TAN-Verfahren*, Debug-Log vom Nutzer kopiert; Namen, Kontonummern, die Bankleitzahl und der Name der
   Sparkasse gehören nicht in diese Datei). Der Ablauf:
@@ -988,7 +1013,8 @@ Aus Berichten, nicht selbst beobachtet:
   Installation als neues Gerät und braucht eine Freigabe.
 - Umsätze, die mehr als 90 Tage zurückliegen, verlangen immer eine Freigabe, dann für den Auftrag.
 
-Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
+Eigenheiten von lib-fints (Stand 1.7.0; 0.2.0 wurde mit 1.5.3 ausgeliefert, 0.2.1 bis 0.2.3 mit 1.6.0, die
+Testfassung 0.2.4-beta.1 trägt 1.7.0):
 
 - Datumsfelder werden beim Senden in UTC gelesen. Deshalb erzeugt `dayToDate` 12 Uhr UTC.
 - Empfangene Daten haben je nach Quelle ein anderes Raster (Mitternacht UTC, Mitternacht oder 12 Uhr Ortszeit,
@@ -997,13 +1023,23 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
 - Fehler meldet die Bibliothek seit 1.6.0 auf zwei Wegen. Als Ausnahme kommt nur noch, was an der Bedienung
   liegt (Konfiguration, Reihenfolge der Aufrufe, nicht unterstützte Aufträge). Alles andere ist eine Antwort
   mit `success: false` und `error` (`message`, `cause`), und zwar in zwei Fällen: Der Austausch mit der Bank
-  ist gescheitert (Netzwerk, HTTP-Status, eine Antwort, die keine FinTS-Nachricht ist oder gegen das Protokoll
-  verstößt); dann ist `bankAnswers` leer. Oder die Bank hat geantwortet, die Antwort ließ sich aber nicht
-  auswerten; dann stehen ihre Rückmeldungen in `bankAnswers`. `_exchangeError` in `lib/session.js` macht aus
-  beidem `REQUEST` und unterscheidet die Fälle daran, ob `bankAnswers` leer ist. Die Anmeldesperre prüft jede
-  Antwort mit `success: false` wie bisher (`_looksLikeAuthFailure`). Nach einem gescheiterten Austausch gilt
-  der Dialog in der Bibliothek als beendet, ohne dass sie ihn bei der Bank beendet; nach einer nicht
-  auswertbaren Antwort schickt sie noch HKEND. Bis 1.5.3 kam der gescheiterte Austausch als Ausnahme.
+  ist gescheitert (Netzwerk, HTTP-Status, eine Umleitung, eine Antwort, die keine FinTS-Nachricht ist oder
+  gegen das Protokoll verstößt). Oder die Bank hat geantwortet, die Antwort ließ sich aber nicht auswerten;
+  dann stehen ihre Rückmeldungen in `bankAnswers`. Im ersten Fall war `bankAnswers` bis 1.6.0 immer leer.
+  Seit 1.7.0 nicht mehr: Scheitert nach gelungener Anmeldung eine spätere Nachricht desselben Dialogs (die
+  Abfrage der IBANs, HKSPA, oder der TAN-Medien, HKTAB), gibt die Bibliothek die Antwort auf die Anmeldung
+  zurück, mit `success: false`, den Rückmeldungen beider Nachrichten und dem `error` der gescheiterten
+  (`withDialogError` in `client.js`, Pull Request 57 dort). Hat die Bank die spätere Nachricht abgelehnt,
+  fehlt `error`, und ihre Rückmeldungen stehen dabei. Bis 1.6.0 galt die Anmeldung in beiden Fällen als
+  gelungen. Ausgenommen sind das Dialogende und, nur in `synchronize()`, die Abfrage der IBANs: Scheitert sie
+  dort, bleibt es beim Erfolg; in `synchronizeWithTan()`, also nach einer Freigabe, nicht. `_exchangeError`
+  in `lib/session.js` macht aus beiden Fällen `REQUEST` und hält sie auseinander: Gescheitert ist der
+  Austausch, wenn `bankAnswers` leer ist oder der Node es mitgelesen hat (`exchangeFailed` in
+  `lib/answer.js`). Die Anmeldesperre prüft jede Antwort mit `success: false` wie bisher
+  (`_looksLikeAuthFailure`): Nach gelungener Anmeldung ist der Dialog eröffnet (`isInitialized`), eine
+  spätere Ablehnung zählt deshalb nur mit einem der Codes für falsche Zugangsdaten. Nach einem gescheiterten
+  Austausch gilt der Dialog in der Bibliothek als beendet, ohne dass sie ihn bei der Bank beendet; nach einer
+  nicht auswertbaren Antwort schickt sie noch HKEND. Bis 1.5.3 kam der gescheiterte Austausch als Ausnahme.
 - Scheitert das Lesen eines Umsatzdokuments, ist das eine solche Antwort mit `error` – für den ganzen Abruf,
   auch wenn nur eines von mehreren Dokumenten betroffen ist. Dafür genügt ein Bericht ohne Saldo.
   `statements` meldet dann `REQUEST` mit „ließen sich aber nicht lesen“. Bis 1.5.3 schrieb die Bibliothek nur
@@ -1031,7 +1067,7 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
   Debug-Option auf die Konsole (`httpClient.js`), ebenso den Text zu einem HTTP-Fehler; in der Fehlermeldung
   steht er nicht mehr. Bis 1.5.3 stand die ganze Antwort immer auf der Konsole, samt Kontodaten.
 - Vorgemerkte Umsätze wertet die Bibliothek nicht aus.
-- `lib/session.js` liest ein internes Feld, `client.currentDialog.isInitialized` (in 1.6.0 vorhanden). Bei
+- `lib/session.js` liest ein internes Feld, `client.currentDialog.isInitialized` (in 1.7.0 vorhanden). Bei
   einem Update von lib-fints prüfen, ob es noch existiert; fehlt es, greift nur noch die Liste der
   Rückmeldecodes.
 - Signatur- und Verschlüsselungskopf füllt die Bibliothek an vier Stellen anders als hbci4java und
@@ -1040,58 +1076,80 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
   die Bibliothek die Köpfe baut: Behebt eine neue Fassung eine der Stellen, schlägt er fehl, und die
   Berichtigung kann dort entfallen. Die Debug-Ausgabe der Bibliothek zeigt die Nachricht, wie sie sie gebaut
   hat, und den Verschlüsselungskopf gar nicht; was der Node berichtigt hat, steht in einer eigenen Zeile
-  („Vor dem Senden berichtigt: …“). Dem Autor der Bibliothek ist das noch nicht gemeldet.
-- `lib/answer.js` stützt sich auf weitere Einzelheiten (alle in 1.6.0 so): `FinTSClient` legt jeden Dialog in
-  `currentDialog` ab, bevor er ihn startet; der Dialog schickt jede Nachricht über `httpClient.sendMessage`;
-  `sendMessage` ruft `fetch` auf, bevor es zum ersten Mal wartet, mit der Nachricht in Base64 als `body`; und
-  es liest die Antwort mit `text()`. Der
-  Node macht `currentDialog` dafür an seinen Clients zu einer Eigenschaft mit Setter. Trifft eine der Annahmen
-  nicht mehr zu, liest er nichts mit, weist nichts ab, berichtigt nichts und bestimmt die Adresse nicht mehr;
-  die Tests zu den unlesbaren Antworten, zu den Köpfen und zur Adresse schlagen dann fehl. Bei einem Update von lib-fints deshalb auch `httpClient.js` und `client.js` durchsehen.
-- Der Dekoder kann hängen bleiben, statt zu scheitern (1.6.0, ausprobiert am 09.12.2026 ohne Netzwerk):
-  `splitBySeparator` in `parser.js` und `decoder.js` liest hinter jedem At-Zeichen, das nicht maskiert ist, mit
-  `parseInt` eine Länge und springt um sie weiter, gerechnet ab dem nächsten At-Zeichen. Gibt es kein
-  nächstes, rechnet es ab -1, springt also an den Anfang zurück und kommt immer wieder an dieselbe Stelle.
-  Beispiel: `HIRMG:2:2+0010::Hilfe unter info@24bank.de.'` in einer sonst gültigen Nachricht. Die Schleife ist
-  synchron: Der ganze Prozess steht, und keine Frist greift. Dieselbe Funktion zerlegt Segmente,
-  Datenelemente und Gruppen, und Kopf und Inhalt eines Segments trennt die Bibliothek am ersten Pluszeichen,
-  ohne auf Binärdaten zu achten; deshalb genügt auch ein At-Zeichen im Segmentkopf oder ein verschlüsselter
-  Teil ohne gültige Längenangabe. Gemessen: An 3 bis 4 von 100 Antworten aus zufälligen Bytes blieb der
-  Dekoder hängen. Bei einer HTML-Seite, die er als Base64 liest, hängt es am Wortlaut: an 4500 Seiten aus
-  erfundenem Fließtext nie, an `<html><head><title>Error</title></head><body>Bitte wenden Sie sich an die
+  („Vor dem Senden berichtigt: …“). In 1.7.0 ist es unverändert; der Test besteht. Dem Autor der Bibliothek
+  ist das noch nicht gemeldet.
+- `lib/answer.js` stützt sich auf weitere Einzelheiten (alle in 1.7.0 so, am Quelltext nachgesehen am
+  12.12.2026): `FinTSClient` legt jeden Dialog in `currentDialog` ab, bevor er ihn startet; der Dialog schickt
+  jede Nachricht über `httpClient.sendMessage`; `sendMessage` ruft `fetch` auf, bevor es zum ersten Mal
+  wartet, mit der Nachricht in Base64 als `body`; und es liest die Antwort mit `text()`, auch die zu einem
+  HTTP-Fehler. Der Node macht `currentDialog` dafür an seinen Clients zu einer Eigenschaft mit Setter. Trifft
+  eine der Annahmen nicht mehr zu, liest er nichts mit, weist nichts ab, berichtigt nichts, bestimmt die
+  Adresse nicht mehr und verhindert keine Umleitung; die Tests zu den unlesbaren Antworten, zu den Köpfen, zur
+  Adresse und zur Umleitung schlagen dann fehl. Bei einem Update von lib-fints deshalb auch `httpClient.js`
+  und `client.js` durchsehen.
+- Der Dekoder konnte bis 1.6.0 hängen bleiben, statt zu scheitern (ausprobiert am 09.12.2026 ohne Netzwerk):
+  `splitBySeparator` in `parser.js` und `decoder.js` las hinter jedem At-Zeichen, das nicht maskiert ist, mit
+  `parseInt` eine Länge und sprang um sie weiter, gerechnet ab dem nächsten At-Zeichen. Gab es kein
+  nächstes, rechnete es ab -1, sprang also an den Anfang zurück und kam immer wieder an dieselbe Stelle.
+  Beispiel: `HIRMG:2:2+0010::Hilfe unter info@24bank.de.'` in einer sonst gültigen Nachricht. Die Schleife war
+  synchron: Der ganze Prozess stand, und keine Frist griff. Derselbe Fehler verschluckte Segmente, ohne dass
+  etwas scheiterte: Folgte dem At-Zeichen vor der Zahl später doch noch eines, sprang der Dekoder vorwärts
+  über alles dazwischen, auch über Segmentenden. Bei einer HTML-Seite, die er als Base64 las, hing es am
+  Wortlaut: an `<html><head><title>Error</title></head><body>Bitte wenden Sie sich an die
   QDatenbank-Hotline.</body></html>` jedes Mal („QDa“ ergibt dort ein At-Zeichen vor einer Ziffer); steht vor
-  „Bitte“ ein Zeichen mehr, meldet der Dekoder stattdessen den Fehler mit `'segNr'`, den der Nutzer von der
-  HypoVereinsbank gemeldet hat. Der Node
-  gibt der Bibliothek deshalb nur Antworten, die mit `HNHBK` beginnen und keine solche Stelle enthalten
-  (`refusal` in `lib/answer.js`). Geprüft mit einem Zufallstest: 40 000 Nachrichten, in die Bruchstücke mit
-  At-Zeichen gestreut waren. Von denen, die der Node durchließ (gut 11 000), blieb der Dekoder an keiner
-  hängen; von 60 abgewiesenen wäre er an 26 hängen geblieben, an 23 gescheitert und hätte 11 gelesen. Ein
-  Beweis ist das nicht, und der Zufallstest war ein Wegwerfskript außerhalb des Repositorys.
-- Derselbe Fehler verschluckt Segmente, ohne dass etwas scheitert: Folgt dem At-Zeichen vor der Zahl später
-  doch noch eines, springt der Dekoder vorwärts über alles dazwischen, auch über Segmentenden. Aus
-  `…'HIRMG:2:2+0010::Hilfe unter info@24bank.de.'HITAN:3:7:4+4++ref+Text+@5@abcde'HNHBS:4:1+1'` liest er nur
-  HNHBK und HIRMG. Dasselbe bei leeren Binärdaten vor einem Element, das mit einer Ziffer beginnt
-  (`@0@+20261209`): Das zweite At-Zeichen gilt ihm als Beginn einer Längenangabe, das Pluszeichen als
-  Vorzeichen. Auch das weist der Node ab (`refusal`).
-- Behebung, an einer Kopie von 1.6.0 ausprobiert (09.12.2026): in beiden Fassungen von `splitBySeparator` nur
-  die genaue Form `@<Ziffern>@` als Längenangabe werten. Dann geht es nur noch vorwärts. 184 gültige
-  Nachrichten aus ganzen Abläufen gegen die Testbank ergaben dasselbe wie vorher, 50 000 fehlerhafte Eingaben
-  endeten alle (das Original hing an der zwanzigsten), und die 146 Tests dieses Pakets liefen gegen die Kopie
-  durch. Dem Autor gemeldet am 09.12.2026 als Issue 58 (github.com/robocode13/lib-fints/issues/58), mit
-  Minimalbeispiel und diesem Vorschlag, angelegt auf Ja des Nutzers unter seinem Konto. Vorher gab es dort
-  weder ein Issue noch einen Pull Request dazu, und 1.6.0 war weiter die neueste Fassung.
-- Eine leere Antwort (HTTP 200 ohne Inhalt) ist für die Bibliothek eine Nachricht ohne Segmente und ohne
-  Fehlercode, also ein Erfolg. Die erste Anmeldung endete damit in „kein TAN-Verfahren gemeldet“, ein Auftrag
-  in „Mandatory value is missing for element 'dialogId' in 'HNHBK'“. Auch von zufälligen Bytes las der
-  Dekoder einen Teil ohne Fehler (35 von 600 Antworten mit 300 Bytes). Seit 0.2.2-beta.1 weist der Node alles
-  ab, was nicht mit einem Nachrichtenkopf beginnt. Beim Autor der Bibliothek ist dazu der Pull Request 56
-  offen: Eine Antwort ohne HIRMG und HIRMS soll dort scheitern. Die Prüfung kommt nach dem Dekodieren, gegen
-  den Hänger hilft sie also nicht.
-- Scheitert in einem Dialog eine spätere Nachricht, erfährt der Aufrufer es nicht immer: `synchronize()` gibt
-  die Antwort auf die Dialoginitialisierung zurück, auch wenn danach die Abfrage der IBANs (HKSPA) an einer
-  unlesbaren Antwort gescheitert ist (ausprobiert am 09.12.2026 gegen die Testbank). Die Kontenliste bleibt
-  dann, wie die Bank sie in den Benutzerparametern genannt hat. Dazu ist beim Autor der Bibliothek der Pull
-  Request 57 offen.
+  „Bitte“ ein Zeichen mehr, meldete der Dekoder stattdessen den Fehler mit `'segNr'`, den der Nutzer von der
+  HypoVereinsbank gemeldet hat. Von 0.2.2-beta.1 bis 0.2.3 gab der Node der Bibliothek deshalb nur Antworten,
+  die mit `HNHBK` beginnen und keine solche Stelle enthalten (`refusal` in `lib/answer.js`). Dem Autor
+  gemeldet am 09.12.2026 als Issue 58 (github.com/robocode13/lib-fints/issues/58), angelegt auf Ja des Nutzers
+  unter seinem Konto: mit Minimalbeispiel und dem Vorschlag, nur die genaue Form `@<Ziffern>@` als
+  Längenangabe zu werten.
+- Seit 1.7.0 ist das so behoben: eine einzige `splitBySeparator` (`parser.js`), die nur `@<Ziffern>@` als
+  Längenangabe wertet und nur vorwärts geht. Geprüft am 12.12.2026 mit einer Zufallsprüfung, jeweils in einem
+  eigenen Prozess, den ein zweiter überwacht: Kommt der prüfende vier Sekunden lang nicht weiter, gilt die
+  Eingabe als Hänger, und er wird hinter ihr neu gestartet.
+  - 180 000 fehlerhafte Eingaben (drei Startwerte zu je 60 000) gegen `Message.decode` von 1.7.0, jede einmal
+    ohne und einmal mit einem Antwortsegment, das in Teilen kommen kann: zu 70 % gültige Antworten der
+    Testbank aus ganzen Abläufen, verändert (eingestreute Bruchstücke mit At-Zeichen und Trennzeichen,
+    Löschungen, abgeschnittene Enden, vertauschte und verdoppelte Segmente, veränderte Längenangaben,
+    Anhängsel, zwei Antworten ineinander), dazu zufällige Bytes mit und ohne Nachrichtenkopf, HTML-Seiten als
+    Base64 gelesen und die bekannten Hänger. Kein Hänger; rund ein Drittel der Dekodierungen endete ohne
+    Fehler, der Rest mit einem.
+  - Gegenprobe mit denselben Eingaben: Der Dekoder von 1.6.0 blieb an 24 der ersten 150 hängen, zuerst an der
+    Nachricht mit `info@24bank.de`.
+  - 20 000 ganze Abläufe durch den Node (Konten, Umsätze, Kontostand; vier Arten von Bank) gegen die
+    Testbank, deren Antworten zu 15, 40 oder 100 % verändert ankamen: 220 658 Antworten, 84 463 davon
+    verändert, kein Hänger, kein Absturz, und jeder Fehler war ein `FintsError` (39 615-mal `REQUEST`,
+    3 811-mal `BANK`, 530-mal `ACCOUNT`, 90-mal `AUTH_BLOCKED`, einmal `APPROVAL_TIMEOUT`).
+  Ein Beweis ist das nicht. Die Prüfung auf At-Zeichen in `refusal` ist damit seit 0.2.4-beta.1 entfallen, die
+  auf den Nachrichtenkopf nicht. Die Skripte waren Wegwerfskripte außerhalb des Repositorys; im Repository
+  lesen zwei Tests die bekannten Hänger, in einem eigenen Prozess mit Frist (`test/answer.test.js`,
+  `test/session.test.js`).
+- Eine leere Antwort (HTTP 200 ohne Inhalt) war für die Bibliothek bis 1.6.0 eine Nachricht ohne Segmente und
+  ohne Fehlercode, also ein Erfolg. Die erste Anmeldung endete damit in „kein TAN-Verfahren gemeldet“, ein
+  Auftrag in „Mandatory value is missing for element 'dialogId' in 'HNHBK'“. Auch von zufälligen Bytes las der
+  Dekoder einen Teil ohne Fehler (35 von 600 Antworten mit 300 Bytes). Seit 1.7.0 weist die Bibliothek ab, was
+  nicht mit `HNHBK` beginnt („The reply of the bank is not a FinTS message“), und nach dem Dekodieren, was
+  weder HIRMG noch HIRMS enthält („The bank reply carried no answer“; Pull Request 56 dort), etwa eine
+  Antwort, die nach dem Kopf abbricht. Der Node weist seit 0.2.2-beta.1 selbst ab, was nicht mit einem
+  Nachrichtenkopf beginnt, und bleibt dabei: Seine Prüfung ist strenger (Kopf mit Nummer und Version), und mit
+  ihr bestimmt er, was von einer solchen Antwort mit Debug-Option im Log steht. Die Bibliothek gäbe aus, was
+  entsteht, wenn sie eine HTML-Seite als Base64 liest.
+- Eine spätere Nachricht, die in einem Dialog scheitert, meldet die Bibliothek seit 1.7.0 (siehe oben, Fehler
+  auf zwei Wegen). Geblieben ist eine Lücke: Scheitert in `synchronize()` die Abfrage der IBANs (HKSPA), gilt
+  die Anmeldung trotzdem als gelungen. Gegen die Testbank gesehen am 12.12.2026: Kommt ohne Freigabe auf
+  HKSPA eine HTML-Seite, gilt die Erstanmeldung, die Konten stehen ohne BIC da, wie die Benutzerparameter sie
+  nennen, und die Bibliothek fragt im nächsten Dialog noch einmal; ein Test hält das fest. So war es schon
+  mit 1.6.0 (ausprobiert am 09.12.2026).
+- Umleitungen folgt die Bibliothek seit 1.7.0 nicht mehr (`redirect: 'manual'` in `httpClient.js`, Pull
+  Request 56 dort). `fetch` von Node.js liefert die Umleitung dann als Antwort mit ihrem Status (301 bis 308)
+  und dem Ziel in der Kopfzeile `Location`, nicht als undurchsichtige Antwort wie ein Browser (nachgesehen am
+  12.12.2026 mit Node.js 26.12.1 gegen einen lokalen Server); die Bibliothek meldet „Request failed with
+  status code 307“. Bis 1.6.0 folgte `fetch` der Umleitung: bei 307 und 308 samt Inhalt der Anfrage, also samt
+  PIN, auch zu einem anderen Rechnernamen; bei 301 bis 303 wurde daraus eine Abfrage ohne Inhalt (nachgesehen
+  am 09.12.2026). Der Node setzt `redirect: 'manual'` seit 0.2.4-beta.1 selbst (`withWatchedFetch`), verlässt
+  sich also auch hier nicht auf die Bibliothek, und beschreibt die Umleitung in der Fehlermeldung: Status und
+  Ziel, das Ziel ohne Abfrageteil und geschwärzt. Ein Test hält fest, dass auch die Bibliothek allein keiner
+  Umleitung folgt. Beobachtet ist eine Umleitung bei keiner Bank.
 - Die Produktversion darf höchstens fünf Zeichen haben (Segment HKVVB), sonst lehnt die Bibliothek jede
   Anfrage ab. `finTsProductVersion` kürzt deshalb die Versionsnummer des Pakets.
 - Eine laufende Anfrage bricht der Node nicht ab. Die Bibliothek könnte es seit 1.6.0 (`HttpClient.timeoutMs`,
@@ -1102,31 +1160,38 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
   die Anmeldesperre aus. Node.js selbst gibt eine Anfrage ohne Antwort nach 300 s auf (gemessen mit
   Node.js 26 gegen einen lokalen Server, `UND_ERR_HEADERS_TIMEOUT`); länger hält eine einzelne verlassene
   Anfrage den Zugang nicht auf.
-- Nach der ersten Antwort mit Bankparametern verwendet die Bibliothek die Adresse aus dem Segment HIKOM statt
-  der eingestellten URL, bei Bedarf mit vorangestelltem `https://` (`initDialogInteraction.js`,
-  `config.bankingUrl`). Sie nimmt den ersten Eintrag, ohne auf die Zugangsart zu sehen (2 ist HBCI über
-  TCP/IP, 3 HTTPS); weitere Einträge liest ihr Dekoder gar nicht (ausprobiert am 10.12.2026 ohne Netzwerk
-  mit zwei Einträgen: der zweite, für HTTPS, fehlte im Ergebnis). Die neue Adresse gilt ab dem nächsten Dialog; der laufende behält seine.
-  Bei `fints2.atruvia.de` ist es dieselbe Adresse (beobachtet am 29.11.2026), bei der HypoVereinsbank ein
-  Rechnername, unter dem kein FinTS-Server für PIN/TAN antwortet (siehe dort). Seit 0.2.2-beta.3 folgt der
-  Node dem nicht mehr: Über den Eingriff in `fetch` geht jede Anfrage an die eingestellte FinTS-URL
-  (`_requestAddress`), und `msg.bank.url` nennt diese. Bei den gespeicherten Bankdaten steht weiter die
-  Adresse der Bank (`bpd.url`); benutzt wird sie nicht, und weicht sie ab, steht das einmal je Sitzung im
-  Log. python-fints baut seine Verbindung ebenfalls nur aus der Adresse, die man ihm nennt, und gibt HIKOM
-  bloß zur Auskunft heraus (`client.py`: `FinTSHTTPSConnection(server)`, `get_communication_endpoints`);
-  hbci4java schickt an den Rechner aus dem Passport (`CommPinTan.java`; ob etwas ihn aus den Bankparametern
-  überschreibt, ist nicht nachgelesen). Beides gelesen am 10.12.2026. Ein Test hält fest, dass die
-  Bibliothek die Adresse übernimmt. Dem Autor gemeldet am 10.12.2026 als Issue 59
-  (github.com/robocode13/lib-fints/issues/59), angelegt auf Ja des Nutzers unter seinem Konto: mit
-  Minimalbeispiel ohne Netzwerk, der Zeile aus den Bankparametern der HypoVereinsbank und dem Vorschlag, alle
-  bis zu neun Einträge zu lesen und nur die Adresse eines Eintrags für HTTPS zu übernehmen. Der Vorschlag
-  ist an einer Kopie von 1.6.0 ausprobiert (zwei Einträge, nur TCP/IP, nur HTTPS, kein HIKOM). Dass HIKOM bis
-  zu neun Einträge haben darf und was die Zugangsarten bedeuten, steht so im Quelltext von python-fints
-  (`HIKOM4`, `ServiceType2`); in der Spezifikation nachgelesen ist es nicht. Übernimmt eine neue Fassung nur
-  noch Adressen für HTTPS, schlägt der Test fehl; der Node bleibt trotzdem bei der eingestellten Adresse.
+- Die Adresse, an die die Bibliothek schickt, liegt bei den Bankdaten (`bpd.url`, `config.bankingUrl`). Bis
+  1.6.0 legte sie dort nach der ersten Antwort mit Bankparametern die Adresse aus dem Segment HIKOM ab statt
+  der eingestellten URL, bei Bedarf mit vorangestelltem `https://`: den ersten Eintrag, ohne auf die
+  Zugangsart zu sehen (2 ist HBCI über TCP/IP, 3 HTTPS); weitere Einträge las ihr Dekoder gar nicht. Die neue
+  Adresse galt ab dem nächsten Dialog. Bei `fints2.atruvia.de` ist es dieselbe Adresse (beobachtet am
+  29.11.2026), bei der HypoVereinsbank ein Rechnername, unter dem kein FinTS-Server für PIN/TAN antwortet
+  (siehe dort). Dem Autor gemeldet am 10.12.2026 als Issue 59 (github.com/robocode13/lib-fints/issues/59),
+  angelegt auf Ja des Nutzers unter seinem Konto: mit Minimalbeispiel ohne Netzwerk, der Zeile aus den
+  Bankparametern der HypoVereinsbank und dem Vorschlag, alle bis zu neun Einträge zu lesen und nur die
+  Adresse eines Eintrags für HTTPS zu übernehmen. Dass HIKOM bis zu neun Einträge haben darf und was die
+  Zugangsarten bedeuten, steht so im Quelltext von python-fints (`HIKOM4`, `ServiceType2`); in der
+  Spezifikation nachgelesen ist es nicht. python-fints baut seine Verbindung nur aus der Adresse, die man ihm
+  nennt, und gibt HIKOM bloß zur Auskunft heraus (`client.py`: `FinTSHTTPSConnection(server)`,
+  `get_communication_endpoints`); hbci4java schickt an den Rechner aus dem Passport (`CommPinTan.java`; ob
+  etwas ihn aus den Bankparametern überschreibt, ist nicht nachgelesen). Beides gelesen am 10.12.2026.
+- Seit 1.7.0 lässt die Bibliothek die Adresse, wie sie ist: Bei einer Erstanmeldung bleibt es bei der
+  eingestellten URL. HIKOM liest sie mit bis zu neun Einträgen (`comParams` ist eine Liste), übernimmt daraus
+  aber nur auf Wunsch (`config.followBankEndpoint = true`) und dann nur einen Eintrag für HTTPS. Der Node
+  setzt das nie. „Wie sie ist“ gilt aber auch für eine fremde Adresse in abgelegten Bankdaten: Ein Stand, den
+  0.2.2 oder 0.2.3 bei einer Bank wie der HypoVereinsbank abgelegt hat, trägt in `bpd.url` noch deren ersten
+  HIKOM-Eintrag, die Bibliothek schickt weiter dorthin, und auch neue Bankparameter ändern daran nichts (die
+  README der Bibliothek warnt davor). Der Node erzwingt deshalb weiter die eingestellte FinTS-URL
+  (`_requestAddress`, seit 0.2.2-beta.3), und `msg.bank.url` nennt diese. Die fremde Adresse bleibt im Stand
+  stehen und wird nicht benutzt; weicht sie ab, steht das einmal je Sitzung im Log („Bei den gespeicherten
+  Bankdaten liegt eine andere Adresse …“). Erst eine neue Erstanmeldung (`msg.resync = true`) legt die
+  eingestellte ab. Drei Tests halten das fest: Die Bibliothek bleibt bei der eingestellten Adresse; sie
+  schickt an eine fremde aus abgelegten Bankdaten (liest eine neue Fassung die abgelegte Adresse nicht mehr,
+  schlägt dieser Test fehl; der Node bleibt trotzdem bei der eingestellten); der Node schickt mit einem
+  solchen Stand an die eingestellte.
 - Verlangen die Bankparameter für das gewählte TAN-Verfahren die Bezeichnung eines TAN-Mediums
   (`tanMediaRequirement` 2) und ist keine gewählt, trägt die Bibliothek in jedes HKTAN den Namen `default` ein
-  (`getTanMediaName` in `dialog.js`, auch auf `main` am 10.12.2026). Die Sparkasse lehnt die Anmeldung damit
+  (`getTanMediaName` in `dialog.js`, auch in 1.7.0). Die Sparkasse lehnt die Anmeldung damit
   ab. hbci4java und python-fints erfinden keinen Namen: hbci4java fragt bei einer Pflichtangabe den Nutzer
   und schickt sonst nichts (`getTanMedia` in `AbstractPinTanPassport.java`), python-fints schickt die
   gewählte Bezeichnung oder eine leere, und auch das nur bei mehr als einem aktiven TAN-Medium
@@ -1135,15 +1200,19 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
   prüft gegen `activeTanMedia`, auch im Konstruktor von `FinTSConfig`). Vor der ersten Anmeldung ist die Liste
   leer; der Node setzt deshalb das Feld `config.tanMediaName` selbst (`_applyTanMedia`). Ein Test hält fest,
   dass die Bibliothek `default` schickt; ändert eine neue Fassung das, schlägt er fehl. Dem Autor ist es
-  nicht gemeldet. Dort ist der Pull Request 55 eines anderen Nutzers offen (`getTanMedia()`): ein eigener
-  Dialog nur für HKTAB, dessen HKTAN auf HKTAB verweist statt auf HKIDN und keine Bezeichnung braucht; so
-  macht es auch hbci4java (`HBCIProcessTanMedia`). Mit lib-fints 1.6.0 geht das nicht über die öffentliche
-  Schnittstelle.
+  nicht gemeldet. Seit 1.7.0 gibt es `client.getTanMedia()` (Pull Request 55 eines anderen Nutzers;
+  `canGetTanMedia()` sagt, ob die Bank HKTAB anbietet): ein eigener Dialog nur für HKTAB, dessen HKTAN auf
+  HKTAB verweist statt auf HKIDN und in dem die Bibliothek keinen Namen erfindet; so macht es auch hbci4java
+  (`HBCIProcessTanMedia`). Der Node nutzt das noch nicht (siehe „Offene Punkte“), und die Testbank kennt
+  einen solchen Dialog noch nicht: Sie verlangt im HKTAN der Anmeldung den Bezug HKIDN.
 - Die Liste der TAN-Medien (HKTAB) fragt die Bibliothek nur ab, wenn HIPINS den Auftrag nennt, und dann in
   jedem Dialog nach der Anmeldung von neuem, auch wenn die Liste schon bekannt ist (gegen die Testbank
   gesehen am 10.12.2026: Anmeldung, HKTAB, dann erst der Auftrag). Lehnt die Bank HKTAB ab, meldet die
-  Bibliothek den ganzen Aufruf als abgelehnt; `synchronize()` gibt trotzdem die Antwort auf die Anmeldung
-  zurück. Sie nimmt aus der Liste alle Namen, gleich welcher Klasse und welchen Status.
+  Bibliothek den ganzen Aufruf als abgelehnt, seit 1.7.0 auch `synchronize()`: Die Erstanmeldung scheitert
+  dann mit `BANK`, ohne Anmeldesperre (gegen die Testbank gesehen am 12.12.2026). Bis 1.6.0 gab
+  `synchronize()` die Antwort auf die Anmeldung zurück, die Erstanmeldung galt, und es scheiterten erst die
+  Abrufe danach. Aus der Liste nimmt die Bibliothek seit 1.7.0 nur die Namen aktiver TAN-Medien (Status 1
+  und 3), gleich welcher Klasse; bis 1.6.0 alle.
 - Von jedem Auftrag nimmt die Bibliothek die höchste Version, die die Bank anbietet und die sie selbst
   kennt (`getMaxSupportedTransactionVersion`): HKSAL bis 8, HKSPA bis 3, HKTAB bis 5, HKKAZ bis 7, HKCAZ 1.
   Im Umsatzabruf nennt sie jedes camt.052-Format, das die Bank anbietet; in welchem die Bank antwortet,
@@ -1152,10 +1221,12 @@ Eigenheiten von lib-fints (Stand 1.6.0; 0.2.0 wurde mit 1.5.3 ausgeliefert):
 - Tragen die Benutzerparameter die Version 0 (Sparkasse), schickt die Bank sie bei jeder Anmeldung neu, und
   die Bibliothek fragt danach jedes Mal die IBANs ab (HKSPA). Mit dem Abruf der TAN-Medien sind das zwei
   Nachrichten mehr je Dialog: Anmeldung, HKSPA, HKTAB, Auftrag, Dialogende.
-- Die Bibliothek war am 07.12.2026 in Bewegung: 1.5.4 und 1.6.0 erschienen am 04. und 05.12.2026, und zwei
-  Korrekturen an der Fehlerbehandlung im Dialog waren offen (github.com/robocode13/lib-fints, Pull Requests
-  56 und 57). Eine Folgefassung kann die Form der Fehler erneut ändern; dann schlagen die Tests zu `REQUEST`
-  und zu den Teillieferungen fehl.
+- Die Bibliothek ist in Bewegung: 1.5.4 und 1.6.0 erschienen am 04. und 05.12.2026, 1.7.0 am 12.12.2026 mit
+  den Korrekturen zu beiden Issues des Nutzers (58, 59) und drei Pull Requests eines anderen (55 bis 57).
+  Eine Folgefassung kann die Form der Fehler erneut ändern; dann schlagen die Tests zu `REQUEST`, zu den
+  Teillieferungen und zu den späteren Fehlern im Dialog der Anmeldung fehl. Außerdem in 1.7.0: Meldet die
+  Bank bei einer Teillieferung denselben Aufsetzpunkt noch einmal, ist das ein gescheiterter Austausch, und
+  `fast-xml-parser` ist auf `^5.12.1` gehoben (die Lock-Datei hielt schon 5.12.1 fest).
 
 Eigenheiten von Node-RED:
 
@@ -1211,40 +1282,41 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- lib-fints 1.7.0 ist am 12.12.2026 erschienen, und der Autor hat beide Issues des Nutzers als erledigt
-  geschlossen; der Node steht weiter auf 1.6.0. Nachgesehen am 12.12.2026 (Kommentare, Commits, Paket):
-  - Issue 58, Hänger im Dekoder: behoben wie vorgeschlagen (nur `@<Ziffern>@` gilt als Längenangabe, eine
-    einzige `splitBySeparator`), und `HttpClient` weist eine Antwort ab, die nicht mit `HNHBK` beginnt („The
-    reply of the bank is not a FinTS message“), ohne ihren Inhalt in die Meldung zu nehmen.
-  - Issue 59, Adresse aus HIKOM: Die eingestellte Adresse bleibt; die Einträge der Bank gelten nur noch mit
-    `config.followBankEndpoint = true`, und dann nur einer für HTTPS. HIKOM liest bis zu neun Einträge
-    (`comParams` ist jetzt eine Liste). Die README der Bibliothek warnt, dass Bankdaten aus 1.6.0 noch eine
-    falsche `bpd.url` tragen können.
-  - Dazu drei Pull Requests eines anderen Nutzers: Umleitungen folgt die Bibliothek nicht mehr
-    (`redirect: 'manual'`, Pull Request 56), eine spätere Ablehnung im selben Dialog steht in der Antwort
-    (57), und `client.getTanMedia()` holt die Bezeichnungen der TAN-Medien in einem eigenen Dialog, bevor
-    eine gewählt ist (55, mit `canGetTanMedia()`). Außerdem: Ein abgelehntes HKSPA lässt `synchronize()` nicht
-    mehr scheitern, und `fast-xml-parser` ist auf `^5.12.1` gehoben.
-  - Unverändert in 1.7.0: der erfundene Name `default` für ein Pflicht-TAN-Medium und die vier Abweichungen
-    in Signatur- und Verschlüsselungskopf; beides ist dem Autor weiter nicht gemeldet.
-  - Der Autor fragt in den Issues zweierlei: ob die Prüfung mit 50 000 fehlerhaften Eingaben gegen seine
-    Korrektur wiederholt wurde (das Ergebnis hätte er gern), und ob es einen Bedarf gibt, die Einträge aus
-    HIKOM aufzulisten. Geantwortet ist nicht; eine Antwort ginge unter dem Konto des Nutzers hinaus und
-    braucht sein Ja.
-  - Probelauf am 12.12.2026 in einer Kopie außerhalb des Repositorys (Stand 0.2.3, nur `lib-fints@1.7.0`
-    eingesetzt): Zuerst scheitern 118 von 192 Tests, alle aus einem Grund in der Testbank – sie baut
-    `comParams` in HIKOM als einzelnen Eintrag, und die Bibliothek liest dann keinen („Not all mandatory
-    values are present in 'HIKOM'“). Mit `comParams` als Liste bestehen 189. Die drei übrigen halten das alte
-    Verhalten zur Adresse fest und sollen dann scheitern: „lib-fints nimmt die Adresse aus den
-    Bankparametern …“, die Gegenprobe dazu und die Prüfung von `bpd.url` in „Anfragen gehen an die
-    eingestellte FinTS-URL …“. Die Tests zu `default`, zu den Köpfen, zu unlesbaren Antworten und zur
-    Anmeldesperre bestehen unverändert; `currentDialog.isInitialized` gibt es weiter.
-  - Was ein Umstieg des Nodes auf 1.7.0 brächte: Der offene Punkt zu Umleitungen (307/308) wäre erledigt;
-    mit `getTanMedia()` könnte der Node die Bezeichnungen der TAN-Medien vor der Anmeldung holen (siehe
-    unten, „Ohne eingetragene Bezeichnung …“); die Prüfung auf At-Zeichen in `lib/answer.js` könnte
-    entfallen. Die eingestellte Adresse zu erzwingen bleibt richtig, schon wegen abgelegter Bankdaten aus
-    1.6.0. Weil sich damit die Bibliothek ändert, die mit der Bank spricht, gehören vor eine Veröffentlichung
-    wieder Abrufe des Nutzers gegen seine drei Banken. Entschieden ist der Umstieg nicht.
+- Die Testfassung 0.2.4-beta.1 mit lib-fints 1.7.0 ist gegen keine echte Bank gelaufen (siehe „Stand“). Vor
+  einer Veröffentlichung als 0.2.4 gehört je ein Abruf des Nutzers gegen seine drei Banken, den nur er
+  auslöst; das Paket hat er seit dem 12.12.2026. Worauf dabei zu achten ist:
+  - keine neue Erstanmeldung, bei HypoVereinsbank und Sparkasse weiter keine TAN und keine Freigabe;
+  - bei der HypoVereinsbank liegt im Stand noch die Adresse, die die Bank genannt hat (abgelegt von 0.2.2 oder
+    0.2.3). Im Log steht dann einmal je Sitzung „Bei den gespeicherten Bankdaten liegt eine andere Adresse …“;
+    die Anfragen gehen an die eingestellte FinTS-URL;
+  - bei der Sparkasse fragt die Bibliothek in jedem Dialog IBANs und TAN-Medien ab. Scheitert eine dieser
+    Abfragen nach gelungener Anmeldung, scheitert seit 1.7.0 auch `synchronize()`; bei den Abrufen war das
+    schon so;
+  - im Log sollte nichts Neues stehen. Bittet man um ein Log: Gebraucht werden nur die Rückmeldungen (HIRMG,
+    HIRMS) und die Fehlermeldung, nicht Namen, Kontonummern und Buchungen.
+  CI, Push, Tag und Veröffentlichung stehen danach aus, jeder Schritt erst auf Ja des Nutzers.
+- Der Autor von lib-fints hat beide Issues des Nutzers (58, 59) am 12.12.2026 als erledigt geschlossen und
+  fragt darin zweierlei: ob die Prüfung mit 50 000 fehlerhaften Eingaben gegen seine Korrektur wiederholt
+  wurde (das Ergebnis hätte er gern), und ob es einen Bedarf gibt, die Einträge aus HIKOM aufzulisten. Die
+  Prüfung ist wiederholt (siehe „Eigenheiten von lib-fints“). Ein Entwurf für die Antwort liegt dem Nutzer
+  seit dem 12.12.2026 vor; gepostet ist nichts. Eine Antwort ginge unter dem Konto des Nutzers hinaus und
+  braucht sein Ja, und hinein gehört nichts über sein Projekt und seine Banken, was nicht schon in den Issues
+  steht.
+- Vorgeschlagen, nicht gebaut: Mit `client.getTanMedia()` aus lib-fints 1.7.0 könnte der Node die
+  Bezeichnungen der TAN-Medien selbst holen, bevor er sich mit dem TAN-Verfahren anmeldet, sie in der
+  Fehlermeldung nennen, ein einziges von selbst nehmen und im Dialog des Bankzugangs zur Auswahl stellen. Das
+  ist ein eigener Dialog mit PIN: Er muss durch die Anmeldesperre laufen wie jeder andere Aufruf (`_call`),
+  und zwar nur innerhalb eines Abrufs, nie aus dem Editor (Regel 4 und „Konventionen“). Die Testbank muss
+  einen solchen Dialog erst lernen (HKTAN der Anmeldung mit Bezug HKTAB statt HKIDN, ohne Bezeichnung). Ob
+  eine Sparkasse ihn annimmt, ist nicht beobachtet; hbci4java geht so vor.
+- Bei einem Bankzugang, der mit 0.2.2 oder 0.2.3 bei einer Bank wie der HypoVereinsbank angemeldet wurde,
+  bleibt die Adresse der Bank im Stand stehen (`bpd.url`), bis eine neue Erstanmeldung sie ersetzt
+  (`msg.resync = true`). Benutzt wird sie nicht, und im Log steht dazu einmal je Sitzung eine Zeile. Der Node
+  könnte sie beim Laden selbst durch die eingestellte ersetzen; gebaut ist das nicht.
+- Kommt in der Erstanmeldung ohne Freigabe auf die Abfrage der IBANs etwas Unlesbares, gilt die Erstanmeldung
+  trotzdem (siehe „Eigenheiten von lib-fints“): Die Konten stehen bis zum nächsten Dialog ohne BIC da. Der
+  Node hat den gescheiterten Austausch mitgelesen und könnte die Erstanmeldung scheitern lassen; gebaut ist
+  das nicht.
 - HypoVereinsbank: Mit 0.2.2-beta.3 laufen dort Erstanmeldung, Kontostand und Umsätze (siehe „Wissen über
   FinTS und Atruvia“); der Anlass für 0.2.2 ist damit erledigt. Offen ist, wie lange die Bank nach der
   Erstanmeldung auf die TAN verzichtet und mit welchen Rückmeldungen sie Umsatz- und Saldenabruf beantwortet;
@@ -1288,9 +1360,8 @@ Eigenheiten von Node-RED:
   - Die Beschriftungen *TAN-Verfahren* und *TAN-Medium* zeigen mit `for` auf das Eingabefeld, auch wenn
     gerade nur die Auswahl zu sehen ist.
 - Ohne eingetragene Bezeichnung kommt der Node bei einer Bank mit Pflichtangabe nicht weiter: Der Nutzer muss
-  sie kennen. Abrufen ließe sie sich vorab mit einem eigenen Dialog für HKTAB (siehe „Eigenheiten von
-  lib-fints“, Pull Request 55 dort); sobald die Bibliothek das anbietet, kann der Node die Namen selbst holen,
-  in der Fehlermeldung nennen und im Dialog des Bankzugangs zur Auswahl stellen.
+  sie kennen. Abrufen ließe sie sich vorab mit einem eigenen Dialog für HKTAB; lib-fints bietet ihn seit 1.7.0
+  an (`getTanMedia()`, siehe oben).
 - Dem Autor von lib-fints nicht gemeldet: der erfundene Name `default` für ein Pflicht-TAN-Medium.
 - 0.2.2 ist seit dem 10.12.2026 veröffentlicht (siehe „Veröffentlichung“). Davor erledigt: Abrufe des Nutzers
   gegen VR-Bank und HypoVereinsbank mit dem fertigen Paket (bei der Sparkasse lief 0.2.2-beta.4), die
@@ -1311,9 +1382,9 @@ Eigenheiten von Node-RED:
 - Bei den drei Versuchen gegen die HypoVereinsbank ging die zweite Anmeldung samt PIN an
   `https://hbci.hypovereinsbank.de/`, einen Webserver der Bank, der kein FinTS spricht. Der Rechner gehört
   der Bank, und sie nennt ihn selbst; ob der Nutzer die PIN trotzdem ändern will, entscheidet er.
-- Dass lib-fints die Adresse aus HIKOM übernimmt, ohne auf die Zugangsart zu sehen, und nur den ersten Eintrag
-  liest, ist dem Autor seit dem 10.12.2026 gemeldet (Issue 59 dort) und in lib-fints 1.7.0 behoben, ebenso
-  Issue 58 (siehe oben). Der Node hängt davon nicht ab: Er schickt in jedem Fall an die eingestellte Adresse.
+- Dass lib-fints die Adresse aus HIKOM übernahm, ohne auf die Zugangsart zu sehen, und nur den ersten Eintrag
+  las, ist dem Autor seit dem 10.12.2026 gemeldet (Issue 59 dort) und in lib-fints 1.7.0 behoben, ebenso
+  Issue 58. Der Node hängt davon nicht ab: Er schickt in jedem Fall an die eingestellte Adresse.
 - Dem Autor von lib-fints nicht gemeldet: die vier Abweichungen in Signatur- und Verschlüsselungskopf. Sie
   geben bei keiner der beiden Banken den Ausschlag; der fehlende Eintrag der Kundensystem-ID (`partyID` statt
   `partyId`) ist trotzdem ein Fehler.
@@ -1331,16 +1402,16 @@ Eigenheiten von Node-RED:
   gespeicherten Stand ohne Anfrage an die Bank. Geprüft mit einem Paket aus dem Arbeitsstand (Code wie
   0.2.2-beta.4, dazu das neue Beispiel); mit dem fertigen 0.2.2 zu wiederholen, falls sich `lib/` oder
   `nodes/` bis dahin ändern.
-- Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor seit dem 09.12.2026
-  gemeldet (Issue 58 dort) und in lib-fints 1.7.0 behoben (siehe oben); der Node steht noch auf 1.6.0. Der
-  Schutz im Node ist ein Notbehelf; behoben gehört es dort. Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf
+- Der Hänger im Dekoder von lib-fints ist erledigt: dem Autor am 09.12.2026 gemeldet (Issue 58 dort), in
+  lib-fints 1.7.0 behoben und am 12.12.2026 mit einer Zufallsprüfung nachgeprüft (siehe „Eigenheiten von
+  lib-fints“). Seit 0.2.4-beta.1 trägt der Node 1.7.0, und die Prüfung auf At-Zeichen ist entfallen, die auf
   den Nachrichtenkopf nicht.
-- Folgt `fetch` einer Umleitung mit dem Status 307 oder 308, schickt es die Anfrage samt PIN an die neue
-  Adresse, auch unter einem anderen Rechnernamen; bei 301 bis 303 wird daraus eine Abfrage ohne Inhalt
-  (nachgesehen am 09.12.2026 mit Node.js 26.12.1 gegen einen lokalen Server). lib-fints lässt Umleitungen zu;
-  beim Autor ist dazu der Pull Request 56 offen, der sie abschaltet (`redirect: 'manual'`). Ob der Node sie
-  bis dahin über den Eingriff in `fetch` selbst abweisen soll, ist nicht entschieden; beobachtet ist eine
-  solche Umleitung bei keiner Bank.
+- Umleitungen: erledigt mit 0.2.4-beta.1. lib-fints 1.7.0 folgt keiner Umleitung mehr, der Node setzt
+  `redirect: 'manual'` außerdem selbst und meldet eine Umleitung mit `REQUEST`, Status und Ziel (siehe
+  „Eigenheiten von lib-fints“). Entschieden ist damit auch die Frage, ob der Node sie selbst abweisen soll:
+  ja, über denselben Eingriff in `fetch`, der schon die Adresse bestimmt – die Anfrage enthält die PIN, und
+  wohin sie geht, soll nicht von der Fassung der Bibliothek abhängen. Beobachtet ist eine Umleitung bei keiner
+  Bank.
 - Flow Library: erledigt für 0.2.3. Der Katalog der Palette führt die Fassung seit dem 11.12.2026 (siehe
   „Veröffentlichung“, „So lief 0.2.3“). Bei jeder weiteren Fassung braucht es wieder „request refresh“ durch
   den Nutzer auf flows.nodered.org/node/@compeso/node-red-contrib-fints; ohne das bleibt die Palette bei der
@@ -1352,7 +1423,7 @@ Eigenheiten von Node-RED:
   umsetzt. Wie groß die Teile einer echten Bank sind und wie sie auf eine falsche Nummer antwortet, ist nicht
   bekannt.
 - Eine neue Fassung von lib-fints meldet niemand: 1.5.4 und 1.6.0 fielen erst bei einer Durchsicht am
-  07.12.2026 auf. Dependabot ist im Repository auf GitHub ausgeschaltet.
+  07.12.2026 auf, 1.7.0 über die geschlossenen Issues. Dependabot ist im Repository auf GitHub ausgeschaltet.
 - Die VR-Bank des Nutzers verlangt bei jeder Anmeldung eine Freigabe (siehe oben). Ein zeitgesteuerter Abruf
   ohne Zutun ist damit bei dieser Bank nicht möglich. Ob sie die Ausnahme für den FinTS-Zugang einrichten
   kann, muss der Nutzer bei der Bank erfragen.
