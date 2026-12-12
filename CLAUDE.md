@@ -70,25 +70,31 @@ nicht mehr hängen bleibt (Zufallsprüfung, siehe dort). Der Node sorgt selbst d
 gefolgt wird, und meldet eine Umleitung mit ihrem Ziel. Ob der Austausch einer Nachricht gescheitert ist,
 erkennt er daran, dass er es mitgelesen hat (`exchangeFailed`), nicht mehr nur an leeren Rückmeldungen.
 Geblieben sind die Prüfung auf den Nachrichtenkopf, die eingestellte Adresse (`_requestAddress`), die
-Berichtigung der Köpfe und der Schutz vor dem erfundenen TAN-Medium. **Gegen eine echte Bank ist die
-Testfassung nicht gelaufen.** Weil sich die Bibliothek ändert, die mit der Bank spricht, gehört vor eine
-Veröffentlichung je ein Abruf des Nutzers gegen seine drei Banken (siehe „Offene Punkte“).
+Berichtigung der Köpfe und der Schutz vor dem erfundenen TAN-Medium. Mit dem Testpaket hat der Nutzer am
+12.12.2026 gegen seine drei Banken abgerufen und gemeldet: „Abruf funktioniert bei allen drei Banken mit
+0.2.4-beta.1“. Damit ist lib-fints 1.7.0 zum ersten Mal gegen echte Banken gelaufen. Vorgeschlagen war je
+Bank ein gewöhnlicher Abruf, *Umsätze* oder *Kontostand*; welche es waren und ob im Log etwas stand, hat er
+nicht gesagt. Die Vorbereitung von 0.2.4 steht aus (siehe „Offene Punkte“).
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-zwölfmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer und jedes Mal mit lib-fints bis 1.6.0. Siebenmal gegen dieselbe VR-Bank: am 29.11.2026
+fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0, dreimal
+mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Achtmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
 Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
 Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“), am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
-Kontostand, Konten und TAN-Verfahren) und am 10.12.2026 dreimal: mit 0.2.2-beta.3 („der Abruf
+Kontostand, Konten und TAN-Verfahren), am 10.12.2026 dreimal: mit 0.2.2-beta.3 („der Abruf
 funktioniert“), mit dem fertigen Paket 0.2.2 („Abruf … funktioniert mit 0.2.2“) und mit dem fertigen Paket
-0.2.3 („Abruf funktioniert bei allen drei Banken“); welche Abrufe es waren,
-hat der Nutzer alle drei Male nicht gesagt. Alles funktionierte; die Bank verlangt aber für
-jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Dreimal gegen die HypoVereinsbank, alle am 10.12.2026:
+0.2.3 („Abruf funktioniert bei allen drei Banken“), und am 12.12.2026 mit dem Testpaket 0.2.4-beta.1
+(„Abruf funktioniert bei allen drei Banken mit 0.2.4-beta.1“); welche Abrufe es waren,
+hat der Nutzer alle vier Male nicht gesagt. Alles funktionierte; die Bank verlangt aber für
+jede Anmeldung eine Freigabe (siehe „Offene Punkte“). Viermal gegen die HypoVereinsbank: am 10.12.2026
 mit 0.2.2-beta.3 (Erstanmeldung mit TAN-Eingabe, Konten und TAN-Verfahren, Kontostand, Umsätze), mit dem
-fertigen Paket 0.2.2 und mit dem fertigen Paket 0.2.3 (je ein Abruf, nicht näher genannt), nach drei
+fertigen Paket 0.2.2 und mit dem fertigen Paket 0.2.3, am 12.12.2026 mit dem Testpaket 0.2.4-beta.1 (je ein
+Abruf, nicht näher genannt), nach drei
 Versuchen am 09. und 10.12.2026 (0.2.1, 0.2.2-beta.1, 0.2.2-beta.2), die alle in der Erstanmeldung
-scheiterten. Zweimal gegen die Sparkasse, beide am 10.12.2026: mit 0.2.2-beta.4 (Erstanmeldung mit Freigabe
-in der App, Konten und TAN-Verfahren, Kontostand, Umsätze) und mit dem fertigen Paket 0.2.3 (ein Abruf, nicht
-näher genannt), nach einem Versuch am selben Tag mit 0.2.2-beta.3, der an
+scheiterten. Dreimal gegen die Sparkasse: am 10.12.2026 mit 0.2.2-beta.4 (Erstanmeldung mit Freigabe
+in der App, Konten und TAN-Verfahren, Kontostand, Umsätze) und mit dem fertigen Paket 0.2.3, am 12.12.2026
+mit dem Testpaket 0.2.4-beta.1 (je ein Abruf, nicht näher genannt), nach einem Versuch am 10.12.2026 mit
+0.2.2-beta.3, der an
 der Anmeldung scheiterte. Bei dem griff zum ersten Mal in einem echten Lauf die Anmeldesperre: Der Node zählte die Ablehnung, und der
 nächste Auslöser fünf Minuten später endete mit `AUTH_BLOCKED`; die Sparkasse zählte danach weiter nur die
 zwei Zugriffe der ersten Anmeldung. **Was in einem gewöhnlichen Abruf nicht vorkommt, ist sonst
@@ -755,7 +761,10 @@ So wurde das Testpaket 0.2.4-beta.1 am 12.12.2026 gebaut und geprüft:
   je eine Anfrage hinaus, und beim Ziel kam nichts an. Eine HTML-Seite mit HTTP 200 wird gemeldet wie bisher.
 - lib-fints 1.7.0 war am 12.12.2026 die neueste Fassung; in der Registry standen vom Paket 0.2.0 bis 0.2.3
   und `0.0.0-stage`, `latest` zeigt auf 0.2.3.
-- Nicht geprüft: ein Abruf gegen eine echte Bank (das kann nur der Nutzer); Node.js 18 bis 24 (lokal steht
+- Mit genau diesem Paket hat der Nutzer am 12.12.2026 gegen die VR-Bank, die HypoVereinsbank und die
+  Sparkasse abgerufen („Abruf funktioniert bei allen drei Banken mit 0.2.4-beta.1“; welche Abrufe, hat er
+  nicht gesagt). Die Commits danach ändern nur diese Datei und den CHANGELOG, das Paket also nicht.
+- Nicht geprüft: Node.js 18 bis 24 (lokal steht
   nur 26.12.1 bereit, das zeigt erst die CI nach einem Push); das Paket in anderen Fassungen als Node-RED
   5.0.10 (die Tests liefen auch mit Node-RED 4.1.18 und 3.1.15, siehe „Befehle“); der Dialog des Bankzugangs
   im Browser (an `nodes/` ändert die Fassung nichts).
@@ -1057,6 +1066,24 @@ Mit dem fertigen Paket 0.2.3 (10.12.2026, alle drei Banken, Angaben des Nutzers)
   Anwendungen“ weiter derselbe Eintrag stehen (er hängt an der Produkt-ID, nicht an der Version); nachgesehen
   ist das nicht.
 
+Mit dem Testpaket 0.2.4-beta.1 und lib-fints 1.7.0 (12.12.2026, alle drei Banken, Angaben des Nutzers):
+
+- „Abruf funktioniert bei allen drei Banken mit 0.2.4-beta.1“: VR-Bank, HypoVereinsbank und Sparkasse.
+  Vorgeschlagen war, das Paket einzuspielen, Node-RED neu zu starten und je Bank einmal *Umsätze* oder
+  *Kontostand* abzurufen; welche Abrufe es waren, hat der Nutzer nicht gesagt.
+- Was dabei gelaufen sein muss: Bei der Sparkasse folgen der Anmeldung in jedem Dialog die Abfragen der IBANs
+  und der TAN-Medien (HKSPA, HKTAB); scheitert eine davon, scheitert seit 1.7.0 der ganze Aufruf. Beide gingen
+  also durch. Bei der HypoVereinsbank trägt ein Stand, den 0.2.2 oder 0.2.3 abgelegt hat, die Adresse aus den
+  Bankparametern, an die die Bibliothek von sich aus schicken würde und unter der kein FinTS-Server antwortet.
+  Der Abruf gelang, die Anfragen gingen also an die eingestellte FinTS-URL. Ob der Stand des Nutzers die fremde
+  Adresse wirklich trägt, ist nicht nachgesehen.
+- Mehr hat er nicht gemeldet. Offen ist damit: ob eine neue Erstanmeldung nötig war (gemeldet hat er keine),
+  ob HypoVereinsbank und Sparkasse weiter auf TAN und Freigabe verzichten, ob bei der HypoVereinsbank die
+  Zeile zur abweichenden Adresse im Log stand, mit welchen Rückmeldungen die Banken antworten und ob sonst
+  etwas im Log stand. Über das Verhalten der Banken sagt der Lauf nichts Neues; an der Testbank war deshalb
+  nichts zu ändern.
+- Gegenüber der Bank nennt die Testfassung die Produktversion 0.2.4.
+
 Aus Berichten, nicht selbst beobachtet:
 
 - Ob eine Bank nach einer Freigabe 90 oder 180 Tage lang darauf verzichtet, entscheidet jedes Institut
@@ -1337,19 +1364,20 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- Die Testfassung 0.2.4-beta.1 mit lib-fints 1.7.0 ist gegen keine echte Bank gelaufen (siehe „Stand“). Vor
-  einer Veröffentlichung als 0.2.4 gehört je ein Abruf des Nutzers gegen seine drei Banken, den nur er
-  auslöst; das Paket hat er seit dem 12.12.2026. Worauf dabei zu achten ist:
-  - keine neue Erstanmeldung, bei HypoVereinsbank und Sparkasse weiter keine TAN und keine Freigabe;
-  - bei der HypoVereinsbank liegt im Stand noch die Adresse, die die Bank genannt hat (abgelegt von 0.2.2 oder
-    0.2.3). Im Log steht dann einmal je Sitzung „Bei den gespeicherten Bankdaten liegt eine andere Adresse …“;
-    die Anfragen gehen an die eingestellte FinTS-URL;
-  - bei der Sparkasse fragt die Bibliothek in jedem Dialog IBANs und TAN-Medien ab. Scheitert eine dieser
-    Abfragen nach gelungener Anmeldung, scheitert seit 1.7.0 auch `synchronize()`; bei den Abrufen war das
-    schon so;
-  - im Log sollte nichts Neues stehen. Bittet man um ein Log: Gebraucht werden nur die Rückmeldungen (HIRMG,
-    HIRMS) und die Fehlermeldung, nicht Namen, Kontonummern und Buchungen.
-  CI, Push, Tag und Veröffentlichung stehen danach aus, jeder Schritt erst auf Ja des Nutzers.
+- Die Testfassung 0.2.4-beta.1 mit lib-fints 1.7.0 ist am 12.12.2026 gegen die drei Banken des Nutzers
+  gelaufen („Abruf funktioniert bei allen drei Banken mit 0.2.4-beta.1“, ohne Einzelheiten, siehe „Stand“).
+  Nicht bekannt ist, ob bei der HypoVereinsbank die Zeile „Bei den gespeicherten Bankdaten liegt eine andere
+  Adresse …“ im Log stand und ob sonst etwas darin stand. Bittet man um ein Log: Gebraucht werden nur die
+  Rückmeldungen (HIRMG, HIRMS) und die Fehlermeldung, nicht Namen, Kontonummern und Buchungen. Bis zu einer
+  Veröffentlichung als 0.2.4 fehlt, jeder Schritt nach außen erst auf Ja des Nutzers:
+  - der Push der lokalen Commits und die CI: lib-fints 1.7.0 ist mit Node.js 18 bis 24 noch nicht gelaufen,
+    in der CI auch nicht mit Node-RED 3.1 und 4.1;
+  - Schritt 1 und 2 der Veröffentlichung: Versionsnummer 0.2.4, Abschnitt im CHANGELOG, „Stand“ in der README
+    und hier, Paket bauen und prüfen. Die README im Testpaket sagt noch, die Testfassung sei gegen keine
+    echte Bank gelaufen; das wird dabei berichtigt;
+  - Tag, Release, `npm publish` durch den Nutzer und „request refresh“ in der Flow Library. Ob er vorher noch
+    einmal mit dem fertigen Paket abruft wie bei 0.2.2 und 0.2.3, entscheidet er; 0.2.4 unterscheidet sich
+    von der Testfassung dann nur in Versionsnummer und Dokumentation, wie 0.2.1 von seiner Testfassung.
 - Der Autor von lib-fints hat beide Issues des Nutzers (58, 59) am 12.12.2026 als erledigt geschlossen und
   fragt darin zweierlei: ob die Prüfung mit 50 000 fehlerhaften Eingaben gegen seine Korrektur wiederholt
   wurde (das Ergebnis hätte er gern), und ob es einen Bedarf gibt, die Einträge aus HIKOM aufzulisten. Die

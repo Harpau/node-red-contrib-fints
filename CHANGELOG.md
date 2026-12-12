@@ -5,9 +5,10 @@
 Testfassung zu 0.2.4, nicht auf npmjs.com; veröffentlicht ist 0.2.3. Sie hebt die Bibliothek lib-fints, über
 die der Node mit der Bank spricht, von 1.6.0 auf 1.7.0. Anlass: 1.7.0 behebt die beiden Fehler, die aus den
 Läufen gegen die HypoVereinsbank dem Autor der Bibliothek gemeldet wurden (Issues 58 und 59 dort), und folgt
-keiner Umleitung mehr. Gegen eine echte Bank ist diese Fassung nicht gelaufen, nur gegen die simulierte. Weil
-sich die Bibliothek ändert, die mit der Bank spricht, gehört vor eine Veröffentlichung ein Abruf gegen jede
-der drei Banken, bei denen 0.2.3 läuft.
+keiner Umleitung mehr. Weil sich die Bibliothek ändert, die mit der Bank spricht, lief die Testfassung vor
+einer Veröffentlichung gegen die drei Banken, bei denen 0.2.3 läuft: Am 12.12.2026 gelangen mit dem Testpaket
+Abrufe gegen die VR-Bank, die HypoVereinsbank und die Sparkasse („Abruf funktioniert bei allen drei Banken“).
+Welche Abrufe es waren und ob im Log etwas stand, ist nicht festgehalten.
 
 **Wer von 0.2.3 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der
 gespeicherte Stand bleiben; eine neue Erstanmeldung ist nicht nötig.
