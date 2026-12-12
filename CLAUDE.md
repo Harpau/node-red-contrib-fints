@@ -711,9 +711,11 @@ So lief 0.2.3 am 10.12.2026, und was daraus folgt:
 
 So wurde das Testpaket 0.2.4-beta.1 am 12.12.2026 gebaut und geprüft:
 
-- Gebaut aus `d632111` (`npm pack`, 67.464 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export
-  des Commits (SHA-256 `b97c10e95c13d4100df887489a53ec2946a337021d6df35f3a68e9469fd179a1`). Der Commit danach
-  ändert nur diese Datei. Kein Tag, kein Release, nicht gepusht, nicht veröffentlicht. Gegenüber 0.2.3 sind
+- Gebaut aus `d4dca10` (`npm pack`, 67.536 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export
+  des Commits (SHA-256 `d9b27e199cbb196a811eac98030fcd81af4a27923f5881e5c8c2be50cbeb2a3c`). Der Commit danach
+  ändert nur diese Datei. Kein Tag, kein Release, nicht gepusht, nicht veröffentlicht. Ein erster Bau aus
+  `d632111` (67.464 Bytes) ist verworfen: Danach kam noch hinzu, dass nur 301, 302, 303, 307 und 308 als
+  Umleitung gelten. Alles Folgende ist mit dem endgültigen Paket gelaufen. Gegenüber 0.2.3 sind
   `package.json` (Versionsnummer, lib-fints 1.7.0), `README.md`, `lib/answer.js`, `lib/session.js` und
   `lib/envelope.js` (dort nur ein Kommentar) anders; `nodes/` und `examples/` sind gleich.
 - In ein leeres Verzeichnis installiert: lib-fints 1.7.0, die Abhängigkeiten wie in der Lock-Datei, die
