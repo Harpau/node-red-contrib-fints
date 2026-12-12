@@ -1211,6 +1211,40 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
+- lib-fints 1.7.0 ist am 12.12.2026 erschienen, und der Autor hat beide Issues des Nutzers als erledigt
+  geschlossen; der Node steht weiter auf 1.6.0. Nachgesehen am 12.12.2026 (Kommentare, Commits, Paket):
+  - Issue 58, Hänger im Dekoder: behoben wie vorgeschlagen (nur `@<Ziffern>@` gilt als Längenangabe, eine
+    einzige `splitBySeparator`), und `HttpClient` weist eine Antwort ab, die nicht mit `HNHBK` beginnt („The
+    reply of the bank is not a FinTS message“), ohne ihren Inhalt in die Meldung zu nehmen.
+  - Issue 59, Adresse aus HIKOM: Die eingestellte Adresse bleibt; die Einträge der Bank gelten nur noch mit
+    `config.followBankEndpoint = true`, und dann nur einer für HTTPS. HIKOM liest bis zu neun Einträge
+    (`comParams` ist jetzt eine Liste). Die README der Bibliothek warnt, dass Bankdaten aus 1.6.0 noch eine
+    falsche `bpd.url` tragen können.
+  - Dazu drei Pull Requests eines anderen Nutzers: Umleitungen folgt die Bibliothek nicht mehr
+    (`redirect: 'manual'`, Pull Request 56), eine spätere Ablehnung im selben Dialog steht in der Antwort
+    (57), und `client.getTanMedia()` holt die Bezeichnungen der TAN-Medien in einem eigenen Dialog, bevor
+    eine gewählt ist (55, mit `canGetTanMedia()`). Außerdem: Ein abgelehntes HKSPA lässt `synchronize()` nicht
+    mehr scheitern, und `fast-xml-parser` ist auf `^5.12.1` gehoben.
+  - Unverändert in 1.7.0: der erfundene Name `default` für ein Pflicht-TAN-Medium und die vier Abweichungen
+    in Signatur- und Verschlüsselungskopf; beides ist dem Autor weiter nicht gemeldet.
+  - Der Autor fragt in den Issues zweierlei: ob die Prüfung mit 50 000 fehlerhaften Eingaben gegen seine
+    Korrektur wiederholt wurde (das Ergebnis hätte er gern), und ob es einen Bedarf gibt, die Einträge aus
+    HIKOM aufzulisten. Geantwortet ist nicht; eine Antwort ginge unter dem Konto des Nutzers hinaus und
+    braucht sein Ja.
+  - Probelauf am 12.12.2026 in einer Kopie außerhalb des Repositorys (Stand 0.2.3, nur `lib-fints@1.7.0`
+    eingesetzt): Zuerst scheitern 118 von 192 Tests, alle aus einem Grund in der Testbank – sie baut
+    `comParams` in HIKOM als einzelnen Eintrag, und die Bibliothek liest dann keinen („Not all mandatory
+    values are present in 'HIKOM'“). Mit `comParams` als Liste bestehen 189. Die drei übrigen halten das alte
+    Verhalten zur Adresse fest und sollen dann scheitern: „lib-fints nimmt die Adresse aus den
+    Bankparametern …“, die Gegenprobe dazu und die Prüfung von `bpd.url` in „Anfragen gehen an die
+    eingestellte FinTS-URL …“. Die Tests zu `default`, zu den Köpfen, zu unlesbaren Antworten und zur
+    Anmeldesperre bestehen unverändert; `currentDialog.isInitialized` gibt es weiter.
+  - Was ein Umstieg des Nodes auf 1.7.0 brächte: Der offene Punkt zu Umleitungen (307/308) wäre erledigt;
+    mit `getTanMedia()` könnte der Node die Bezeichnungen der TAN-Medien vor der Anmeldung holen (siehe
+    unten, „Ohne eingetragene Bezeichnung …“); die Prüfung auf At-Zeichen in `lib/answer.js` könnte
+    entfallen. Die eingestellte Adresse zu erzwingen bleibt richtig, schon wegen abgelegter Bankdaten aus
+    1.6.0. Weil sich damit die Bibliothek ändert, die mit der Bank spricht, gehören vor eine Veröffentlichung
+    wieder Abrufe des Nutzers gegen seine drei Banken. Entschieden ist der Umstieg nicht.
 - HypoVereinsbank: Mit 0.2.2-beta.3 laufen dort Erstanmeldung, Kontostand und Umsätze (siehe „Wissen über
   FinTS und Atruvia“); der Anlass für 0.2.2 ist damit erledigt. Offen ist, wie lange die Bank nach der
   Erstanmeldung auf die TAN verzichtet und mit welchen Rückmeldungen sie Umsatz- und Saldenabruf beantwortet;
@@ -1278,8 +1312,8 @@ Eigenheiten von Node-RED:
   `https://hbci.hypovereinsbank.de/`, einen Webserver der Bank, der kein FinTS spricht. Der Rechner gehört
   der Bank, und sie nennt ihn selbst; ob der Nutzer die PIN trotzdem ändern will, entscheidet er.
 - Dass lib-fints die Adresse aus HIKOM übernimmt, ohne auf die Zugangsart zu sehen, und nur den ersten Eintrag
-  liest, ist dem Autor seit dem 10.12.2026 gemeldet (Issue 59 dort); eine Antwort steht aus, ebenso zu
-  Issue 58. Der Node hängt davon nicht ab: Er schickt in jedem Fall an die eingestellte Adresse.
+  liest, ist dem Autor seit dem 10.12.2026 gemeldet (Issue 59 dort) und in lib-fints 1.7.0 behoben, ebenso
+  Issue 58 (siehe oben). Der Node hängt davon nicht ab: Er schickt in jedem Fall an die eingestellte Adresse.
 - Dem Autor von lib-fints nicht gemeldet: die vier Abweichungen in Signatur- und Verschlüsselungskopf. Sie
   geben bei keiner der beiden Banken den Ausschlag; der fehlende Eintrag der Kundensystem-ID (`partyID` statt
   `partyId`) ist trotzdem ein Fehler.
@@ -1298,8 +1332,8 @@ Eigenheiten von Node-RED:
   0.2.2-beta.4, dazu das neue Beispiel); mit dem fertigen 0.2.2 zu wiederholen, falls sich `lib/` oder
   `nodes/` bis dahin ändern.
 - Der Hänger im Dekoder von lib-fints (siehe „Eigenheiten von lib-fints“) ist dem Autor seit dem 09.12.2026
-  gemeldet (Issue 58 dort); eine Antwort steht aus. Der Schutz im Node ist ein Notbehelf; behoben gehört es
-  dort. Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf
+  gemeldet (Issue 58 dort) und in lib-fints 1.7.0 behoben (siehe oben); der Node steht noch auf 1.6.0. Der
+  Schutz im Node ist ein Notbehelf; behoben gehört es dort. Mit einer Fassung der Bibliothek, die es behebt, kann die Prüfung auf At-Zeichen entfallen, die auf
   den Nachrichtenkopf nicht.
 - Folgt `fetch` einer Umleitung mit dem Status 307 oder 308, schickt es die Anfrage samt PIN an die neue
   Adresse, auch unter einem anderen Rechnernamen; bei 301 bis 303 wird daraus eine Abfrage ohne Inhalt
