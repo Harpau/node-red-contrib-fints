@@ -85,8 +85,8 @@ vorbereitet werden soll, hat er mit „Ja, pushen“ geantwortet; beides ist am 
 auf sein Ja Push, Tag und Release und `npm publish` durch ihn selbst (siehe „Veröffentlichung“, „So lief
 0.2.4“). Mit dem fertigen Paket 0.2.4 ist gegen keine echte Bank abgerufen worden; gelaufen ist dort die
 Testfassung, von der es sich nur in Versionsnummer und README unterscheidet.
-Der Arbeitsstand ist 0.2.5-beta.1 vom 24.12.2026, eine Testfassung: nicht gepusht, nicht veröffentlicht, gegen
-keine echte Bank gelaufen. Sie ist aus einer Durchsicht des ganzen Pakets hervorgegangen, die der Nutzer verlangt
+Der Arbeitsstand ist 0.2.5-beta.1 vom 24.12.2026, eine Testfassung: seit dem Push `7bbad4d..a834ab7` auf GitHub
+(`main`), nicht veröffentlicht, gegen keine echte Bank gelaufen. Sie ist aus einer Durchsicht des ganzen Pakets hervorgegangen, die der Nutzer verlangt
 hat („ausschließlich lesend“, mit Vorschlägen); mit „0.2.5 beginnen“ hat er das erste von drei vorgeschlagenen
 Paketen freigegeben. Sie weist Angaben ab, die der Node bisher falsch las oder überging: Datum (`parseDay` liest
 nur Schreibweisen mit einer einzigen Lesart), Konto (`accountSelector`), TAN (`readTan`), PIN und Kennungen
@@ -184,8 +184,9 @@ alle sieben Kombinationen grün, je 205 Tests, keiner übersprungen (Lauf 490048
 Log nachgesehen.
 
 Seit 0.2.5-beta.1 sind es 220 Tests. Sie liefen am 24.12.2026 lokal unter macOS mit Node.js 26.12.1 und Node-RED
-5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.20 und 3.1.15; in der CI noch
-nicht. Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
+5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.20 und 3.1.15. Seit dem Push
+`7bbad4d..a834ab7` vom selben Tag auch in der CI: alle sieben Kombinationen grün mit je 220 Tests, keiner
+übersprungen (Lauf 51587625528), im Log nachgesehen. Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
 
 ## Regeln ohne Ausnahme
 
@@ -1012,7 +1013,7 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- 0.2.5-beta.1 (siehe „Stand“; gebaut und geprüft am 24.12.2026, siehe `docs/veroeffentlichungen.md`): Offen sind ein Abruf des Nutzers gegen seine Banken, der Push und alles Weitere
+- 0.2.5-beta.1 (siehe „Stand“; gebaut und geprüft am 24.12.2026, siehe `docs/veroeffentlichungen.md`): Gepusht ist sie auf Ja des Nutzers, die CI ist grün. Offen sind ein Abruf des Nutzers gegen seine Banken und alles Weitere
   nach „Veröffentlichung“, jeweils auf sein Ja. Vorgeschlagen und nicht begonnen sind die beiden anderen Pakete der
   Durchsicht vom Dezember 2026: weitere Angaben der Bank zu Buchungen und Saldo (Paket 2), und eine Freigabe je
   Abruf statt je Konto (Paket 3; Weg dazu unten, „Jedes Konto wird in einem eigenen Dialog abgerufen“).

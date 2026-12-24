@@ -549,7 +549,10 @@ So wurde das Testpaket 0.2.5-beta.1 am 24.12.2026 gebaut und geprüft:
 
 - Gebaut aus `26caf0f` (`npm pack`, 73.426 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export des
   Commits (SHA-256 `bbe19ddd19b4f79ba030d63066356e06869d671dd844e5ac99f40185f305aff5`). Die Commits danach ändern
-  nur `CLAUDE.md` und diese Datei. Kein Tag, kein Release, nicht gepusht, nicht veröffentlicht.
+  nur `CLAUDE.md` und diese Datei. Kein Tag, kein Release, nicht veröffentlicht.
+- Push `7bbad4d..a834ab7` am 24.12.2026 auf Ja des Nutzers, noch vor einem Abruf gegen echte Banken; über SSH, ohne
+  Umweg. Die CI in allen sieben Kombinationen grün mit je 220 Tests, keiner übersprungen (Lauf 51587625528), im Log
+  nachgesehen.
 - In ein leeres Verzeichnis installiert: Eine frische Installation bekam `fast-xml-parser` 5.12.2, `fast-xml-builder`
   1.3.4 und `is-unsafe` 2.0.4; die Lock-Datei hielt 5.12.1, 1.3.2 und 2.0.3 fest. Sie ist nachgezogen
   (`npm update`), alle Tests bestehen mit den neueren Fassungen, und die Abhängigkeiten gleichen sich wieder.
