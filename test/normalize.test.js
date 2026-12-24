@@ -31,6 +31,26 @@ test('parseDay und dayToDate: Tagesangaben kommen unverändert bei der Bank an',
 	assert.equal(dayToDate('2026-12-31').toISOString().slice(0, 10), '2026-12-31');
 });
 
+test('parseDay: liest nur, was eine einzige Lesart hat', () => {
+	// deutsche Schreibweise; new Date() läse daraus den 2. Januar
+	assert.equal(parseDay('01.02.2026', 'x'), '2026-02-01');
+	assert.equal(parseDay('1.2.2026', 'x'), '2026-02-01');
+	assert.equal(parseDay('31.01.2026', 'x'), '2026-01-31');
+	// ISO-Zeitpunkte: ohne Zeitzone der genannte Tag, mit Zeitzone der Tag am Ort des Servers
+	assert.equal(parseDay('2026-02-01T23:59', 'x'), '2026-02-01');
+	assert.equal(parseDay('2026-02-01 00:00:00', 'x'), '2026-02-01');
+	const moment = new Date(2026, 1, 1, 0, 30);
+	assert.equal(parseDay(moment.toISOString(), 'x'), '2026-02-01');
+
+	for (const value of ['5', '2026', '2026-02', '31.02.2026', '01.02.26', '01/02/2026', '2/1/2026', 'max@example.org 12', '2026-02-30T10:00', '2026-02-01T25:00', '2026-01-01, 2026-02-01', '']) {
+		assert.throws(() => parseDay(value, 'msg.from'), (err) => err.code === 'CONFIG' && /msg\.from/.test(err.message), value);
+	}
+	// Ein Zeitstempel in Sekunden läge im Januar 1970, und die Bank bekäme einen Abruf über Jahrzehnte.
+	for (const value of [1766400000, 0, 5, 20260201, 1e20, Number.NaN]) {
+		assert.throws(() => parseDay(value, 'msg.from'), (err) => err.code === 'CONFIG', String(value));
+	}
+});
+
 test('daysAgo: zählt Kalendertage, auch über Monats- und Zeitumstellungsgrenzen', () => {
 	assert.equal(daysAgo(0, new Date(2026, 10, 19, 15, 0)), '2026-11-19');
 	assert.equal(daysAgo(30, new Date(2026, 10, 19, 0, 5)), '2026-10-20');
@@ -160,6 +180,54 @@ test('SeenTracker: vergisst sehr alte Buchungen, damit die Datei nicht endlos w�
 	const tracker = new SeenTracker(store, 30);
 	tracker.check('K', [{ id: 'alt', bookingDate: daysAgo(40) }, { id: 'neu', bookingDate: daysAgo(5) }]).commit();
 	assert.deepEqual(Object.keys(store.data.accounts.K.ids), ['neu']);
+});
+
+test('SeenTracker: Was der Abruf umfasst, bleibt gemerkt, auch über die Frist hinaus', () => {
+	const tracker = new SeenTracker(new MemoryStore(), 30);
+	const list = [{ id: 'alt', bookingDate: daysAgo(40) }, { id: 'neu', bookingDate: daysAgo(5) }];
+	const from = daysAgo(50);
+	const first = tracker.check('K', list, { from });
+	assert.equal(first.fresh.length, 2);
+	first.commit();
+	// Bis 0.2.4 kam die alte Buchung bei jedem Abruf noch einmal.
+	for (let run = 0; run < 3; run++) {
+		const next = tracker.check('K', list, { from });
+		assert.deepEqual(next.fresh, []);
+		next.commit();
+	}
+	// Reicht der Abruf nicht mehr so weit zurück, wird sie vergessen: Die Datei wächst nicht endlos.
+	tracker.check('K', [list[1]], { from: daysAgo(10) }).commit();
+	assert.deepEqual(Object.keys(tracker.store.data.accounts.K.ids), ['neu']);
+});
+
+test('SeenTracker: Wird der Zeitraum vergrößert, zählt der ältere Bestand mit „nur merken“ als gemerkt, ohne als ausgegeben', () => {
+	const older = { id: 'älter', bookingDate: daysAgo(60) };
+	const known = { id: 'bekannt', bookingDate: daysAgo(20) };
+	const fresh = { id: 'neu', bookingDate: daysAgo(1) };
+	for (const [skipFirst, expected] of [[true, ['neu']], [false, ['älter', 'neu']]]) {
+		const store = new MemoryStore();
+		const tracker = new SeenTracker(store);
+		tracker.check('K', [known], { skipFirst, from: daysAgo(30) }).commit();
+		tracker.check('K', [known], { skipFirst, from: daysAgo(29) }).commit();
+		assert.equal(store.data.accounts.K.from, daysAgo(30), 'der früheste Tag bleibt, auch wenn der Zeitraum weiterwandert');
+
+		const enlarged = tracker.check('K', [older, known, fresh], { skipFirst, from: daysAgo(90) });
+		assert.deepEqual(enlarged.fresh.map((t) => t.id), expected);
+		enlarged.commit();
+		assert.deepEqual(tracker.check('K', [older, known, fresh], { skipFirst, from: daysAgo(90) }).fresh, []);
+	}
+});
+
+test('SeenTracker: Eine Liste aus 0.2.4 oder früher verschluckt nichts', () => {
+	// Sie kennt den frühesten abgerufenen Tag nicht. Eine Buchung vor der ältesten gemerkten kann deshalb neu sein.
+	const store = new MemoryStore({ version: 1, accounts: { K: { ids: { a: daysAgo(10) } }, LEER: { ids: {} } } });
+	const tracker = new SeenTracker(store);
+	const options = { skipFirst: true, from: daysAgo(30) };
+	const first = tracker.check('K', [{ id: 'a', bookingDate: daysAgo(10) }, { id: 'b', bookingDate: daysAgo(12) }], options);
+	assert.deepEqual(first.fresh.map((t) => t.id), ['b']);
+	first.commit();
+	assert.equal(store.data.accounts.K.from, daysAgo(30));
+	assert.deepEqual(tracker.check('LEER', [{ id: 'x', bookingDate: daysAgo(3) }], options).fresh.map((t) => t.id), ['x']);
 });
 
 test('SeenTracker: eine Liste mit unbekanntem Aufbau ist ein Fehler, kein Neuanfang', () => {

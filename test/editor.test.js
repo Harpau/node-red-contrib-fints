@@ -105,6 +105,33 @@ test('fints-config: Eingabeprüfung für BLZ, URL und Zahlenfelder', () => {
 	assert.equal(defaults.approvalTimeout.validate('9'), false, 'die Laufzeit wartet mindestens 10 Sekunden');
 	assert.equal(defaults.approvalTimeout.validate('0'), false);
 	assert.equal(defaults.approvalTimeout.validate(''), false);
+	assert.match(defaults.approvalTimeout.validate('9', {}), /mindestens 10 Sekunden/, 'Node-RED zeigt den Text als Hinweis');
+});
+
+test('Pflichtfelder: Der Dialog markiert sie, und die Meldungen nennen sie, wie sie im Formular heißen', () => {
+	for (const [type, file] of [['fints-config', 'fints-config.html'], ['fints-request', 'fints-request.html']]) {
+		const { registered, template } = loadEditorFile(file);
+		const { defaults, credentials = {}, category } = registered[type];
+		const prefix = category === 'config' ? 'node-config-input-' : 'node-input-';
+		const fields = Object.entries({ ...defaults, ...credentials });
+		const checked = fields.filter(([, field]) => field.required || field.validate);
+		for (const [name, { label }] of checked) {
+			const shown = new RegExp(`<label for="${prefix}${name}"><i [^>]*></i> ([^<]+)</label>`).exec(template(type));
+			assert.equal(label, shown && shown[1], name);
+		}
+		assert.deepEqual(
+			fields.filter(([, field]) => field.required).map(([name]) => name),
+			type === 'fints-config' ? ['blz', 'url', 'productId', 'userId', 'pin'] : ['bank'],
+		);
+	}
+});
+
+test('Die Debug-Option sagt, dass Kontodaten ins Log kommen, im Formular und in der Hilfe', () => {
+	const { template, help } = loadEditorFile('fints-config.html');
+	assert.match(template('fints-config'), /Im Log stehen dann auch Kontonummern, Namen und Umsätze/);
+	assert.ok(help('fints-config'));
+	const html = fs.readFileSync(path.join(__dirname, '..', 'nodes', 'fints-config.html'), 'utf8');
+	assert.match(html.slice(html.indexOf('data-help-name')), /<dt>FinTS-Nachrichten ins Node-RED-Log schreiben<\/dt>/);
 });
 
 // ---------------------------------------------------------------- Dialog des Bankzugangs

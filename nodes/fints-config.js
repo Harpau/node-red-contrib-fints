@@ -14,6 +14,14 @@ module.exports = function (RED) {
 		return Number.isInteger(number) && number > 0 ? number : undefined;
 	}
 
+	/**
+	 * Eine Angabe aus dem Bankzugang, ohne Leerzeichen am Rand – die Bibliothek schickt sie auch so. NFC: Ein Umlaut
+	 * aus zwei Zeichen (a und Trema, etwa aus einem Dateinamen unter macOS) käme bei der Bank nicht als „ä“ an.
+	 */
+	function text(value) {
+		return String(value === undefined || value === null ? '' : value).trim().normalize('NFC');
+	}
+
 	function FintsConfigNode(n) {
 		RED.nodes.createNode(this, n);
 		const node = this;
@@ -34,15 +42,13 @@ module.exports = function (RED) {
 			settings: {
 				blz: String(n.blz || '').replace(/\s+/g, ''),
 				url: String(n.url || '').trim(),
-				productId: String(credentials.productId || '').trim(),
+				productId: text(credentials.productId),
 				productVersion: pkg.version,
-				userId: String(credentials.userId || '').trim(),
-				pin: credentials.pin || '',
-				customerId: String(n.customerId || '').trim(),
+				userId: text(credentials.userId),
+				pin: text(credentials.pin),
+				customerId: text(n.customerId),
 				tanMethodId: positiveInt(n.tanMethodId),
-				// NFC: Ein Umlaut aus zwei Zeichen (a und Trema, etwa aus einem Dateinamen unter macOS) käme bei der
-				// Bank nicht als „ä“ an.
-				tanMediaName: String(n.tanMediaName || '').trim().normalize('NFC'),
+				tanMediaName: text(n.tanMediaName),
 				approvalTimeout: positiveInt(n.approvalTimeout) || 300,
 				debug: !!n.debug,
 			},

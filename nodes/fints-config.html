@@ -235,21 +235,33 @@
 
         RED.nodes.registerType('fints-config', {
             category: 'config',
+            // label: So heißt das Feld in den Meldungen des Editors; ohne nennt er den internen Namen.
             defaults: {
                 name: { value: '' },
-                blz: { value: '', required: true, validate: RED.validators.regex(/^\s*\d{8}\s*$/) },
-                url: { value: '', required: true, validate: RED.validators.regex(/^\s*https:\/\/\S+\s*$/i) },
+                blz: { value: '', label: 'Bankleitzahl', required: true, validate: RED.validators.regex(/^\s*\d{8}\s*$/) },
+                url: { value: '', label: 'FinTS-URL', required: true, validate: RED.validators.regex(/^\s*https:\/\/\S+\s*$/i) },
                 customerId: { value: '' },
-                tanMethodId: { value: '', validate: RED.validators.regex(/^\s*\d*\s*$/) },
+                tanMethodId: { value: '', label: 'TAN-Verfahren', validate: RED.validators.regex(/^\s*\d*\s*$/) },
                 tanMediaName: { value: '' },
                 // mindestens 10 Sekunden, wie die Laufzeit es verlangt
-                approvalTimeout: { value: 300, validate: function (v) { return /^\s*\d+\s*$/.test(v) && Number(v) >= 10; } },
+                approvalTimeout: {
+                    value: 300,
+                    label: 'Freigabe',
+                    validate: function (v, opt) {
+                        if (/^\s*\d+\s*$/.test(v) && Number(v) >= 10) {
+                            return true;
+                        }
+                        return opt ? 'Freigabe: mindestens 10 Sekunden' : false;
+                    }
+                },
                 debug: { value: false }
             },
+            // required: Der Dialog markiert ein leeres Feld. Als fehlerhaft gilt der Bankzugang deshalb nicht, denn
+            // außerhalb des Dialogs kennt der Editor die Zugangsdaten nicht; die Laufzeit meldet dann CONFIG.
             credentials: {
-                productId: { type: 'text' },
-                userId: { type: 'text' },
-                pin: { type: 'password' }
+                productId: { type: 'text', label: 'Produkt-ID', required: true },
+                userId: { type: 'text', label: 'Benutzerkennung', required: true },
+                pin: { type: 'password', label: 'PIN', required: true }
             },
             label: function () {
                 return labelOf(this);
@@ -271,12 +283,15 @@
         .fints-config-choice { display: flex; align-items: center; gap: 4px; padding-right: 6px; box-sizing: border-box; }
         .fints-config-choice > label:first-child { flex: 0 0 150px; margin-bottom: 0; }
         .fints-config-choice > input[type="text"],
-        .fints-config-choice > select { flex: 1 1 0; min-width: 0; width: auto; margin-bottom: 0; }
+        .fints-config-choice > select { flex: 1 1 0; min-width: 0; width: 0; margin-bottom: 0; }
         /* Die Übernahme der Produkt-ID ist eine Nebensache neben dem Feld, kein zweites Feld. */
         .fints-config-choice > select#fints-config-productId-choice { flex: 0 1 180px; }
         .fints-config-note { margin: -6px 6px 12px 154px; font-size: 12px; opacity: 0.8; }
         /* zwei Klassen: Node-RED begrenzt .form-tips im Dialog auf 450px, mit ebenso starker Regel */
         .form-tips.fints-config-tips { max-width: none; margin: 0 6px 12px 0; }
+        /* Node-RED macht den Dialog mindestens so breit wie den längsten Inhalt in einer Zeile. Texte, die umbrechen
+           können, zählen dafür nicht; sonst ragt der Dialog in einem schmalen Fenster aus seinem Rahmen. */
+        .fints-config-note, .fints-config-tips { contain: inline-size; }
     </style>
     <div class="form-row fints-config-row">
         <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
@@ -327,8 +342,10 @@
     <div class="form-row fints-config-row">
         <label>&nbsp;</label>
         <input type="checkbox" id="node-config-input-debug" style="display: inline-block; width: auto; vertical-align: top;">
-        <label for="node-config-input-debug" style="width: auto;">FinTS-Nachrichten ins Node-RED-Log schreiben (PIN, TAN, Benutzerkennung und Produkt-ID werden geschwärzt)</label>
+        <label for="node-config-input-debug" style="width: auto;">FinTS-Nachrichten ins Node-RED-Log schreiben</label>
     </div>
+    <div class="fints-config-note">Nur zur Fehlersuche: Im Log stehen dann auch Kontonummern, Namen und Umsätze. PIN, TAN,
+        Produkt-ID und die Kennungen des Zugangs werden geschwärzt.</div>
 </script>
 
 <script type="text/html" data-help-name="fints-config">
@@ -352,9 +369,12 @@
             verschiedene, stehen sie neben dem Feld zur Auswahl. Das Feld bleibt frei überschreibbar.</dd>
         <dt>Benutzerkennung / PIN</dt>
         <dd>Die Zugangsdaten des Online-Bankings, bei VR-Banken VR-NetKey oder Alias.
-            Sie werden als Node-RED-Credentials gespeichert und nicht mit Flows exportiert.</dd>
+            Sie werden wie die Produkt-ID als Node-RED-Credentials gespeichert und nicht mit Flows exportiert.
+            Zeichen, die FinTS nicht übertragen kann (etwa <code>€</code>), meldet der Node, statt die PIN
+            verfälscht zu senden.</dd>
         <dt>Kunden-ID</dt>
-        <dd>Nur ausfüllen, wenn die Bank eine von der Benutzerkennung abweichende Kunden-ID verlangt.</dd>
+        <dd>Nur ausfüllen, wenn die Bank eine von der Benutzerkennung abweichende Kunden-ID verlangt. Sie steht
+            im Flow und wird, anders als Benutzerkennung und PIN, mit ihm exportiert.</dd>
         <dt>TAN-Verfahren</dt>
         <dd>Nicht festlegen (leer lassen): Erlaubt die Bank dem Zugang genau ein Verfahren oder genau eines
             mit App-Freigabe, wählt der Node es selbst. Sonst das Verfahren wählen oder seine Nummer
@@ -371,7 +391,18 @@
         <dt>Freigabe</dt>
         <dd>So lange wartet ein Abruf auf die Freigabe in der Banking-App, bevor er mit einem Fehler endet.
             Mindestens 10 Sekunden.</dd>
+        <dt>FinTS-Nachrichten ins Node-RED-Log schreiben</dt>
+        <dd>Nur zur Fehlersuche und nur vorübergehend einschalten. Im Log steht dann alles, was Node und Bank
+            austauschen, auch Kontonummern, Namen, Salden und Umsätze. PIN, TAN, Produkt-ID, Benutzerkennung,
+            Kunden-ID und Kundensystem-ID werden durch <code>***</code> ersetzt. Ein Log vor dem Weitergeben
+            durchsehen.</dd>
     </dl>
+    <h3>Angaben aus Umgebungsvariablen</h3>
+    <p>Statt eines Werts nimmt jedes Textfeld den Namen einer Umgebungsvariablen an, auch die PIN:
+        <code>${FINTS_PIN}</code>. So müssen die Zugangsdaten nicht in Node-RED stehen, etwa in einem
+        Container. Die Variable muss beim Start von Node-RED gesetzt sein. Fehlt sie bei einer Angabe, die der
+        Node für die Anmeldung braucht, endet der Abruf mit <code>CONFIG</code>, ohne dass sich der Node bei der
+        Bank anmeldet.</p>
     <h3>Auswahl von TAN-Verfahren und TAN-Medium</h3>
     <p>Welche TAN-Verfahren die Bank dem Zugang erlaubt, erfährt der Node bei der ersten Anmeldung. Er legt
         es gleich ab, auch wenn der Abruf danach mit einem Fehler endet, etwa weil mehrere Verfahren in

@@ -277,6 +277,63 @@ test('Konto, Zeitraum per Nachricht; ungültiges Datum führt ohne Bankkontakt z
 	assert.equal(t.nodeStatus.at(-1).fill, 'red');
 });
 
+test('msg.account als Zahl oder als Konto, wie der Node es ausgibt', async () => {
+	const t = await start();
+	await t.run({ account: 654321 });
+	assert.deepEqual(t.out.map((m) => m.topic), [SPAR], 'bis 0.2.4 rief eine Zahl alle Konten ab');
+	await t.run({ account: t.out[0].account });
+	await t.run({ account: { iban: GIRO } });
+	await t.run({ account: { accountNumber: '0000654321' } });
+	assert.deepEqual(t.out.map((m) => m.topic), [SPAR, SPAR, GIRO, SPAR]);
+	assert.deepEqual(t.errors, []);
+
+	// Leer heißt weiter: das eingestellte Konto, hier alle.
+	for (const account of ['', ' ', null, undefined]) {
+		const before = t.out.length;
+		await t.run({ account });
+		assert.equal(t.out.length, before + 2);
+	}
+});
+
+test('msg.account, das kein Konto nennt: Fehler CONFIG ohne Kontakt zur Bank statt aller Konten', async () => {
+	const t = await start();
+	const wrong = [{}, { name: 'Girokonto' }, [GIRO, SPAR], true, 12.5, -1, { key: {} }];
+	for (const account of wrong) {
+		await t.run({ account });
+	}
+	assert.equal(t.errors.length, wrong.length);
+	assert.ok(t.errors.every((m) => m.fintsError.code === 'CONFIG' && /msg\.account/.test(m.error.message)));
+	assert.equal(t.bank.requests.length, 0);
+	assert.deepEqual(t.out, []);
+});
+
+test('msg.from und msg.to bleiben beim Umsatzabruf nicht in der Ausgabe – ein Mail-Node läse msg.to als Empfänger', async () => {
+	let t = await start({}, { account: GIRO });
+	await t.run({ to: '2026-11-30' });
+	for (const msg of [...t.out, ...t.status]) {
+		assert.ok(!('from' in msg) && !('to' in msg));
+	}
+	assert.deepEqual(t.out[0].range, { from: '2026-11-01', to: '2026-11-30' });
+
+	// Beim Kontostand sind es keine Angaben für diesen Node: Wer dort einen Empfänger mitgibt, behält ihn.
+	const bank = t.bank;
+	await helper.unload();
+	t = await start(bank, { operation: 'balance', account: GIRO });
+	await t.run({ from: 'node-red@example.org', to: 'erika@example.org' });
+	assert.equal(t.out[0].to, 'erika@example.org');
+	assert.equal(t.out[0].from, 'node-red@example.org');
+});
+
+test('nur neue Buchungen, Bestand nur merken: ein größerer Zeitraum gibt den älteren Bestand nicht aus', async () => {
+	const t = await start({}, { onlyNew: true, skipFirst: true, account: GIRO });
+	await t.run({ from: '2026-11-10' });
+	t.bank.entries[GIRO].push({ date: '2026-11-15', amount: 9.99, name: 'Erstattung', iban: 'DE44500105175407324931', purpose: 'Gutschrift', ref: 'R-1005' });
+	await t.run({ from: '2026-11-01' });
+	assert.deepEqual(t.out.map((m) => m.payload.map((p) => p.purpose)), [['Gutschrift']]);
+	assert.equal(t.status.at(-1).payload.accounts[0].fetched, 5);
+	assert.equal(JSON.parse(fs.readFileSync(path.join(stateDir, 'seen-req.json'), 'utf8')).accounts[GIRO].from, '2026-11-01');
+});
+
 test('Kontostand', async () => {
 	const t = await start({}, { operation: 'balance' });
 	await t.run();
@@ -552,6 +609,34 @@ test('Node ohne Bankzugang meldet einen Fehler', async () => {
 	helper.getNode('req').receive({});
 	await until(() => errors.length === 1);
 	assert.match(errors[0].error.message, /Kein Bankzugang/);
+	assert.deepEqual(errors[0].fintsError, { code: 'CONFIG' });
+});
+
+test('PIN, die sich nicht übertragen lässt, oder eine fehlende Umgebungsvariable: Fehler CONFIG statt eines Fehlversuchs', async () => {
+	const pins = { '12€45': /PIN \(enthält Zeichen/, '${FINTS_TEST_GIBT_ES_NICHT}': /PIN \(die eingetragene Umgebungsvariable gibt es nicht/ };
+	for (const [pin, expected] of Object.entries(pins)) {
+		const t = await start({}, {}, { bank: { ...credentials.bank, pin } });
+		await t.run();
+		assert.equal(t.errors[0].fintsError.code, 'CONFIG');
+		assert.match(t.errors[0].error.message, expected);
+		assert.ok(!t.errors[0].error.message.includes(pin), 'die Meldung nennt die PIN nicht');
+		assert.equal(t.bank.requests.length, 0);
+		await helper.unload();
+	}
+});
+
+test('PIN aus einer Umgebungsvariablen, mit Zeilenende und einem Umlaut aus zwei Zeichen', async () => {
+	// So kommt sie etwa aus einer Datei, die Docker als Secret einbindet.
+	process.env.FINTS_TEST_PIN = 'Ba\u0308r12345\n';
+	try {
+		const t = await start({ pin: 'Bär12345' }, { account: GIRO }, { bank: { ...credentials.bank, pin: '${FINTS_TEST_PIN}' } });
+		await t.run();
+		assert.deepEqual(t.errors, []);
+		assert.equal(t.bank.failedLogins, 0);
+		assert.equal(t.out.length, 1);
+	} finally {
+		delete process.env.FINTS_TEST_PIN;
+	}
 });
 
 test('unvollständiger Bankzugang: Fehler nennt die fehlenden Angaben', async () => {
@@ -583,6 +668,33 @@ test('TAN-Verfahren mit Eingabe: Anforderung am zweiten Ausgang, Antwort per msg
 	await tick(50);
 	assert.equal(t.bank.requests.length, requests);
 	assert.ok(t.warnings.some((w) => /kein Auftrag/.test(w)));
+});
+
+test('unbrauchbare TAN: geht nicht an die Bank, und der Node wartet weiter', async () => {
+	const t = await start({ loginNeedsApproval: true, tan: '012345', tanMethods: [{ id: 962, name: 'Smart-TAN plus manuell', decoupled: false }] }, { account: GIRO });
+	t.trigger();
+	await until(() => t.states().includes('tan-required'));
+	const requests = t.bank.requests.length;
+	for (const tan of [12345, '', '  ', null, {}, true, -123456, 1234.56]) {
+		t.node.receive({ tan });
+	}
+	await until(() => t.warnings.length === 8);
+	assert.ok(t.warnings.every((w) => /^msg\.tan .*An die Bank ging nichts/.test(w)));
+	assert.match(t.warnings[0], /führende Nullen/);
+	assert.ok(!t.warnings.some((w) => w.includes('12345')), 'die TAN steht nicht in der Warnung');
+	assert.equal(t.bank.requests.length, requests);
+
+	t.node.receive({ tan: ' 012345 ' });
+	await until(() => t.states().includes('done'));
+	assert.equal(t.out.length, 1);
+	assert.deepEqual(t.errors, []);
+
+	// Auch ohne wartenden Auftrag löst eine leere TAN keinen Abruf aus.
+	const after = t.bank.requests.length;
+	t.node.receive({ tan: '' });
+	await tick(50);
+	assert.equal(t.bank.requests.length, after);
+	assert.match(t.warnings.at(-1), /kein Auftrag/);
 });
 
 test('TAN-Medium aus dem Bankzugang: steht schon in der Anmeldung, der Umlaut als ein Zeichen', async () => {

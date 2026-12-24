@@ -1,5 +1,63 @@
 # Änderungen
 
+## 0.2.5-beta.1 – 2026-12-24
+
+Testfassung, nicht veröffentlicht. Sie behebt, was bei einer Durchsicht des ganzen Pakets aufgefallen ist: Angaben,
+die der Node falsch las oder stillschweigend überging. Am Gespräch mit der Bank ändert sie nichts; die Bibliothek
+lib-fints bleibt bei 1.7.0. Gelaufen ist sie nur gegen die simulierte Bank.
+
+**Wer von 0.2.4 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der gespeicherte
+Stand bleiben; eine neue Erstanmeldung ist nicht nötig. Was sich für bestehende Flows ändern kann, steht unten.
+
+### Behoben
+
+- **Datum:** `msg.from = "01.02.2026"` galt als 2. Januar, `"5"` als 1. Mai 2001 und ein Zeitstempel in Sekunden als
+  Tag im Januar 1970, jeweils ohne Meldung. Der Node liest jetzt `2026-02-01`, `01.02.2026`, ISO-Zeitpunkte, ein
+  Date und Zeitstempel in Millisekunden; alles andere endet mit `CONFIG`
+- **Konto:** Eine Zahl oder ein Kontoobjekt in `msg.account` überging der Node und rief das eingestellte oder alle
+  Konten ab, bei manchen Banken mit je einer Freigabe. Beides gilt jetzt als Konto; was kein Konto nennt, endet mit
+  `CONFIG`, ohne Kontakt zur Bank
+- **PIN:** Eine PIN mit Zeichen, die FinTS nicht übertragen kann (etwa `€`), ging verfälscht hinaus und zählte bei
+  der Bank als Fehlversuch, ebenso der Text `${NAME}`, wenn es die Umgebungsvariable nicht gibt. Beides endet jetzt
+  mit `CONFIG`, bevor sich der Node anmeldet; dasselbe gilt für Benutzerkennung, Produkt-ID und Kunden-ID. Ein
+  Zeilenende am Rand der PIN, wie es Dateien mit Geheimnissen oft mitbringen, stört nicht mehr
+- **TAN:** Eine TAN als Zahl verliert führende Nullen und wurde abgelehnt. Eine Zahl mit weniger als sechs Stellen
+  schickt der Node nicht mehr ab; er warnt und wartet weiter. Eine leere `msg.tan` löste einen Abruf aus, jetzt
+  nicht mehr
+- **„Nur Buchungen ausgeben, die noch nicht ausgegeben wurden“:** Bei einem Zeitraum von mehr als 800 Tagen kamen die
+  ältesten Buchungen bei jedem Abruf noch einmal. Und mit „Beim ersten Abruf nichts ausgeben, nur merken“ gab der
+  Node nach einer Vergrößerung des Zeitraums den älteren Bestand als neu aus
+- **Ohne Bankzugang** fehlte dem Fehler `msg.fintsError`; er trägt jetzt den Code `CONFIG`
+- **`msg.from` und `msg.to`** blieben beim Umsatzabruf in den Ausgangsnachrichten. Ein Mail-Node dahinter konnte
+  `msg.to` als Empfänger nehmen. Der Zeitraum steht weiter in `msg.range`
+
+### Debug-Log
+
+- Auch die Kundensystem-ID, an der die Bank die Installation wiedererkennt, ist jetzt geschwärzt, schon in der
+  Antwort, mit der die Bank sie zuteilt
+- Der Dialog des Bankzugangs sagt bei der Option, dass Kontonummern, Namen und Umsätze im Log stehen; der Hilfetext
+  beschreibt sie
+
+### Dialog und Beschreibungen
+
+- Leere Produkt-ID, Benutzerkennung und PIN markiert der Dialog des Bankzugangs, und die Meldungen des Editors nennen
+  die Felder, wie sie im Formular heißen, statt `blz` und `url`
+- In einem schmalen Browserfenster ragten die Felder des Bankzugangs rechts aus dem Dialog; das ist behoben
+- Hilfe und README beschreiben, was bisher fehlte: Zugangsdaten aus Umgebungsvariablen, die Felder von Konto,
+  Kontostand und Status, die Einstellungen des Nodes, ein eigenes `credentialSecret`
+- Die README beginnt mit dem Nutzen und einer englischen Zusammenfassung; was wann gegen welche Bank gelaufen ist,
+  steht unter *Grenzen*
+
+### Was sich für bestehende Flows ändern kann
+
+- Andere Schreibweisen eines Datums, die `new Date()` richtig las (etwa `2026/01/31` oder der Text eines Date),
+  enden jetzt mit `CONFIG`
+- Leitet ein Flow die Ausgabe eines FinTS-Nodes in einen zweiten, gilt dort jetzt das Konto des ersten. Gehört der
+  zweite zu einer anderen Bank, endet er mit `ACCOUNT`; dann `msg.account` dazwischen löschen. Ein mitgegebener
+  Zeitraum gilt für den zweiten nicht mehr
+- Wie weit frühere Abrufe zurückreichten, weiß der Node erst nach dem ersten Abruf mit dieser Fassung. Wer „nur
+  merken“ benutzt und den Zeitraum vergrößern will, ruft deshalb vorher einmal mit dem bisherigen ab
+
 ## 0.2.4 – 2026-12-12
 
 Hebt die Bibliothek lib-fints, über die der Node mit der Bank spricht, von 1.6.0 auf 1.7.0. Anlass: 1.7.0

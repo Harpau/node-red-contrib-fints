@@ -85,6 +85,15 @@ vorbereitet werden soll, hat er mit „Ja, pushen“ geantwortet; beides ist am 
 auf sein Ja Push, Tag und Release und `npm publish` durch ihn selbst (siehe „Veröffentlichung“, „So lief
 0.2.4“). Mit dem fertigen Paket 0.2.4 ist gegen keine echte Bank abgerufen worden; gelaufen ist dort die
 Testfassung, von der es sich nur in Versionsnummer und README unterscheidet.
+Der Arbeitsstand ist 0.2.5-beta.1 vom 24.12.2026, eine Testfassung: nicht gepusht, nicht veröffentlicht, gegen
+keine echte Bank gelaufen. Sie ist aus einer Durchsicht des ganzen Pakets hervorgegangen, die der Nutzer verlangt
+hat („ausschließlich lesend“, mit Vorschlägen); mit „0.2.5 beginnen“ hat er das erste von drei vorgeschlagenen
+Paketen freigegeben. Sie weist Angaben ab, die der Node bisher falsch las oder überging: Datum (`parseDay` liest
+nur Schreibweisen mit einer einzigen Lesart), Konto (`accountSelector`), TAN (`readTan`), PIN und Kennungen
+(`unusableValue` in `lib/session.js`). „Nur neue Buchungen“ behält, was der Abruf umfasst, und merkt sich den
+frühesten abgerufenen Tag (`from`). Die Kundensystem-ID ist in der Debug-Ausgabe geschwärzt, der Dialog markiert
+leere Pflichtfelder, Hilfe und README sind ergänzt. Welche Nachrichten an die Bank gehen, ändert sich nicht. Die
+beiden anderen Pakete stehen unter „Offene Punkte“.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0, dreimal
 mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Achtmal gegen dieselbe VR-Bank: am 29.11.2026
@@ -174,6 +183,10 @@ keiner übersprungen (Lauf 49002014277; Node.js 18.20.8, 20.20.2, 22.23.5, 24.22
 alle sieben Kombinationen grün, je 205 Tests, keiner übersprungen (Lauf 49004827036, dieselben Fassungen), im
 Log nachgesehen.
 
+Seit 0.2.5-beta.1 sind es 220 Tests. Sie liefen am 24.12.2026 lokal unter macOS mit Node.js 26.12.1 und Node-RED
+5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.20 und 3.1.15; in der CI noch
+nicht. Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
+
 ## Regeln ohne Ausnahme
 
 1. **Kein Kontakt zu einer echten Bank.** Tests, Skripte und Claude-Sitzungen sprechen nur mit der Testbank,
@@ -223,7 +236,10 @@ Log nachgesehen.
   zur Auswahl (`prepareTanChoice`): eine Auswahl vor dem Eingabefeld, gespeichert wird weiter, was im Feld
   steht (`showChoice`, `bindChoice`).
 - `nodes/fints-request.*` – der sichtbare Node „FinTS“. Dünn: Eingaben prüfen, Session aufrufen, Nachrichten
-  und Status erzeugen, bereits ausgegebene Buchungen merken.
+  und Status erzeugen, bereits ausgegebene Buchungen merken. Was keine TAN sein kann, geht nicht an die Bank
+  (`readTan`), denn eine falsche TAN zählt dort als Fehlversuch; eine Nachricht mit `msg.tan` löst nie einen Abruf
+  aus, auch nicht mit einer leeren. `msg.account` nimmt auch das Konto an, das der Node selbst ausgibt; nennt es
+  keines, ist das ein Fehler, nicht „alle Konten“ (`accountSelector`).
 - `lib/session.js` – die eigentliche Logik je Bankzugang: Erstanmeldung in zwei Schritten, Wahl des
   TAN-Verfahrens, Warten auf Freigabe, Anmeldesperre, dauerhafte Ablage der Bankdaten. Alle Aufrufe laufen
   nacheinander, auch über eine Zeitüberschreitung oder ein Deploy hinweg. Jede Anfrage geht an die
@@ -237,7 +253,9 @@ Log nachgesehen.
   `bankingInformation` steht. `tanOptions()` liest daraus die Auswahl für den Editor, ohne etwas zu ändern
   und ohne die Bank zu fragen; ein Stand ohne das Feld, wie 0.2.2 ihn ablegt, genügt ihr.
 - `lib/normalize.js` – Buchungen in flache JSON-Objekte umformen, stabile IDs berechnen, Datumsumrechnung,
-  `SeenTracker` für „nur neue Buchungen“. Eine beschädigte Liste oder eine mit unbekanntem Aufbau ist ein
+  `SeenTracker` für „nur neue Buchungen“. Er vergisst Buchungen nach 800 Tagen, aber keine, die der Abruf noch
+  umfasst, und führt je Konto den frühesten abgerufenen Tag (`from`, seit 0.2.5): Mit „nur merken“ zählt, was davor
+  liegt, als Bestand. Fehlt `from` (Liste aus einer früheren Fassung), verschluckt er nichts. Eine beschädigte Liste oder eine mit unbekanntem Aufbau ist ein
   Fehler; der Node prüft das vor dem Kontakt zur Bank (`verify`) und meldet `STORAGE`. Als leer behandelt,
   kämen alle Buchungen noch einmal oder würden mit „beim ersten Abruf nur merken“ verschluckt.
 - `lib/answer.js` – Antworten der Bank, die keine lesbare FinTS-Nachricht sind. Der Node liest jede Antwort
@@ -246,7 +264,9 @@ Log nachgesehen.
   Umleitung. Er merkt sich, mit welchen Fehlern der Austausch einer Nachricht gescheitert ist
   (`exchangeFailed`). Dafür greift er in `fetch` ein, aber nur für den einen Aufruf, mit dem die Bibliothek
   eine Nachricht abschickt (`withWatchedFetch`); siehe „Eigenheiten von lib-fints“. Über denselben Eingriff
-  legt der Aufrufer fest, was hinausgeht (`prepare`) und wohin (`address`), und jede Anfrage geht mit
+  legt der Aufrufer fest, was hinausgeht (`prepare`) und wohin (`address`), und erfährt jede FinTS-Nachricht der
+  Bank, bevor die Bibliothek sie ausgibt (`received`; so ist auch eine eben zugeteilte Kundensystem-ID schon in der
+  Debug-Ausgabe geschwärzt). Jede Anfrage geht mit
   `redirect: 'manual'` hinaus: Einer Umleitung folgt `fetch` dann nicht. Bis 0.2.3 wies `refusal` auch ab,
   woran der Dekoder von lib-fints 1.6.0 hängen blieb; mit 1.7.0 ist das entfallen.
 - `lib/envelope.js` – Signatur- und Verschlüsselungskopf ausgehender Nachrichten. `standardEnvelope` füllt
@@ -310,7 +330,9 @@ Log nachgesehen.
   (`fakePage`: `val`, `text`, `show`, `hide`, `toggle`, `empty`, `append`, `on`, `trigger`, `$.getJSON` mit
   `done` und `always`). Benutzt das Skript mehr von jQuery, muss `fakePage` es lernen. Wie der Dialog
   aussieht, zeigt nur ein Browser; nach Änderungen am Formular deshalb in einem Node-RED mit leerem
-  Benutzerverzeichnis gegen die Testbank ansehen (siehe „Veröffentlichung“, Testpaket 0.2.3-beta.1).
+  Benutzerverzeichnis gegen die Testbank ansehen (siehe „Veröffentlichung“, Testpaket 0.2.3-beta.1), auch in
+  einem schmalen Fenster (1200 px): Node-RED macht den Dialog mindestens so breit wie die längste Zeile, und Texte
+  ohne `contain: inline-size` (`.fints-config-note`, `.fints-config-tips`) schieben die Felder aus dem Rahmen.
 - Neue Einstellungen und Nachrichteneigenschaften immer zusammen ändern: Laufzeit, Editor-HTML mit Hilfetext,
   README, Tests, `CHANGELOG.md`.
 - Tests mit `node:test`. Neues Bankverhalten wird in `test/fake-bank.js` nachgebildet, lib-fints wird nicht
@@ -1255,7 +1277,8 @@ und seine Testfassung tragen 1.7.0):
 - Die Debug-Ausgabe der Bibliothek geht über `console.log`, bei einer nicht dekodierbaren Antwort auch über
   `console.error`. PIN und TAN lässt sie seit 1.5.4 selbst weg. `lib/redact.js` ersetzt trotzdem die
   Methoden der Konsole, solange ein Bankaufruf mit Debug-Option läuft, und schwärzt darin PIN, TAN,
-  Benutzerkennung, Kunden-ID und Produkt-ID. Ersetzt anderer Code die Konsole in dieser Zeit selbst, kann er
+  Benutzerkennung, Kunden-ID, Produkt-ID und seit 0.2.5 die Kundensystem-ID (`_confidential`, `_hideNewSystemId` in
+  `lib/session.js`). Ersetzt anderer Code die Konsole in dieser Zeit selbst, kann er
   den Eingriff verdrängen;
   dann warnt der Node im Log (`onDisplaced`), verhindern kann er es nicht. Beim Zurücksetzen nimmt er nur
   zurück, was noch sein eigener Eingriff ist.
@@ -1479,6 +1502,13 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
+- 0.2.5-beta.1 (siehe „Stand“): Offen sind ein Abruf des Nutzers gegen seine Banken, der Push und alles Weitere
+  nach „Veröffentlichung“, jeweils auf sein Ja. Vorgeschlagen und nicht begonnen sind die beiden anderen Pakete der
+  Durchsicht vom Dezember 2026: weitere Angaben der Bank zu Buchungen und Saldo (Paket 2), und eine Freigabe je
+  Abruf statt je Konto (Paket 3; Weg dazu unten, „Jedes Konto wird in einem eigenen Dialog abgerufen“).
+- Eine nicht gesetzte Umgebungsvariable beim TAN-Verfahren meldet der Node nicht; er wählt dann selbst
+  (`positiveInt` in `nodes/fints-config.js`). Ein `Date` gilt in der Zeitzone des Servers: Läuft der in UTC, liegt
+  Mitternacht deutscher Zeit am Vortag. Das steht so in der README.
 - 0.2.4 ist seit dem 12.12.2026 veröffentlicht, und die Veröffentlichung ist abgeschlossen (siehe
   „Veröffentlichung“, „So lief 0.2.4“): „request refresh“ hat der Nutzer am selben Tag ausgelöst, und der
   Katalog der Palette führt die Fassung seit 19:12 UTC. Vereinbart ist danach nichts Weiteres.

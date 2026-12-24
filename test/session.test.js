@@ -1893,6 +1893,53 @@ test('Debug-Ausgabe: auch Benutzerkennung, Kunden-ID und Produkt-ID stehen nicht
 	assert.match(output, /MUSTERMANN/, 'der übrige Nachrichtenverkehr bleibt lesbar');
 });
 
+test('Debug-Ausgabe: Die Kundensystem-ID steht nicht im Log, auch nicht in der Antwort, die sie zuteilt', async () => {
+	// An ihr erkennt die Bank die Installation wieder. Ein Pluszeichen wird in FinTS als ?+ übertragen.
+	for (const systemId of ['SYSTEM-4711', 'SYS+4711']) {
+		const { bank, session, store, ctx } = await setup({ loginNeedsApproval: false, systemId }, { debug: true });
+		const lines = await capturingConsole(['log', 'warn', 'error'], async () => {
+			await session.statements(GIRO, '2026-11-01', undefined, ctx);
+		});
+		const output = lines.join('\n');
+		assert.equal(store.data.bankingInformation.systemId, systemId);
+		assert.match(output, /HISYN/);
+		assert.match(output, /MUSTERMANN/, 'der übrige Nachrichtenverkehr bleibt lesbar');
+		assert.ok(!output.includes('4711'), 'Kundensystem-ID im Log gefunden');
+		// Geschwärzt ist nur die Ausgabe, nicht die Nachricht.
+		assert.equal(bank.requests.at(-1).segments.find((s) => s.header.segId === 'HNSHK').secId.partyId, systemId);
+	}
+	// Teilt die Bank keine zu, steht dort 0: Die Null bleibt überall stehen.
+	const { session, ctx } = await setup({ loginNeedsApproval: false, systemId: null }, { debug: true });
+	const lines = await capturingConsole(['log', 'warn', 'error'], () => session.accounts(ctx));
+	assert.match(lines.join('\n'), /70093400/);
+});
+
+test('Angaben, die sich mit FinTS nicht übertragen lassen: Fehler CONFIG ohne Kontakt zur Bank, der Wert steht nicht in der Meldung', async () => {
+	const cases = [
+		[{ pin: 'geheim€' }, /: PIN \(enthält Zeichen/],
+		[{ pin: 'ge\theim' }, /: PIN \(enthält Zeichen/],
+		[{ pin: '$(FINTS_PIN)' }, /: PIN \(die eingetragene Umgebungsvariable gibt es nicht\)/],
+		[{ userId: '${KENNUNG}', productId: '${PRODUKT}' }, /: Produkt-ID \(die .*\), Benutzerkennung \(die .*\)$/],
+		[{ customerId: 'Kunde–1' }, /: Kunden-ID \(enthält Zeichen/],
+		[{ tanMediaName: '${MEDIUM}' }, /: TAN-Medium \(die eingetragene/],
+	];
+	for (const [settings, expected] of cases) {
+		const { bank, session, ctx } = await setup({}, settings);
+		await assert.rejects(session.accounts(ctx), (err) => {
+			assert.equal(err.code, 'CONFIG');
+			assert.match(err.message, expected);
+			assert.ok(!Object.values(settings).some((value) => err.message.includes(value)));
+			return true;
+		});
+		assert.equal(bank.requests.length, 0);
+	}
+	// Zeichen, die FinTS kennt, sind auch in der PIN erlaubt.
+	const pin = 'Bär?+:\'@$ {x}';
+	const { bank, session, ctx } = await setup({ loginNeedsApproval: false, pin }, { pin });
+	await session.accounts(ctx);
+	assert.equal(bank.failedLogins, 0);
+});
+
 test('der Eingriff in die Konsole besteht nur während der Bankaufrufe, nicht beim Warten auf die Freigabe', async () => {
 	const real = console.log;
 	// Steht für das, was vor dem Eingriff in der Konsole stand; so landet die Debug-Ausgabe nicht im

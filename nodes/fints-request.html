@@ -11,10 +11,10 @@
             color: '#C7E9C0',
             defaults: {
                 name: { value: '' },
-                bank: { value: '', type: 'fints-config', required: true },
+                bank: { value: '', label: 'Bank', type: 'fints-config', required: true },
                 operation: { value: 'transactions' },
                 account: { value: '' },
-                days: { value: 30, validate: RED.validators.regex(/^\s*\d*\s*$/) },
+                days: { value: 30, label: 'Zeitraum', validate: RED.validators.regex(/^\s*\d*\s*$/) },
                 onlyNew: { value: false },
                 skipFirst: { value: false },
                 output: { value: 'array' },
@@ -99,15 +99,31 @@
     <p>Ruft über FinTS Kontoumsätze, Kontostände oder die Kontenliste einer Bank ab. Der Node liest nur,
         Überweisungen sind nicht möglich.</p>
 
+    <h3>Einstellungen</h3>
+    <dl class="message-properties">
+        <dt>Konto</dt>
+        <dd>IBAN oder Kontonummer. Leer: alle Konten des Zugangs, die den Abruf erlauben.</dd>
+        <dt>Zeitraum</dt>
+        <dd>Umsätze der letzten Tage bis heute.</dd>
+        <dt>Nur Buchungen ausgeben, die noch nicht ausgegeben wurden</dt>
+        <dd>Der Node merkt sich jede ausgegebene Buchung, mindestens 800 Tage lang.</dd>
+        <dt>Beim ersten Abruf nichts ausgeben, nur merken</dt>
+        <dd>Der vorhandene Bestand gilt als ausgegeben. Wird der Zeitraum später vergrößert, zählen die
+            Buchungen vor dem bisher frühesten Tag ebenfalls dazu.</dd>
+    </dl>
+
     <h3>Eingang</h3>
     <p>Jede Nachricht löst einen Abruf aus. Läuft noch einer, wird die Nachricht verworfen.</p>
     <dl class="message-properties">
-        <dt class="optional">account <span class="property-type">string</span></dt>
-        <dd>IBAN des Kontos; überschreibt die Einstellung im Node.</dd>
+        <dt class="optional">account <span class="property-type">string | number | object</span></dt>
+        <dd>IBAN oder Kontonummer, oder ein Konto, wie der Node es ausgibt (<code>msg.account</code>, Kontenliste);
+            überschreibt die Einstellung im Node. Nennt die Angabe kein Konto, endet der Abruf mit
+            <code>CONFIG</code>.</dd>
         <dt class="optional">from <span class="property-type">string | number | Date</span></dt>
-        <dd>Erster Tag für den Umsatzabruf, z. B. <code>2026-01-01</code>; überschreibt den Zeitraum im Node.</dd>
+        <dd>Erster Tag für den Umsatzabruf: <code>2026-01-31</code>, <code>31.01.2026</code>, ein ISO-Zeitpunkt,
+            ein Date oder ein Zeitstempel in Millisekunden. Überschreibt den Zeitraum im Node.</dd>
         <dt class="optional">to <span class="property-type">string | number | Date</span></dt>
-        <dd>Letzter Tag für den Umsatzabruf. Ohne Angabe bis heute.</dd>
+        <dd>Letzter Tag für den Umsatzabruf, geschrieben wie <code>from</code>. Ohne Angabe bis heute.</dd>
         <dt class="optional">resync <span class="property-type">boolean</span></dt>
         <dd><code>true</code> verwirft die gespeicherten Bankdaten und meldet sich neu an, etwa nach einem neuen Konto
             oder einem geänderten TAN-Verfahren. Die Bank verlangt dann in der Regel wieder eine Freigabe.
@@ -116,7 +132,8 @@
         <dd><code>true</code> hebt die Anmeldesperre auf, die nach einer abgelehnten Anmeldung greift. Die Nachricht
             löst selbst keinen Abruf aus.</dd>
         <dt class="optional">tan <span class="property-type">string</span></dt>
-        <dd>TAN als Antwort auf eine TAN-Anforderung. Bei App-Freigabe (z. B. VR SecureGo plus) nicht nötig.
+        <dd>TAN als Antwort auf eine TAN-Anforderung, als Text: Eine Zahl verliert führende Nullen. Eine Nachricht mit
+            <code>tan</code> löst nie einen Abruf aus. Bei App-Freigabe (z. B. VR SecureGo plus) nicht nötig.
             Die Nachricht muss diesen Node erreichen, während er wartet; ein vollständiger Deploy bricht das
             Warten ab. Das Beispiel „TAN eingeben“ (Import → Beispiele) bringt dafür ein Formular mit.</dd>
     </dl>
@@ -127,12 +144,23 @@
             <dl class="message-properties">
                 <dt>payload <span class="property-type">array | object</span></dt>
                 <dd><b>Umsätze:</b> je Konto eine Liste von Buchungen, wahlweise jede Buchung als eigene Nachricht.
-                    <b>Kontostand:</b> ein Objekt mit <code>amount</code>, <code>currency</code>, <code>date</code>.
+                    <b>Kontostand:</b> ein Objekt mit <code>iban</code>, <code>amount</code>, <code>currency</code>,
+                    <code>date</code> und, sofern die Bank sie nennt, <code>pending</code> (Saldo der vorgemerkten
+                    Umsätze), <code>creditLimit</code> (Kreditlinie) und <code>available</code> (verfügbarer Betrag).
                     <b>Konten:</b> die Liste der Konten.</dd>
                 <dt>topic <span class="property-type">string</span></dt>
                 <dd>IBAN des Kontos.</dd>
                 <dt>account <span class="property-type">object</span></dt>
-                <dd>Angaben zum Konto (IBAN, BIC, Inhaber, Kontoart).</dd>
+                <dd>Angaben zum Konto, wie in der Kontenliste: <code>key</code> (womit es sich als
+                    <code>msg.account</code> ansprechen lässt: die IBAN, ohne IBAN die Kontonummer),
+                    <code>iban</code>, <code>bic</code>, <code>accountNumber</code>, <code>holder</code>,
+                    <code>type</code>, <code>product</code>, <code>currency</code>. <code>canStatements</code> und
+                    <code>canBalance</code> sagen, ob die Bank Umsätze und Kontostand anbietet.</dd>
+                <dt>count <span class="property-type">number</span></dt>
+                <dd>Beim Umsatzabruf mit einer Nachricht je Konto die Zahl der Buchungen.</dd>
+                <dt>range <span class="property-type">object</span></dt>
+                <dd>Beim Umsatzabruf der abgerufene Zeitraum mit <code>from</code> und, falls angegeben,
+                    <code>to</code>. <code>msg.from</code> und <code>msg.to</code> selbst gibt der Node nicht weiter.</dd>
                 <dt>balance <span class="property-type">object</span></dt>
                 <dd>Beim Umsatzabruf der Schlusssaldo des jüngsten Auszugs, sofern die Bank ihn mitliefert.</dd>
                 <dt>tanMethods <span class="property-type">array</span></dt>
@@ -148,12 +176,17 @@
                 <dt>payload.state <span class="property-type">string</span></dt>
                 <dd><code>approval-required</code>: Bitte in der Banking-App freigeben (z. B. als Push-Nachricht weiterleiten).
                     <code>tan-required</code>: Die Bank erwartet eine TAN in <code>msg.tan</code>.
-                    <code>approved</code>: freigegeben. <code>done</code>: Abruf beendet, mit Anzahl der Buchungen je Konto.
+                    <code>approved</code>: freigegeben. <code>done</code>: Abruf beendet; <code>payload.accounts</code>
+                    nennt beim Umsatzabruf je Konto die Zahl der abgerufenen (<code>fetched</code>) und der ausgegebenen
+                    Buchungen (<code>sent</code>).
                     <code>synchronizing</code>: erste Anmeldung läuft.</dd>
                 <dt>payload.step <span class="property-type">string</span></dt>
                 <dd>Bei einer Freigabe- oder TAN-Anforderung der Anlass: <code>login</code> für die Anmeldung,
-                    <code>order</code> für den Auftrag selbst. <code>payload.bankAnswers</code> nennt die Rückmeldungen
-                    der Bank dazu.</dd>
+                    <code>order</code> für den Auftrag selbst. Dazu <code>payload.challenge</code> (Text der Bank),
+                    <code>payload.tanMethod</code>, <code>payload.tanMedia</code>, <code>payload.timeoutSeconds</code>
+                    (so lange wartet der Node höchstens) und <code>payload.bankAnswers</code> (Rückmeldungen der Bank).
+                    Bei Verfahren mit Lesegerät außerdem <code>payload.hhduc</code> (Flickercode) und
+                    <code>payload.photo</code> (Bild mit <code>mimeType</code> und <code>data</code>).</dd>
             </dl>
         </li>
     </ol>
