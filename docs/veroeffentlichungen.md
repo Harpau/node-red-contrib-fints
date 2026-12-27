@@ -617,4 +617,6 @@ So lief 0.2.5 am 27.12.2026, und was daraus folgt:
   Testbanken abgerufen, mit denselben Prüfungen wie beim Paket: ohne Abweichung, beide Beispiele vorhanden, lib-fints
   1.7.0. Die installierten Dateien gleichen dem Export des Tags, die Abhängigkeiten der Lock-Datei.
 - Flow Library: Der Katalog von 10:02 UTC, abgerufen um 16:39 UTC, führte 0.2.4. Er war da mehr als sechs Stunden alt,
-  wird also nicht immer stündlich neu erzeugt, wie es am 12.12.2026 aussah. „request refresh“ steht noch aus.
+  wird also nicht immer stündlich neu erzeugt, wie es am 12.12.2026 aussah. Der Nutzer hat danach „request refresh“
+  ausgelöst; um 16:44 UTC nannte die Seite des Nodes 0.2.5, der Katalog von 16:54 UTC führt 0.2.5, nachgesehen um
+  16:59 UTC. Damit findet die Palette die Fassung.
