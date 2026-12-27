@@ -85,10 +85,14 @@ vorbereitet werden soll, hat er mit „Ja, pushen“ geantwortet; beides ist am 
 auf sein Ja Push, Tag und Release und `npm publish` durch ihn selbst (siehe „Veröffentlichung“, „So lief
 0.2.4“). Mit dem fertigen Paket 0.2.4 ist gegen keine echte Bank abgerufen worden; gelaufen ist dort die
 Testfassung, von der es sich nur in Versionsnummer und README unterscheidet.
-Der Arbeitsstand ist 0.2.5-beta.1 vom 24.12.2026, eine Testfassung: seit dem Push `7bbad4d..a834ab7` auf GitHub
-(`main`), nicht veröffentlicht, gegen keine echte Bank gelaufen. Sie ist aus einer Durchsicht des ganzen Pakets hervorgegangen, die der Nutzer verlangt
-hat („ausschließlich lesend“, mit Vorschlägen); mit „0.2.5 beginnen“ hat er das erste von drei vorgeschlagenen
-Paketen freigegeben. Sie weist Angaben ab, die der Node bisher falsch las oder überging: Datum (`parseDay` liest
+Der Arbeitsstand ist 0.2.5 vom 27.12.2026: lokal vorbereitet, nicht gepusht, nicht getaggt, nicht veröffentlicht.
+Vorausgegangen ist die Testfassung 0.2.5-beta.1 vom 24.12.2026 (seit dem Push `7bbad4d..a834ab7` auf GitHub, `main`);
+0.2.5 unterscheidet sich davon nur in Versionsnummer und Dokumentation, `lib/` und `nodes/` sind gleich. Vorgeschlagen
+war dem Nutzer, das Testpaket zu installieren, je Bank einmal *Umsätze* oder *Kontostand* abzurufen und auf „nur neue
+Buchungen“ und das Log zu achten; am 27.12.2026 hat er gemeldet: „Es passt alles“. Welche Banken und Abrufe es waren und
+ob „nur neue Buchungen“ eingeschaltet war, hat er nicht gesagt. Die Fassung ist aus einer Durchsicht des ganzen Pakets
+hervorgegangen, die der Nutzer verlangt hat („ausschließlich lesend“, mit Vorschlägen); mit „0.2.5 beginnen“ hat er das
+erste von drei vorgeschlagenen Paketen freigegeben. Sie weist Angaben ab, die der Node bisher falsch las oder überging: Datum (`parseDay` liest
 nur Schreibweisen mit einer einzigen Lesart), Konto (`accountSelector`), TAN (`readTan`), PIN und Kennungen
 (`unusableValue` in `lib/session.js`). „Nur neue Buchungen“ behält, was der Abruf umfasst, und merkt sich den
 frühesten abgerufenen Tag (`from`). Die Kundensystem-ID ist in der Debug-Ausgabe geschwärzt, der Dialog markiert
@@ -96,7 +100,8 @@ leere Pflichtfelder, Hilfe und README sind ergänzt. Welche Nachrichten an die B
 beiden anderen Pakete stehen unter „Offene Punkte“.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0, dreimal
-mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Achtmal gegen dieselbe VR-Bank: am 29.11.2026
+mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Nicht mitgezählt ist die Meldung zu 0.2.5-beta.1 vom
+27.12.2026 („Es passt alles“), weil sie weder Banken noch Abrufe nennt. Achtmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
 Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
 Erstanmeldung, Umsätze, Kontostand, „nur neue Buchungen“), am 07.12.2026 mit 0.2.1-beta.1 (Umsätze,
@@ -1013,8 +1018,8 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- 0.2.5-beta.1 (siehe „Stand“; gebaut und geprüft am 24.12.2026, siehe `docs/veroeffentlichungen.md`): Gepusht ist sie auf Ja des Nutzers, die CI ist grün. Offen sind ein Abruf des Nutzers gegen seine Banken und alles Weitere
-  nach „Veröffentlichung“, jeweils auf sein Ja. Vorgeschlagen und nicht begonnen sind die beiden anderen Pakete der
+- 0.2.5 ist seit dem 27.12.2026 lokal vorbereitet (siehe „Stand“ und `docs/veroeffentlichungen.md`). Offen sind Push mit
+  grüner CI, Tag und Release, `npm publish` durch den Nutzer und „request refresh“, jeweils auf sein Ja. Vorgeschlagen und nicht begonnen sind die beiden anderen Pakete der
   Durchsicht vom Dezember 2026: weitere Angaben der Bank zu Buchungen und Saldo (Paket 2), und eine Freigabe je
   Abruf statt je Konto (Paket 3; Weg dazu unten, „Jedes Konto wird in einem eigenen Dialog abgerufen“).
 - Eine nicht gesetzte Umgebungsvariable beim TAN-Verfahren meldet der Node nicht; er wählt dann selbst

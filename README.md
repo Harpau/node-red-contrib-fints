@@ -15,9 +15,9 @@ Erprobt mit einer VR-Bank (Atruvia), der HypoVereinsbank und einer Sparkasse; wa
 [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die FinTS-Kommunikation
 übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.5-beta.1:** Testfassung, nicht veröffentlicht. Sie weist Angaben ab, die der Node bisher falsch las
-> oder überging (Datum, Konto, PIN, TAN), und ist bisher nur gegen eine simulierte Bank gelaufen. Am Gespräch mit
-> der Bank ändert sie nichts.
+> **Stand 0.2.5:** Weist Angaben ab, die der Node bisher falsch las oder überging (Datum, Konto, PIN, TAN). Am
+> Gespräch mit der Bank ändert die Fassung nichts. Die Testfassung 0.2.5-beta.1 mit demselben Code lief vorher mit
+> echten Bankzugängen ohne Beanstandung.
 
 ## Voraussetzungen
 
@@ -502,14 +502,16 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   „pushTAN 2.0“ und Freigabe in der App, danach *Kontostand* und *Umsätze* ohne weitere Freigabe. Mit den
   fertigen Paketen 0.2.2 und 0.2.3 lief am 10.12.2026 je ein Abruf: 0.2.2 gegen VR-Bank und HypoVereinsbank,
   0.2.3 gegen alle drei. Mit lib-fints 1.7.0 lief am 12.12.2026 je ein Abruf gegen alle drei, mit der
-  Testfassung 0.2.4-beta.1; die Erstanmeldungen liefen alle mit lib-fints 1.6.0. Eine TAN für einen einzelnen
+  Testfassung 0.2.4-beta.1; die Erstanmeldungen liefen alle mit lib-fints 1.6.0. Die Testfassung 0.2.5-beta.1 lief
+  bis zum 27.12.2026 ohne Beanstandung; welche Abrufe es waren, ist nicht festgehalten. Eine TAN für einen einzelnen
   Auftrag ist gegen keine echte Bank gelaufen, das Format
   MT940 auch nicht. lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken, die
   HypoVereinsbank und Sparkassen stehen dort nicht.
 - Nur gegen die simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht vorkommt: die Meldung
   unlesbarer Umsätze oder einer beschädigten Liste der ausgegebenen Buchungen, `msg.resetAuthBlock`, eine
-  Erstanmeldung mit lib-fints 1.7.0 und alles, was 0.2.5 ändert. Mit „nur neue Buchungen“ ist zuletzt 0.2.0 am
-  02.12.2026 gegen die VR-Bank gelaufen.
+  Erstanmeldung mit lib-fints 1.7.0 und die Angaben, die 0.2.5 neu abweist oder anders liest. „Nur neue Buchungen“
+  lief nachweislich zuletzt mit 0.2.0 am 02.12.2026 gegen die VR-Bank; ob es bei späteren Abrufen eingeschaltet war,
+  ist nicht festgehalten.
 - Bei der HypoVereinsbank und bei Sparkassen scheitern Fassungen bis 0.2.1 an der Erstanmeldung: bei der
   HypoVereinsbank, weil die zweite Anmeldung an die Adresse aus den Bankparametern ging
   (`hbci.hypovereinsbank.de`), unter der eine HTML-Seite antwortet statt FinTS; bei Sparkassen, weil als

@@ -1,10 +1,15 @@
 # Änderungen
 
-## 0.2.5-beta.1 – 2026-12-24
+## 0.2.5 – 2026-12-27
 
-Testfassung, nicht veröffentlicht. Sie behebt, was bei einer Durchsicht des ganzen Pakets aufgefallen ist: Angaben,
-die der Node falsch las oder stillschweigend überging. Am Gespräch mit der Bank ändert sie nichts; die Bibliothek
-lib-fints bleibt bei 1.7.0. Gelaufen ist sie nur gegen die simulierte Bank.
+Behebt, was bei einer Durchsicht des ganzen Pakets aufgefallen ist: Angaben, die der Node falsch las oder
+stillschweigend überging. Am Gespräch mit der Bank ändert die Fassung nichts; die Bibliothek lib-fints bleibt bei
+1.7.0.
+
+Vorausgegangen ist die Testfassung 0.2.5-beta.1 vom 24.12.2026. Sie lief mit echten Bankzugängen ohne Beanstandung
+(gemeldet am 27.12.2026: „Es passt alles“); welche Abrufe es waren, ist nicht festgehalten. Die Angaben, die der Node
+neu abweist oder anders liest, sind gegen die simulierte Bank geprüft. 0.2.5 unterscheidet sich von der Testfassung
+nur in Versionsnummer und Dokumentation.
 
 **Wer von 0.2.4 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der gespeicherte
 Stand bleiben; eine neue Erstanmeldung ist nicht nötig. Was sich für bestehende Flows ändern kann, steht unten.
