@@ -575,3 +575,22 @@ So wurde das Testpaket 0.2.5-beta.1 am 24.12.2026 gebaut und geprüft:
 - Nicht geprüft: ein Abruf gegen eine echte Bank; der Weg mit dem echten `fetch` gegen einen lokalen HTTPS-Server;
   der Dialog in anderen Browsern, im dunklen Erscheinungsbild und mit Node-RED 3.1 und 4.1 (dort liefen die Tests).
   Die Skripte waren Wegwerfskripte außerhalb des Repositorys.
+
+## Paket 0.2.5
+
+Das Paket 0.2.5 wurde am 27.12.2026 so vorbereitet, gebaut und geprüft:
+
+- Anlass: Der Nutzer hat zum Testpaket 0.2.5-beta.1 gemeldet: „Es passt alles“. Vorgeschlagen war, es zu installieren
+  und je Bank einmal *Umsätze* oder *Kontostand* abzurufen; Banken und Abrufe hat er nicht genannt.
+- Gebaut aus `3f7fe04` (`npm pack`, 73.524 Bytes, 18 Dateien), bytegleich mit einem Bau aus dem sauberen Export des
+  Commits (SHA-256 `055d0e31671ac9f697324905fb46f9d6ed7b01e2055576578d318a5a8e94ff9d`). Der Commit danach ändert nur
+  diese Datei. Gegenüber dem Testpaket sind nur `package.json` (Versionsnummer) und `README.md` anders.
+- Alle 220 Tests lokal bestanden (macOS, Node.js 26.12.1, Node-RED 5.0.10), auch mit `TZ=Asia/Tokyo` und
+  `TZ=America/New_York`.
+- In ein leeres Verzeichnis installiert: lib-fints 1.7.0 (weiter die neueste Fassung), Abhängigkeiten wie in der
+  Lock-Datei, die installierten Dateien gleich dem Paket. In der Registry zeigt `latest` auf 0.2.4.
+- Zwei Umstiege im laufenden Node-RED 5.0.10, eingebettet mit drei Testbanken: von 0.2.4 und von 0.2.5-beta.1, dem Weg
+  des Nutzers. Beide Male keine neue Erstanmeldung, dieselbe Kundensystem-ID, nichts galt als neu; danach dieselben
+  Prüfungen wie beim Testpaket mit demselben Ergebnis, keine Anfrage an eine fremde Adresse, kein Fehlversuch.
+- Nicht geprüft: ein Abruf gegen eine echte Bank mit dem fertigen Paket; die CI mit diesem Stand (nicht gepusht);
+  der Dialog in anderen Browsern, im dunklen Erscheinungsbild und mit Node-RED 3.1 und 4.1.
