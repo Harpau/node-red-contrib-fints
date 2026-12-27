@@ -7,7 +7,6 @@ module.exports = function (RED) {
 	const { JsonFileStore, safeFileId } = require('../lib/store');
 	const loader = require('../lib/loader');
 	const { stillConfigured } = require('../lib/red');
-	const pkg = require('../package.json');
 
 	function positiveInt(value) {
 		const number = Number(value);
@@ -43,7 +42,6 @@ module.exports = function (RED) {
 				blz: String(n.blz || '').replace(/\s+/g, ''),
 				url: String(n.url || '').trim(),
 				productId: text(credentials.productId),
-				productVersion: pkg.version,
 				userId: text(credentials.userId),
 				pin: text(credentials.pin),
 				customerId: text(n.customerId),

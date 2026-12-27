@@ -37,6 +37,9 @@
  *     Rückmeldecodes und die Reihenfolge der Segmente bleiben die der Atruvia.
  *   - Kontostand und Umsätze liefen danach ohne weitere TAN (Angabe des Nutzers vom 10.12.2026, ohne Log);
  *     das entspricht loginNeedsApproval: true. Welche Rückmeldungen die Bank dabei schickt, ist nicht bekannt.
+ *   - Der Verzicht hängt an der Produktversion (Angaben des Nutzers vom 27.12.2026): Mit 0.3.0 verlangte die Bank
+ *     bei jedem Abruf eine TAN, nach dem Rückweg auf 0.2.5 keine und mit 0.3.0 keine mehr, nachdem dort einmal eine
+ *     eingegeben war. Die TAN galt der Anmeldung, und eine genügte für alle Konten (approvalPerVersion).
  *   - lib-fints 1.6.0 schickte nach der ersten Antwort dorthin statt an die eingestellte FinTS-URL und legte
  *     die Adresse bei den Bankdaten ab; ein Stand aus dieser Zeit trägt sie noch. Dort antwortet kein
  *     FinTS-Server, sondern ein Webserver mit seiner Startseite: HTTP 200, text/html, 420 Zeichen, Titel
@@ -212,6 +215,10 @@ async function createFakeBank(options = {}) {
 		// true: einmalig, bis in der "App" freigegeben wurde (Ausnahme für 90 oder 180 Tage);
 		// 'always': bei jeder Anmeldung – so verhielt sich die VR-Bank in den echten Läufen am 29.11. und 01.12.2026
 		loginNeedsApproval: true,
+		// Mit loginNeedsApproval: true gilt die Ausnahme nur für die Produktversion (HKVVB), mit der freigegeben
+		// wurde – so verhielt sich die HypoVereinsbank am 27.12.2026. Ob sie sich mehrere merkt, ist nicht bekannt;
+		// hier tut sie es (approvedVersions).
+		approvalPerVersion: false,
 		// true: für jeden Umsatzabruf; eine Liste von IBANs: nur für diese Konten
 		statementsNeedApproval: false,
 		pollsUntilApproved: 2, // so oft antwortet die Bank auf Statusabfragen mit "noch ausstehend"
@@ -323,6 +330,7 @@ async function createFakeBank(options = {}) {
 		urls: [],
 		failNextRequests: 0,
 		loginApproved: false,
+		approvedVersions: new Set(),
 		failedLogins: 0,
 		unknownMedia: 0, // so oft hat die Bank eine Bezeichnung des TAN-Mediums nicht gekannt
 		...options,
@@ -640,6 +648,7 @@ async function createFakeBank(options = {}) {
 			pending.delete(hktan.orderRef);
 			if (open.kind === 'login') {
 				bank.loginApproved = true;
+				bank.approvedVersions.add(open.productVersion);
 				return reply(
 					answers('HIRMG', undefined, [received]),
 					answers('HIRMS', 3, [[20, 'Der Auftrag wurde ausgeführt.'], [3920, 'Zugelassene Zwei-Schritt-Verfahren für den Benutzer.', methodIds()]]),
@@ -685,9 +694,10 @@ async function createFakeBank(options = {}) {
 				dialogs.delete(dialogId);
 				return reply(unknownMediaAnswer());
 			}
-			if (bank.loginNeedsApproval === 'always' || (bank.loginNeedsApproval && !bank.loginApproved)) {
+			const exempt = bank.approvalPerVersion ? bank.approvedVersions.has(hkvvb.productVersion) : bank.loginApproved;
+			if (bank.loginNeedsApproval === 'always' || (bank.loginNeedsApproval && !exempt)) {
 				const reference = `REF${++referenceCounter}`;
-				pending.set(reference, { kind: 'login', polls: bank.pollsUntilApproved });
+				pending.set(reference, { kind: 'login', polls: bank.pollsUntilApproved, productVersion: hkvvb.productVersion });
 				// Bei der App-Freigabe so, wie die VR-Bank im echten Lauf antwortete: 3060 als Gesamtmeldung,
 				// dazu nur 3955 – auch wenn die Kundensystem-ID bekannt ist.
 				const viaApp = isDecoupled(record.secFunc);

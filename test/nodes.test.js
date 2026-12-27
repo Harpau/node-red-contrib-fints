@@ -419,11 +419,11 @@ test('Konten und TAN-Verfahren', async () => {
 	assert.equal(msg.bank.name, 'VR-Bank Testhausen eG');
 	assert.match(t.nodeStatus.at(-1).text, /^2 Konten/);
 
-	// Die Version des Pakets geht als Produktversion an die Bank, gekürzt auf die erlaubten fünf Zeichen
-	const hkvvb = t.bank.requests[0].segments.find((s) => s.header.segId === 'HKVVB');
-	assert.match(hkvvb.productVersion, /^\d+\.\d+(\.\d+)?$/);
-	assert.ok(hkvvb.productVersion.length <= 5, `Produktversion „${hkvvb.productVersion}“ ist zu lang`);
-	assert.ok(require('../package.json').version.startsWith(hkvvb.productVersion));
+	// Gegenüber der Bank gilt immer dieselbe Produktversion, nicht die Version des Pakets: Die HypoVereinsbank
+	// verlangte sonst nach jedem Update eine TAN.
+	const versions = t.bank.requests.flatMap((r) => r.segments).filter((s) => s.header.segId === 'HKVVB').map((s) => s.productVersion);
+	assert.equal(versions.length, 2);
+	assert.deepEqual([...new Set(versions)], ['1.0.0']);
 });
 
 test('Fehler der Bank: Catch-Node bekommt alle Rückmeldungen; danach greift die Anmeldesperre bis msg.resetAuthBlock', async () => {

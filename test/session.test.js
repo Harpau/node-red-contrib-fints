@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { createFakeBank, CAMT_FORMAT, CAMT_FORMAT_02 } = require('./fake-bank');
-const { BankSession, sleep, finTsProductVersion, describeFailure } = require('../lib/session');
+const { BankSession, sleep, describeFailure } = require('../lib/session');
 const { MemoryStore } = require('../lib/store');
 const { withRedactedConsole } = require('../lib/redact');
 const loader = require('../lib/loader');
@@ -1790,21 +1790,39 @@ test('ein unbekanntes Konto oder eines ohne diesen Abruf unter mehreren: Fehler,
 	assert.deepEqual((await other.session.balancesOf([GIRO, SPAR], other.ctx)).results.length, 2);
 });
 
-test('Produktversion: höchstens fünf Zeichen, wie FinTS es verlangt', async () => {
-	assert.equal(finTsProductVersion('0.1.0'), '0.1.0');
-	assert.equal(finTsProductVersion('0.2.0-beta.1'), '0.2.0');
-	assert.equal(finTsProductVersion('0.10.0'), '0.10');
-	assert.equal(finTsProductVersion('12.34.56'), '12.34');
-	assert.equal(finTsProductVersion('123456.7.8'), '12345');
-	assert.equal(finTsProductVersion('1.0'), '1.0');
-	assert.equal(finTsProductVersion(''), '1.0');
-	assert.equal(finTsProductVersion(undefined), '1.0');
+test('Produktversion: Die Bank knüpft den Verzicht auf die TAN daran; die feste kostet beim Umstieg eine für alle Konten, danach keine', async () => {
+	const bank = await createFakeBank({ ...HVB_BANK, approvalPerVersion: true });
+	const store = new MemoryStore();
+	const start = async (settings) => {
+		const t = await setup(bank, settings, store);
+		t.ctx.waitForTan = async () => bank.tan;
+		bank.requests.length = 0;
+		return t;
+	};
+	const asked = (t) => t.events.filter((e) => e.state === 'tan-required').map((e) => e.step);
+	const versions = () => [...new Set(bank.requests.flatMap((r) => r.segments).filter((s) => s.header.segId === 'HKVVB').map((s) => s.productVersion))];
 
-	// Eine längere Versionsnummer des Pakets darf die Anmeldung nicht scheitern lassen
-	const { bank, session, ctx } = await setup({ loginNeedsApproval: false }, { productVersion: '0.2.0-beta.1' });
-	assert.equal((await session.accounts(ctx)).accounts.length, 2);
-	const hkvvb = bank.requests[0].segments.find((s) => s.header.segId === 'HKVVB');
-	assert.equal(hkvvb.productVersion, '0.2.0');
+	// Bis 0.3.0-beta.1 nannte der Node die Version des Pakets
+	const before = await start({ productVersion: '0.2.5' });
+	await before.session.accounts(before.ctx);
+	before.events.length = 0;
+	assert.equal((await before.session.balancesOf([GIRO, SPAR], before.ctx)).results.length, 2);
+	assert.deepEqual(asked(before), []);
+	before.session.close();
+
+	const after = await start();
+	const first = await after.session.balancesOf([GIRO, SPAR], after.ctx);
+	assert.equal(first.error, null);
+	assert.deepEqual(first.results.map((r) => r.account.iban), [GIRO, SPAR]);
+	assert.deepEqual(asked(after), ['login']);
+	assert.deepEqual(versions(), ['1.0.0']);
+	assert.ok(!bank.trace().some((ids) => ids.includes('HKSYN')), 'keine neue Erstanmeldung');
+
+	after.events.length = 0;
+	assert.equal((await after.session.balancesOf([GIRO, SPAR], after.ctx)).results.length, 2);
+	assert.equal((await after.session.statementsOf([GIRO, SPAR], '2026-11-01', undefined, after.ctx)).error, null);
+	assert.deepEqual(asked(after), []);
+	after.session.close();
 });
 
 test('fehlende Einstellungen: Fehler ohne Kontakt zur Bank', async () => {

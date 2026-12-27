@@ -15,10 +15,11 @@ Erprobt mit einer VR-Bank (Atruvia), der HypoVereinsbank und einer Sparkasse; wa
 [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die FinTS-Kommunikation
 übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.3.0-beta.1:** Testfassung, nicht veröffentlicht. Sie ruft mehrere Konten in einer einzigen Anmeldung ab:
-> Verlangt die Bank für jede Anmeldung eine Freigabe, genügt damit eine je Abruf statt einer je Konto. Bisher ist das
-> nur gegen eine simulierte Bank gelaufen; wie eine echte Bank mehrere Aufträge in einer Anmeldung beantwortet, muss
-> sich erst zeigen.
+> **Stand 0.3.0-beta.2:** Testfassung, nicht veröffentlicht. Sie ruft mehrere Konten in einer einzigen Anmeldung ab:
+> Verlangt die Bank für jede Anmeldung eine Freigabe, genügt damit eine je Abruf statt einer je Konto. Mit der
+> Testfassung 0.3.0-beta.1 lief das gegen die HypoVereinsbank (eine TAN für alle Konten) und eine VR-Bank (27 Konten,
+> ohne Freigabe). Neu ist, dass gegenüber der Bank immer die Produktversion 1.0.0 gilt; bei der HypoVereinsbank kostet
+> der Umstieg voraussichtlich einmal eine TAN.
 
 ## Voraussetzungen
 
@@ -357,10 +358,14 @@ Die Konten davor gibt der Node noch aus, die danach fehlen. `msg.fintsError.code
   unter *Freigabe* eingestellt ist (Vorgabe 300 s).
 - Wie oft die Bank danach eine Freigabe verlangt, entscheidet sie selbst. Viele verzichten für 90 oder 180
   Tage darauf, manche verlangen sie bei jeder Anmeldung. Von den drei erprobten Banken verlangte die VR-Bank sie
-  jedes Mal, HypoVereinsbank und Sparkasse nur bei der Erstanmeldung. Der Node meldet sich für jeden Abruf neu an;
+  Anfang Dezember 2026 jedes Mal, Ende Dezember nicht mehr, HypoVereinsbank und Sparkasse nur bei der Erstanmeldung. Der Node meldet sich für jeden Abruf neu an;
   bei einer solchen Bank ist also jeder Abruf einmal freizugeben, gleich für wie viele Konten.
   Ein zeitgesteuerter Abruf ohne Zutun ist dann nicht möglich. Ob die Bank die Ausnahme für den FinTS-Zugang
   einrichten kann, weiß nur sie.
+- Die HypoVereinsbank verzichtet auf die TAN nur bei einer Programmversion, die sie schon kennt. Der Node nennt der
+  Bank deshalb seit 0.3.0 immer die Produktversion `1.0.0`, gleich welche Fassung des Pakets installiert ist. Wer von
+  einer früheren Fassung kommt, wird dort voraussichtlich einmal nach einer TAN gefragt. Ein zeitgesteuerter Abruf
+  bleibt so lange stehen; den ersten nach dem Update deshalb von Hand auslösen.
 - Mehrere Konten ruft der Node seit 0.3.0 in einer Anmeldung ab, einen Auftrag nach dem anderen. Das gilt je
   FinTS-Node und Auslöser: Zwei Nodes, oder ein Node für Umsätze und einer für Kontostände, melden sich weiter
   jeder für sich an.
@@ -514,8 +519,9 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   HypoVereinsbank und Sparkassen stehen dort nicht.
 - Nur gegen die simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht vorkommt: die Meldung
   unlesbarer Umsätze oder einer beschädigten Liste der ausgegebenen Buchungen, `msg.resetAuthBlock`, eine
-  Erstanmeldung mit lib-fints 1.7.0, die Angaben, die 0.2.5 neu abweist oder anders liest, und mehrere Konten in
-  einer Anmeldung (seit 0.3.0-beta.1). „Nur neue Buchungen“
+  Erstanmeldung mit lib-fints 1.7.0 und die Angaben, die 0.2.5 neu abweist oder anders liest. Mehrere Konten in einer
+  Anmeldung liefen am 27.12.2026 mit der Testfassung 0.3.0-beta.1 gegen die HypoVereinsbank (eine TAN für alle Konten)
+  und die VR-Bank (27 Konten, ohne Freigabe), gegen die Sparkasse nicht. „Nur neue Buchungen“
   lief nachweislich zuletzt mit 0.2.0 am 02.12.2026 gegen die VR-Bank; ob es bei späteren Abrufen eingeschaltet war,
   ist nicht festgehalten.
 - Bei der HypoVereinsbank und bei Sparkassen scheitern Fassungen bis 0.2.1 an der Erstanmeldung: bei der

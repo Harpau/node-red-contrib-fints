@@ -98,14 +98,18 @@ nur Schreibweisen mit einer einzigen Lesart), Konto (`accountSelector`), TAN (`r
 (`unusableValue` in `lib/session.js`). „Nur neue Buchungen“ behält, was der Abruf umfasst, und merkt sich den
 frühesten abgerufenen Tag (`from`). Die Kundensystem-ID ist in der Debug-Ausgabe geschwärzt, der Dialog markiert
 leere Pflichtfelder, Hilfe und README sind ergänzt. Welche Nachrichten an die Bank gehen, ändert sich nicht.
-Der Arbeitsstand ist die Testfassung 0.3.0-beta.1 vom 27.12.2026, nicht gepusht und nicht veröffentlicht. Sie ist das
+Der Arbeitsstand ist die Testfassung 0.3.0-beta.2 vom 27.12.2026, nicht gepusht und nicht veröffentlicht.
+0.3.0-beta.1 vom selben Tag ist das
 dritte Paket der Durchsicht: Der Nutzer hat sich dazu einen Plan ausarbeiten lassen und ihn mit „Ja, umsetzen“
 freigegeben, ausdrücklich ohne Push und Veröffentlichung. Der Node ruft damit alle Konten eines Abrufs in einem Dialog
 ab, also mit einer Anmeldung statt einer je Konto (`lib/orders.js`); bei der VR-Bank des Nutzers wäre das eine Freigabe
 je Abruf statt je Konto. Der Nutzer hat das Testpaket am 27.12.2026 gegen zwei Banken laufen lassen: Bei der VR-Bank
 gingen Kontostände und Umsätze von 27 Konten ohne eine einzige Freigabe durch, mit 0.2.5 ebenso. Bei der
 HypoVereinsbank verlangte 0.3.0-beta.1 bei jedem Abruf eine TAN, auch für ein einzelnes Konto, 0.2.5 keine; nach allem,
-was sich zeigt, liegt es an der Produktversion (siehe „Offene Punkte“). Zur Sparkasse hat er nichts gesagt. Das zweite Paket steht unter „Offene Punkte“.
+was sich zeigt, liegt es an der Produktversion (siehe „Offene Punkte“). 0.3.0-beta.2 nennt der Bank deshalb immer die
+Produktversion 1.0.0; den Wert hat der Nutzer festgelegt. Danach hat er mit beta.1 bei der HypoVereinsbank die TAN
+eingegeben: Alle Konten kamen nach dieser einen, und der zweite Abruf verlangte keine mehr. Der Zweck der Fassung ist
+damit an einer echten Bank bestätigt. Gegen eine echte Bank ist beta.2 nicht gelaufen. Zur Sparkasse hat er nichts gesagt. Das zweite Paket steht unter „Offene Punkte“.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0, dreimal
 mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Nicht mitgezählt ist die Meldung zu 0.2.5-beta.1 vom
@@ -201,7 +205,8 @@ Seit 0.2.5-beta.1 sind es 220 Tests. Sie liefen am 24.12.2026 lokal unter macOS 
 `7bbad4d..a834ab7` vom selben Tag auch in der CI: alle sieben Kombinationen grün mit je 220 Tests, keiner
 übersprungen (Lauf 51587625528), im Log nachgesehen. Ebenso mit dem getaggten Commit `97f7299` von 0.2.5 (Push
 `a834ab7..97f7299` vom 27.12.2026, Lauf 52138159686; Node.js 18.20.8, 20.20.2, 22.24.0, 24.24.0 und 26.15.0 mit
-Node-RED 3.1.15, 4.1.20 und 5.0.10). Seit 0.3.0-beta.1 sind es 248 Tests. Sie liefen am 27.12.2026 lokal unter macOS
+Node-RED 3.1.15, 4.1.20 und 5.0.10). Seit 0.3.0-beta.1 sind es 248 Tests, in beta.2 ebenso
+viele. Sie liefen mit beiden Fassungen am 27.12.2026 lokal unter macOS
 mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.20
 und 3.1.15, dieses auch mit Node.js 18.20.8; in der CI noch nicht. Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
 
@@ -336,7 +341,8 @@ und 3.1.15, dieses auch mit Node.js 18.20.8; in der CI noch nicht. Gezählt wird
   TAN-Verfahren seinen eigenen Freigabetext haben (`challenge`). Für mehrere Konten in einem Dialog kann sie den
   Auftrag eines Kontos ablehnen, ohne den Dialog zu beenden (`orderAnswers`), nur eine bestimmte Zahl von Aufträgen je
   Dialog annehmen (`ordersPerDialog`; Codes und Text sind erfunden) und die Freigabe für den Auftrag nur bei bestimmten
-  Konten verlangen (`statementsNeedApproval` als Liste von IBANs). Sie nimmt nur Nachrichten an, deren Signatur-
+  Konten verlangen (`statementsNeedApproval` als Liste von IBANs). Den Verzicht auf die Freigabe kann sie an die
+  Produktversion knüpfen, wie die HypoVereinsbank (`approvalPerVersion`). Sie nimmt nur Nachrichten an, deren Signatur-
   und Verschlüsselungskopf an den vier Stellen berichtigt sind (`strictEnvelope`, `readEnvelope`): eine
   Vorsichtsmaßnahme der Tests, kein beobachtetes Bankverhalten.
 
@@ -924,7 +930,8 @@ und seine Testfassung tragen 1.7.0):
   Status bleibt der HTTP-Fehler, als den die Bibliothek ihn meldet. Ein Test hält fest, dass auch die Bibliothek allein keiner
   Umleitung folgt. Beobachtet ist eine Umleitung bei keiner Bank.
 - Die Produktversion darf höchstens fünf Zeichen haben (Segment HKVVB), sonst lehnt die Bibliothek jede
-  Anfrage ab. `finTsProductVersion` kürzt deshalb die Versionsnummer des Pakets.
+  Anfrage ab. Bis 0.3.0-beta.1 nannte der Node die gekürzte Versionsnummer des Pakets, seit 0.3.0-beta.2 immer `1.0.0`
+  (`PRODUCT_VERSION` in `lib/session.js`). Nicht ändern: Die HypoVereinsbank knüpft den Verzicht auf die TAN daran.
 - Eine laufende Anfrage bricht der Node nicht ab. Die Bibliothek könnte es seit 1.6.0 (`HttpClient.timeoutMs`,
   eine Einstellung für den ganzen Prozess); der Node lässt sie ungesetzt, siehe Regel 4. Nach einer
   Zeitüberschreitung oder einem Abbruch läuft der ganze Dialog im Hintergrund zu Ende. `lib/session.js`
@@ -1059,25 +1066,25 @@ Eigenheiten von Node-RED:
   `docs/veroeffentlichungen.md`). Von den beiden anderen Paketen der Durchsicht vom Dezember 2026 ist das dritte, eine
   Freigabe je Abruf statt je Konto, als Testfassung 0.3.0-beta.1 gebaut (siehe „Stand“). Vorgeschlagen und nicht
   begonnen ist Paket 2: weitere Angaben der Bank zu Buchungen und Saldo.
-- **HypoVereinsbank verlangt mit 0.3.0-beta.1 eine TAN, mit 0.2.5 nicht** (Angabe des Nutzers, 27.12.2026, für ein Konto
+- **HypoVereinsbank verlangte mit 0.3.0-beta.1 eine TAN, mit 0.2.5 nicht** (Angabe des Nutzers, 27.12.2026, für ein Konto
   und für mehrere). Nachgesehen am selben Tag gegen die Testbank, mit den Bankparametern der HypoVereinsbank und
   demselben abgelegten Stand: Für ein einzelnes Konto schicken beide Fassungen dieselben Nachrichten in derselben
   Reihenfolge, auch mit TAN-Eingabe; anders ist allein die Produktversion in HKVVB (`0.2.5` und `0.3.0`), abgesehen von
   dem, was in jeder Nachricht wechselt. Der abgelegte Stand ist danach gleich. Nach dem Rückweg auf 0.2.5 liefen
   *Kontostand* und *Umsätze* sofort wieder ohne TAN (Angabe des Nutzers, 27.12.2026). Der Verzicht war also nicht
-  ausgelaufen; die Bank knüpft ihn offenbar an die Produktversion. Eine TAN hat der Nutzer mit 0.3.0-beta.1 nicht
-  eingegeben. Nicht bekannt: ob die Bank danach auch bei 0.3.0 verzichtet, ob eine TAN für mehrere Konten genügt, ob sie
-  für die Anmeldung oder den Auftrag verlangt wird (`payload.step`) und ob die Wechsel von 0.2.2 bis 0.2.5 je eine TAN
-  gekostet haben. *Konten und TAN-Verfahren* fragte keine an, weil der Abruf nur den gespeicherten Stand zeigt.
-  Vorgeschlagen, nicht gebaut: der Bank eine feste Produktversion nennen, die sich mit dem Paket nicht ändert
-  (`finTsProductVersion`), am besten `0.2.5`, damit der bestehende Verzicht weiter gilt. Vorher soll der Nutzer mit
-  0.3.0-beta.1 mehrere Konten abrufen und die TAN eingeben: Danach fehlt die Gelegenheit dazu.
+  ausgelaufen; die Bank knüpft ihn offenbar an die Produktversion. Bestätigt am selben Tag mit 0.3.0-beta.1 (Angaben
+  des Nutzers): Alle Konten kamen nach einer einzigen TAN, `payload.step` war `login`, und der zweite Abruf verlangte
+  keine mehr. Nicht bekannt: ob 0.2.5 dort danach weiter ohne TAN läuft, die Bank sich also mehrere Versionen merkt, und
+  ob die Wechsel von 0.2.2 bis 0.2.5 je eine TAN gekostet haben. *Konten und TAN-Verfahren* fragte keine an, weil der
+  Abruf nur den gespeicherten Stand zeigt.
+  Seit 0.3.0-beta.2 nennt der Node immer `1.0.0`. Auch das ist für die Bank neu: Der erste Abruf kostet dort
+  voraussichtlich noch einmal eine TAN, danach sollten Updates keine mehr kosten.
   Aus Berichten (homebanking-hilfe.de, Themen 24804 und 25380, 2021 und 2022): Die HypoVereinsbank verlange für jede
   Anmeldung eine TAN und mache von der Ausnahme keinen Gebrauch; Banking4 komme dort mit einer TAN für alle Konten aus,
   weil es sich nur einmal anmeldet.
-- Mehrere Aufträge in einem Dialog nimmt die VR-Bank des Nutzers an (27 Konten, 27.12.2026). Offen ist, ob eine Freigabe
-  für alle genügt, wenn eine Bank sie für die Anmeldung verlangt, und mit welchen Rückmeldungen eine Bank ablehnt,
-  die nur einen Auftrag je Dialog zulässt. Aus Berichten: Banking4 meldet sich einmal an und schickt alle Aufträge,
+- Mehrere Aufträge in einem Dialog nehmen die VR-Bank (27 Konten, ohne Freigabe) und die HypoVereinsbank (eine TAN für
+  alle Konten) des Nutzers an, beides am 27.12.2026. Offen ist die Sparkasse, und mit welchen Rückmeldungen eine Bank
+  ablehnt, die nur einen Auftrag je Dialog zulässt. Aus Berichten: Banking4 meldet sich einmal an und schickt alle Aufträge,
   Hibiscus meldet sich je Konto an (homebanking-hilfe.de, Thema 24839, Beitrag vom 12.10.2021). Lehnt eine Bank ab,
   bleibt der Weg über einzelne Abrufe mit `msg.account`; einen Schalter im Editor gibt es dafür bewusst nicht, und
   von selbst wiederholt der Node nichts (Regel 4).

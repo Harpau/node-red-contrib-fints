@@ -1,5 +1,25 @@
 # Änderungen
 
+## 0.3.0-beta.2 – 2026-12-27
+
+Testfassung, nicht veröffentlicht. Sie unterscheidet sich von 0.3.0-beta.1 in der Produktversion, die der Node der Bank
+nennt.
+
+**Wer von 0.2.5 oder 0.3.0-beta.1 kommt,** aktualisiert das Paket und startet Node-RED neu. Eine neue Erstanmeldung ist
+nicht nötig. Die HypoVereinsbank verlangt beim ersten Abruf voraussichtlich einmal eine TAN; ihn deshalb von Hand
+auslösen.
+
+### Geändert
+
+- **Feste Produktversion:** Der Node nennt der Bank immer die Produktversion `1.0.0` statt der Version des Pakets. Die
+  HypoVereinsbank verzichtet auf die TAN offenbar nur bei einer Produktversion, die sie schon kennt: Mit 0.3.0-beta.1
+  verlangte sie bei jedem Abruf eine, bis einmal eine eingegeben war; mit 0.2.5 verlangte sie keine. Künftige Fassungen sollten dort keine TAN
+  mehr kosten. Welche Fassung des Pakets läuft, erfährt die Bank damit nicht mehr
+
+Mit 0.3.0-beta.1 lief der gemeinsame Abruf mehrerer Konten am 27.12.2026 gegen zwei echte Banken: Bei der HypoVereinsbank
+genügte eine TAN für alle Konten, der zweite Abruf verlangte keine mehr. Eine VR-Bank lieferte Kontostände und Umsätze von
+27 Konten in je einer Anmeldung, ohne Freigabe.
+
 ## 0.3.0-beta.1 – 2026-12-27
 
 Testfassung, nicht veröffentlicht. Sie ruft mehrere Konten in einer einzigen Anmeldung bei der Bank ab. Gelaufen ist
