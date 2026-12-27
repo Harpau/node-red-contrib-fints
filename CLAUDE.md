@@ -104,8 +104,8 @@ freigegeben, ausdrücklich ohne Push und Veröffentlichung. Der Node ruft damit 
 ab, also mit einer Anmeldung statt einer je Konto (`lib/orders.js`); bei der VR-Bank des Nutzers wäre das eine Freigabe
 je Abruf statt je Konto. Der Nutzer hat das Testpaket am 27.12.2026 gegen zwei Banken laufen lassen: Bei der VR-Bank
 gingen Kontostände und Umsätze von 27 Konten ohne eine einzige Freigabe durch, mit 0.2.5 ebenso. Bei der
-HypoVereinsbank verlangte 0.3.0-beta.1 bei jedem Abruf eine TAN, auch für ein einzelnes Konto, 0.2.5 keine; die Ursache
-ist offen (siehe „Offene Punkte“). Zur Sparkasse hat er nichts gesagt. Das zweite Paket steht unter „Offene Punkte“.
+HypoVereinsbank verlangte 0.3.0-beta.1 bei jedem Abruf eine TAN, auch für ein einzelnes Konto, 0.2.5 keine; nach allem,
+was sich zeigt, liegt es an der Produktversion (siehe „Offene Punkte“). Zur Sparkasse hat er nichts gesagt. Das zweite Paket steht unter „Offene Punkte“.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0, dreimal
 mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Nicht mitgezählt ist die Meldung zu 0.2.5-beta.1 vom
@@ -1063,12 +1063,15 @@ Eigenheiten von Node-RED:
   und für mehrere). Nachgesehen am selben Tag gegen die Testbank, mit den Bankparametern der HypoVereinsbank und
   demselben abgelegten Stand: Für ein einzelnes Konto schicken beide Fassungen dieselben Nachrichten in derselben
   Reihenfolge, auch mit TAN-Eingabe; anders ist allein die Produktversion in HKVVB (`0.2.5` und `0.3.0`), abgesehen von
-  dem, was in jeder Nachricht wechselt. Der abgelegte Stand ist danach gleich. Zwei Erklärungen bleiben, keine ist
-  belegt: Die Bank knüpft den Verzicht auf die TAN an die Produktversion, oder der Verzicht ist zwischen den beiden
-  Versuchen ausgelaufen. Entscheiden lässt es sich mit einem weiteren Abruf unter 0.2.5: Kommt er wieder ohne TAN aus,
-  ist es die Version. Dann läge nahe, der Bank eine feste Produktversion zu nennen, die sich mit dem Paket nicht
-  ändert (`finTsProductVersion`). Nicht bekannt: ob die TAN für die Anmeldung oder den Auftrag verlangt wird
-  (`payload.step`), ob der Nutzer sie eingegeben hat, ob der Abruf dann gelang und ob bei mehreren Konten eine genügte.
+  dem, was in jeder Nachricht wechselt. Der abgelegte Stand ist danach gleich. Nach dem Rückweg auf 0.2.5 liefen
+  *Kontostand* und *Umsätze* sofort wieder ohne TAN (Angabe des Nutzers, 27.12.2026). Der Verzicht war also nicht
+  ausgelaufen; die Bank knüpft ihn offenbar an die Produktversion. Eine TAN hat der Nutzer mit 0.3.0-beta.1 nicht
+  eingegeben. Nicht bekannt: ob die Bank danach auch bei 0.3.0 verzichtet, ob eine TAN für mehrere Konten genügt, ob sie
+  für die Anmeldung oder den Auftrag verlangt wird (`payload.step`) und ob die Wechsel von 0.2.2 bis 0.2.5 je eine TAN
+  gekostet haben. *Konten und TAN-Verfahren* fragte keine an, weil der Abruf nur den gespeicherten Stand zeigt.
+  Vorgeschlagen, nicht gebaut: der Bank eine feste Produktversion nennen, die sich mit dem Paket nicht ändert
+  (`finTsProductVersion`), am besten `0.2.5`, damit der bestehende Verzicht weiter gilt. Vorher soll der Nutzer mit
+  0.3.0-beta.1 mehrere Konten abrufen und die TAN eingeben: Danach fehlt die Gelegenheit dazu.
   Aus Berichten (homebanking-hilfe.de, Themen 24804 und 25380, 2021 und 2022): Die HypoVereinsbank verlange für jede
   Anmeldung eine TAN und mache von der Ausnahme keinen Gebrauch; Banking4 komme dort mit einer TAN für alle Konten aus,
   weil es sich nur einmal anmeldet.
