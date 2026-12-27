@@ -203,18 +203,21 @@ module.exports = function (RED) {
 			if (targets.length === 0) {
 				throw new FintsError('ACCOUNT', 'Kein Konto dieses Bankzugangs unterstützt diesen Abruf');
 			}
-			const progress = (index, what) =>
+			const what = node.operation === 'balance' ? 'rufe Kontostand ab' : 'rufe Umsätze ab';
+			ctx.progress = (finished) =>
 				node.status({
 					fill: 'blue',
 					shape: 'dot',
-					text: targets.length > 1 ? `${what} (${index + 1}/${targets.length}) …` : `${what} …`,
+					text: targets.length > 1 ? `${what} (${finished + 1}/${targets.length}) …` : `${what} …`,
 				});
+			ctx.progress(0);
 
+			// Alle Konten in einer Anmeldung. Ausgegeben wird danach, auch wenn ein späteres Konto gescheitert ist:
+			// Was die Bank bis dahin geliefert hat, kommt vor dem Fehler.
 			if (node.operation === 'balance') {
 				const summary = [];
-				for (let i = 0; i < targets.length; i++) {
-					progress(i, 'rufe Kontostand ab');
-					const result = await session.balance(targets[i], ctx);
+				const { results, error } = await session.balancesOf(targets, ctx);
+				for (const result of results) {
 					send([
 						derive(msg, {
 							topic: result.account.iban || result.account.key,
@@ -225,6 +228,9 @@ module.exports = function (RED) {
 					]);
 					summary.push({ account: result.account.key, ...result.balance });
 				}
+				if (error) {
+					throw error;
+				}
 				emitStatus({ state: 'done', operation: 'balance', accounts: summary });
 				return summary.length === 1
 					? `${summary[0].amount.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${summary[0].currency || ''}`.trim()
@@ -233,9 +239,8 @@ module.exports = function (RED) {
 
 			const summary = [];
 			let sent = 0;
-			for (let i = 0; i < targets.length; i++) {
-				progress(i, 'rufe Umsätze ab');
-				const result = await session.statements(targets[i], range.from, range.to, ctx);
+			const { results, error } = await session.statementsOf(targets, range.from, range.to, ctx);
+			for (const result of results) {
 				let list = result.transactions;
 				let commit = null;
 				if (node.onlyNew) {
@@ -262,6 +267,9 @@ module.exports = function (RED) {
 				}
 				summary.push({ account: result.account.key, fetched: result.transactions.length, sent: list.length });
 				sent += list.length;
+			}
+			if (error) {
+				throw error;
 			}
 			emitStatus({ state: 'done', operation: 'transactions', ...range, accounts: summary });
 			if (node.onlyNew) {

@@ -212,6 +212,7 @@ async function createFakeBank(options = {}) {
 		// true: einmalig, bis in der "App" freigegeben wurde (Ausnahme für 90 oder 180 Tage);
 		// 'always': bei jeder Anmeldung – so verhielt sich die VR-Bank in den echten Läufen am 29.11. und 01.12.2026
 		loginNeedsApproval: true,
+		// true: für jeden Umsatzabruf; eine Liste von IBANs: nur für diese Konten
 		statementsNeedApproval: false,
 		pollsUntilApproved: 2, // so oft antwortet die Bank auf Statusabfragen mit "noch ausstehend"
 		rejectApproval: false,
@@ -286,6 +287,11 @@ async function createFakeBank(options = {}) {
 		balances: { DE02700934000000123456: 1675.01, DE29700934000000654321: 5100 },
 		// Umsätze, die lib-fints nicht lesen kann: IBAN -> 'no-balance' oder 'truncated' (siehe camtDocument)
 		camtDefects: {},
+		// IBAN -> [Code, Text]: Damit lehnt die Bank Umsatz- und Saldenabruf dieses Kontos ab. Der Dialog bleibt offen.
+		orderAnswers: {},
+		// So viele Aufträge nimmt die Bank in einem Dialog an, danach bricht sie ihn ab. 0: beliebig viele. Dass eine
+		// Bank das begrenzt, ist nicht beobachtet; die Tests prüfen damit, was der Node dann noch ausgibt.
+		ordersPerDialog: 0,
 		// Teillieferungen: So viele CAMT-Dokumente passen in eine Nachricht. Die Bank liefert dann je Buchungstag
 		// ein Dokument und alles Weitere erst, wenn der Auftrag mit dem Aufsetzpunkt wiederholt wird (3040).
 		// 0: alle Umsätze in einem einzigen Dokument und einer Nachricht.
@@ -326,7 +332,8 @@ async function createFakeBank(options = {}) {
 	let referenceCounter = 0;
 	let markCounter = 0;
 	const pending = new Map();
-	// Offene Dialoge: Dialog-ID -> { id, msgNr: Nummer der letzten Nachricht, marks: Aufsetzpunkt -> Position }
+	// Offene Dialoge: Dialog-ID -> { id, msgNr: Nummer der letzten Nachricht, orders: Zahl der Aufträge,
+	// marks: Aufsetzpunkt -> Position }
 	const dialogs = new Map();
 
 	const seg = (segId, version, data, refSegNr) => encode({ header: { segId, segNr: 0, version, refSegNr }, ...data });
@@ -566,7 +573,7 @@ async function createFakeBank(options = {}) {
 		const received = [10, 'Nachricht entgegengenommen.'];
 
 		if (isNewDialog) {
-			dialogs.set(dialogId, { id: dialogId, msgNr: 0, marks: new Map() });
+			dialogs.set(dialogId, { id: dialogId, msgNr: 0, orders: 0, marks: new Map() });
 		}
 		const dialog = dialogs.get(dialogId);
 		// Fortlaufende Nummern, im Kopf und am Ende der Nachricht dieselbe – auch wenn ein Auftrag für eine
@@ -724,6 +731,21 @@ async function createFakeBank(options = {}) {
 			return reply(answers('HIRMG', undefined, [received]), answers('HIRMS', 3, [[20, 'Auftrag ausgeführt.']]), seg('HISPA', hkspa.header.version, { sepaAccounts }, 3));
 		}
 
+		// --- Aufträge zu einem Konto, die die Bank ablehnt
+		const hksal = find('HKSAL');
+		const order = hkcaz || hksal;
+		if (order && !order.continuationMark) {
+			dialog.orders += 1;
+			if (bank.ordersPerDialog > 0 && dialog.orders > bank.ordersPerDialog) {
+				dialogs.delete(dialogId);
+				return reply(answers('HIRMG', undefined, [[9800, 'Dialog abgebrochen.']]), answers('HIRMS', 3, [[9010, 'Kein weiterer Auftrag in diesem Dialog.']]));
+			}
+			const refusal = bank.orderAnswers[order.account.iban];
+			if (refusal) {
+				return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [refusal]));
+			}
+		}
+
 		// --- Umsätze (CAMT)
 		if (hkcaz) {
 			const problem = hktan ? mediaProblem(record.secFunc, hktan) : null;
@@ -745,7 +767,7 @@ async function createFakeBank(options = {}) {
 				if (!dialog.marks.has(hkcaz.continuationMark)) {
 					return reply(answers('HIRMG', undefined, [[9050, 'Die Nachricht enthält Fehler.']]), answers('HIRMS', 3, [[9010, 'Aufsetzpunkt unbekannt.']]));
 				}
-			} else if (bank.statementsNeedApproval) {
+			} else if (Array.isArray(bank.statementsNeedApproval) ? bank.statementsNeedApproval.includes(hkcaz.account.iban) : bank.statementsNeedApproval) {
 				const reference = `REF${++referenceCounter}`;
 				pending.set(reference, { kind: 'statements', polls: bank.pollsUntilApproved, request: hkcaz });
 				return reply(
@@ -764,7 +786,6 @@ async function createFakeBank(options = {}) {
 		}
 
 		// --- Kontostand
-		const hksal = find('HKSAL');
 		if (hksal) {
 			const account = bank.accounts.find((a) => a.iban === hksal.account.iban || a.number === hksal.account.accountNumber);
 			const value = bank.balances[account.iban || account.number]; // ein Konto ohne IBAN unter seiner Nummer

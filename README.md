@@ -15,9 +15,10 @@ Erprobt mit einer VR-Bank (Atruvia), der HypoVereinsbank und einer Sparkasse; wa
 [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die FinTS-Kommunikation
 übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.2.5:** Weist Angaben ab, die der Node bisher falsch las oder überging (Datum, Konto, PIN, TAN). Am
-> Gespräch mit der Bank ändert die Fassung nichts. Die Testfassung 0.2.5-beta.1 mit demselben Code lief vorher mit
-> echten Bankzugängen ohne Beanstandung.
+> **Stand 0.3.0-beta.1:** Testfassung, nicht veröffentlicht. Sie ruft mehrere Konten in einer einzigen Anmeldung ab:
+> Verlangt die Bank für jede Anmeldung eine Freigabe, genügt damit eine je Abruf statt einer je Konto. Bisher ist das
+> nur gegen eine simulierte Bank gelaufen; wie eine echte Bank mehrere Aufträge in einer Anmeldung beantwortet, muss
+> sich erst zeigen.
 
 ## Voraussetzungen
 
@@ -228,7 +229,7 @@ das Konto des ersten. Gehört der zweite zu einer anderen Bank, `msg.account` da
 
 ### Ausgang 1: Ergebnis
 
-Beim Umsatzabruf je Konto eine Nachricht:
+Beim Umsatzabruf je Konto eine Nachricht; bei mehreren Konten kommen sie, sobald der ganze Abruf beendet ist:
 
 ```json
 {
@@ -298,7 +299,7 @@ sagt, ob die Bank dieser Installation eine Kundensystem-ID zugeteilt hat; an ihr
 | `synchronizing` | erste Anmeldung bei der Bank läuft |
 | `approval-required` | bitte in der Banking-App freigeben; `payload.challenge` enthält den Text der Bank, `payload.step` den Anlass: `login` für die Anmeldung, `order` für den Auftrag selbst. `payload.bankAnswers` nennt die Rückmeldungen der Bank mit Code und Text, `payload.tanMethod` und `payload.tanMedia` das Verfahren und das Gerät, `payload.timeoutSeconds`, wie lange der Node höchstens wartet. |
 | `tan-required` | die Bank erwartet eine TAN in `msg.tan` (nur bei Verfahren ohne App-Freigabe); die übrigen Angaben wie oben. Bei Verfahren mit Lesegerät stehen die Rohdaten in `payload.hhduc` (Flickercode) oder `payload.photo` (Bild). |
-| `approved` | freigegeben |
+| `approved` | freigegeben; bei einem Abruf von Umsätzen oder Kontostand kommt es, sobald das nächste Konto abgerufen ist |
 | `done` | Abruf beendet; `payload.accounts` nennt beim Umsatzabruf je Konto die Zahl der abgerufenen (`fetched`) und ausgegebenen Buchungen (`sent`), beim Kontostand die Salden und beim Abruf *Konten* die Zahl der Konten |
 
 `approval-required` lässt sich an einen Benachrichtigungs-Node hängen (Telegram, Pushover, E-Mail), damit die
@@ -335,7 +336,7 @@ lange, wie im Bankzugang unter *Freigabe* eingestellt ist. Danach endet der Abru
 ### Fehler
 
 Fehler meldet der Node an Catch-Nodes. Werden mehrere Konten abgerufen, endet der Abruf beim ersten Fehler:
-Die Konten davor sind dann schon ausgegeben, die danach fehlen. `msg.fintsError.code` nennt die Art:
+Die Konten davor gibt der Node noch aus, die danach fehlen. `msg.fintsError.code` nennt die Art:
 
 | Code | Bedeutung |
 | --- | --- |
@@ -345,7 +346,7 @@ Die Konten davor sind dann schon ausgegeben, die danach fehlen. `msg.fintsError.
 | `APPROVAL_TIMEOUT` | nicht rechtzeitig in der App freigegeben |
 | `TAN_TIMEOUT` | die TAN kam nicht rechtzeitig per `msg.tan` |
 | `REQUEST` | Bank nicht erreichbar oder Antwort nicht verständlich; auch Umsätze, die sich nicht lesen lassen. Kam statt einer lesbaren FinTS-Nachricht etwas anderes an, sagt die Meldung, was es war; siehe [Fehlersuche](#fehlersuche) |
-| `TIMEOUT` | Die Bank hat nicht innerhalb von 60 Sekunden geantwortet. Die Frist gilt je Schritt als Ganzes, also für Anmeldung, Auftrag und alle Teillieferungen zusammen, und lässt sich nicht einstellen; bei sehr langen Zeiträumen kann sie zu knapp sein, dann den Zeitraum teilen. Solange eine Anfrage unbeantwortet ist, beginnt keine neue; der nächste Abruf wartet darauf und meldet notfalls denselben Code. Node.js gibt eine Anfrage ohne Antwort nach fünf Minuten auf. |
+| `TIMEOUT` | Die Bank hat nicht innerhalb von 60 Sekunden geantwortet. Die Frist gilt für ein Konto mit allen Teillieferungen, beim ersten Konto samt Anmeldung, und beginnt mit jedem fertigen Konto von vorn. Einstellen lässt sie sich nicht; bei sehr langen Zeiträumen kann sie zu knapp sein, dann den Zeitraum teilen. Konten, die noch ausstehen, ruft der Node nach einer Zeitüberschreitung nicht mehr ab. Solange eine Anfrage unbeantwortet ist, beginnt keine neue; der nächste Abruf wartet darauf und meldet notfalls denselben Code. Node.js gibt eine Anfrage ohne Antwort nach fünf Minuten auf. |
 | `ACCOUNT` | Konto unbekannt oder für den Abruf nicht freigeschaltet |
 | `STORAGE` | der Stand des Bankzugangs lässt sich im Benutzerverzeichnis nicht lesen oder speichern, oder die Liste der bereits ausgegebenen Buchungen lässt sich nicht lesen; dann meldet sich der Node nicht bei der Bank an, siehe unten |
 | `ERROR` | jeder andere Fehler, etwa vom Dateisystem; die Meldung nennt die Ursache |
@@ -356,10 +357,13 @@ Die Konten davor sind dann schon ausgegeben, die danach fehlen. `msg.fintsError.
   unter *Freigabe* eingestellt ist (Vorgabe 300 s).
 - Wie oft die Bank danach eine Freigabe verlangt, entscheidet sie selbst. Viele verzichten für 90 oder 180
   Tage darauf, manche verlangen sie bei jeder Anmeldung. Von den drei erprobten Banken verlangte die VR-Bank sie
-  jedes Mal, HypoVereinsbank und Sparkasse nur bei der Erstanmeldung. Der Node meldet sich für jeden Abruf und jedes Konto
-  neu an; bei einer solchen Bank ist also jeder Abruf einzeln freizugeben, bei mehreren Konten je Konto einmal.
+  jedes Mal, HypoVereinsbank und Sparkasse nur bei der Erstanmeldung. Der Node meldet sich für jeden Abruf neu an;
+  bei einer solchen Bank ist also jeder Abruf einmal freizugeben, gleich für wie viele Konten.
   Ein zeitgesteuerter Abruf ohne Zutun ist dann nicht möglich. Ob die Bank die Ausnahme für den FinTS-Zugang
   einrichten kann, weiß nur sie.
+- Mehrere Konten ruft der Node seit 0.3.0 in einer Anmeldung ab, einen Auftrag nach dem anderen. Das gilt je
+  FinTS-Node und Auslöser: Zwei Nodes, oder ein Node für Umsätze und einer für Kontostände, melden sich weiter
+  jeder für sich an.
 - Am zweiten Ausgang zeigt `payload.step`, wofür die Freigabe verlangt wird: `login` für die Anmeldung,
   `order` für den Auftrag. Die App der Bank nennt den Anlass nicht immer; bei VR-Banken steht dort für eine
   Anmeldung „Kundenauthentifizierung 2FA“.
@@ -486,6 +490,7 @@ der Node nicht, ob die Bank die Anmeldung gezählt hat; auch das zählt er nicht
 | `REQUEST` mit „Die Bank hat nicht mit einer FinTS-Nachricht geantwortet“ oder „Die Antwort der Bank ist leer“ | Unter der FinTS-URL kam mit einem HTTP-Status für Erfolg etwas anderes an als eine FinTS-Nachricht. Die Meldung nennt, was: eine HTML-Seite mit ihrem Titel, Text, Daten oder nichts, dazu HTTP-Status, Content-Type und Größe. Zuerst FinTS-URL und Bankleitzahl im Bankzugang mit den Angaben der Bank für FinTS vergleichen; manche Banken erwarten für FinTS eine andere Bankleitzahl als die der Filiale. Stimmt beides, kommt die Seite von der Bank oder von einem System vor ihr: eine Wartungsseite, eine Störung, eine Firewall, die die Anfrage abweist, oder ein Server, der mit der Nachricht nicht zurechtkommt. Mit der Option *FinTS-Nachrichten ins Node-RED-Log schreiben* steht der Anfang der Seite im Log. Für die Anmeldesperre zählt ein solcher Versuch nicht; ob die Bank ihn als Anmeldung gezählt hat, weiß der Node nicht. |
 | `REQUEST` mit „Statt einer Antwort der Bank kam eine Umleitung“ | Unter der FinTS-URL antwortet eine Umleitung (HTTP 301, 302, 303, 307 oder 308) auf eine andere Adresse; die Meldung nennt sie ohne Abfrageteil. Der Node folgt ihr nicht: Die Anfrage enthält die PIN und ginge sonst an eine Adresse, die niemand eingetragen hat. Die FinTS-URL im Bankzugang mit den Angaben der Bank für FinTS vergleichen; oft fehlt ein Pfad, oder die Bank hat ihre Adresse geändert. Die neue Adresse erst eintragen, wenn feststeht, dass sie der Bank gehört. Für die Anmeldesperre zählt ein solcher Versuch nicht. |
 | `REQUEST` mit „Die FinTS-Nachricht der Bank lässt sich nicht lesen“ | Die Bank hat eine FinTS-Nachricht geschickt, die die Bibliothek lib-fints nicht lesen kann. Die Meldung nennt, was am Aufbau auffällt, etwa Zeichen hinter dem letzten Segment, und die Meldung der Bibliothek (englisch). Das lässt sich im Bankzugang nicht beheben und ist ein Fall für einen Fehlerbericht: mit der Meldung und, über die Debug-Option, der Antwort aus dem Log. Das Log vorher durchsehen, es enthält Kontodaten. |
+| `BANK` beim Abruf mehrerer Konten, obwohl das erste ausgegeben wurde | Die Bank hat den Auftrag für ein weiteres Konto abgelehnt; die Rückmeldungen in der Meldung nennen den Grund. Die Konten einzeln abrufen, mit `msg.account` oder einem eigenen FinTS-Node je Konto: Dann meldet sich der Node für jedes Konto neu an, wie bis 0.2.5. Scheitert auch dabei nur dieses eine, liegt es am Konto; gelingt es, nimmt die Bank nicht mehrere Aufträge in einer Anmeldung an, und das ist ein Fall für einen Fehlerbericht. |
 | `REQUEST` mit „ließen sich aber nicht lesen“ | Die Bank hat Umsätze geliefert, die die Bibliothek lib-fints nicht lesen kann, etwa einen Bericht ohne Saldo. Der Node gibt dann für dieses Konto nichts aus, auch keine leere Liste, und merkt sich nichts als ausgegeben. Sind mehrere Konten abzurufen, endet der Abruf hier; die Konten danach lassen sich einzeln abrufen, mit `msg.account` oder einem eigenen FinTS-Node je Konto. Die Meldung nennt den Grund so, wie die Bibliothek ihn meldet (englisch). Betrifft es nur einzelne Tage, lassen sie sich mit `msg.from` und `msg.to` aussparen. |
 | `STORAGE` mit „Der Stand des Bankzugangs lässt sich nicht lesen“ und „ist beschädigt“ oder „hat nicht den erwarteten Aufbau“ | Die Meldung nennt die Datei: `bank-<id>.json` im Ordner `fints` ist kein gültiges JSON mehr oder enthält nicht den Stand dieses Nodes. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Danach meldet sich der Bankzugang wie beim ersten Mal an (mit Freigabe), und der Zähler der Anmeldesperre beginnt bei null; deshalb vorher die Zugangsdaten prüfen. |
 | `STORAGE` mit „Die Liste der bereits ausgegebenen Buchungen lässt sich nicht lesen“ | Hier geht es um eine andere Datei, `seen-<id>.json` im Ordner `fints`; sie ist beschädigt oder hat einen unbekannten Aufbau. Die Datei `bank-<id>.json` dabei nicht anrühren. Mit „nur neue Buchungen“ ruft der Node dann nichts ab. Lässt sie sich nicht aus einer Sicherung wiederherstellen, löschen. Der nächste Abruf gibt danach alle Buchungen des Zeitraums noch einmal aus; mit „beim ersten Abruf nur merken“ gibt er nichts aus und merkt sich nur den Bestand, sodass Buchungen seit dem letzten gelungenen Abruf fehlen. |
@@ -509,7 +514,8 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   HypoVereinsbank und Sparkassen stehen dort nicht.
 - Nur gegen die simulierte Bank gelaufen ist, was in einem gewöhnlichen Abruf nicht vorkommt: die Meldung
   unlesbarer Umsätze oder einer beschädigten Liste der ausgegebenen Buchungen, `msg.resetAuthBlock`, eine
-  Erstanmeldung mit lib-fints 1.7.0 und die Angaben, die 0.2.5 neu abweist oder anders liest. „Nur neue Buchungen“
+  Erstanmeldung mit lib-fints 1.7.0, die Angaben, die 0.2.5 neu abweist oder anders liest, und mehrere Konten in
+  einer Anmeldung (seit 0.3.0-beta.1). „Nur neue Buchungen“
   lief nachweislich zuletzt mit 0.2.0 am 02.12.2026 gegen die VR-Bank; ob es bei späteren Abrufen eingeschaltet war,
   ist nicht festgehalten.
 - Bei der HypoVereinsbank und bei Sparkassen scheitern Fassungen bis 0.2.1 an der Erstanmeldung: bei der
@@ -521,8 +527,8 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   ließ sie gelten, und es scheiterten erst die Abrufe danach. Beobachtet ist das bei keiner Bank.
 - Verteilt eine Bank die Umsätze auf mehrere Nachrichten, holt der Node alle Teile oder meldet einen Fehler.
   Das ist nur gegen die simulierte Bank gelaufen; ob es in den echten Läufen vorkam, ist nicht bekannt.
-- Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine, bei mehreren Konten je Konto
-  eine. Der Node ruft jedes Konto in einem eigenen Dialog ab.
+- Verlangt die Bank bei jeder Anmeldung eine Freigabe, braucht jeder Abruf eine. Verlangt sie sie zusätzlich für
+  den Auftrag, etwa bei Umsätzen von vor mehr als 90 Tagen, braucht weiterhin jedes Konto seine eigene.
 - Nur lesende Abrufe für Giro-, Spar- und ähnliche Konten. Keine Überweisungen, keine Depots, keine
   Kreditkartenumsätze, keine elektronischen Kontoauszüge.
 - Die Auswahl im Bankzugang kennt nur, was die Bank dem Node schon genannt hat: die TAN-Verfahren nach der

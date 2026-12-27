@@ -86,7 +86,7 @@ auf sein Ja Push, Tag und Release und `npm publish` durch ihn selbst (siehe „V
 0.2.4“). Mit dem fertigen Paket 0.2.4 ist gegen keine echte Bank abgerufen worden; gelaufen ist dort die
 Testfassung, von der es sich nur in Versionsnummer und README unterscheidet.
 0.2.5 ist am 27.12.2026 vorbereitet, getaggt und veröffentlicht worden, jeder Schritt nach außen auf Ja des Nutzers
-(siehe `docs/veroeffentlichungen.md`); der Arbeitsstand ist der veröffentlichte.
+(siehe `docs/veroeffentlichungen.md`).
 Vorausgegangen ist die Testfassung 0.2.5-beta.1 vom 24.12.2026 (seit dem Push `7bbad4d..a834ab7` auf GitHub, `main`);
 0.2.5 unterscheidet sich davon nur in Versionsnummer und Dokumentation, `lib/` und `nodes/` sind gleich. Vorgeschlagen
 war dem Nutzer, das Testpaket zu installieren, je Bank einmal *Umsätze* oder *Kontostand* abzurufen und auf „nur neue
@@ -97,8 +97,14 @@ erste von drei vorgeschlagenen Paketen freigegeben. Sie weist Angaben ab, die de
 nur Schreibweisen mit einer einzigen Lesart), Konto (`accountSelector`), TAN (`readTan`), PIN und Kennungen
 (`unusableValue` in `lib/session.js`). „Nur neue Buchungen“ behält, was der Abruf umfasst, und merkt sich den
 frühesten abgerufenen Tag (`from`). Die Kundensystem-ID ist in der Debug-Ausgabe geschwärzt, der Dialog markiert
-leere Pflichtfelder, Hilfe und README sind ergänzt. Welche Nachrichten an die Bank gehen, ändert sich nicht. Die
-beiden anderen Pakete stehen unter „Offene Punkte“.
+leere Pflichtfelder, Hilfe und README sind ergänzt. Welche Nachrichten an die Bank gehen, ändert sich nicht.
+Der Arbeitsstand ist die Testfassung 0.3.0-beta.1 vom 27.12.2026, nicht gepusht und nicht veröffentlicht. Sie ist das
+dritte Paket der Durchsicht: Der Nutzer hat sich dazu einen Plan ausarbeiten lassen und ihn mit „Ja, umsetzen“
+freigegeben, ausdrücklich ohne Push und Veröffentlichung. Der Node ruft damit alle Konten eines Abrufs in einem Dialog
+ab, also mit einer Anmeldung statt einer je Konto (`lib/orders.js`); bei der VR-Bank des Nutzers wäre das eine Freigabe
+je Abruf statt je Konto. **Gegen eine echte Bank ist das nicht gelaufen.** Ausprobieren soll der Nutzer: bei der VR-Bank
+*Umsätze* und *Kontostand* für mindestens zwei Konten und dabei die Freigaben zählen, bei HypoVereinsbank und Sparkasse
+je einmal *Umsätze* für alle Konten. Das zweite Paket steht unter „Offene Punkte“.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0, dreimal
 mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Nicht mitgezählt ist die Meldung zu 0.2.5-beta.1 vom
@@ -194,7 +200,9 @@ Seit 0.2.5-beta.1 sind es 220 Tests. Sie liefen am 24.12.2026 lokal unter macOS 
 `7bbad4d..a834ab7` vom selben Tag auch in der CI: alle sieben Kombinationen grün mit je 220 Tests, keiner
 übersprungen (Lauf 51587625528), im Log nachgesehen. Ebenso mit dem getaggten Commit `97f7299` von 0.2.5 (Push
 `a834ab7..97f7299` vom 27.12.2026, Lauf 52138159686; Node.js 18.20.8, 20.20.2, 22.24.0, 24.24.0 und 26.15.0 mit
-Node-RED 3.1.15, 4.1.20 und 5.0.10). Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
+Node-RED 3.1.15, 4.1.20 und 5.0.10). Seit 0.3.0-beta.1 sind es 248 Tests. Sie liefen am 27.12.2026 lokal unter macOS
+mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.20
+und 3.1.15, dieses auch mit Node.js 18.20.8; in der CI noch nicht. Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
 
 ## Regeln ohne Ausnahme
 
@@ -248,10 +256,17 @@ Node-RED 3.1.15, 4.1.20 und 5.0.10). Gezählt wird mit `npm test`: `node --test`
   und Status erzeugen, bereits ausgegebene Buchungen merken. Was keine TAN sein kann, geht nicht an die Bank
   (`readTan`), denn eine falsche TAN zählt dort als Fehlversuch; eine Nachricht mit `msg.tan` löst nie einen Abruf
   aus, auch nicht mit einer leeren. `msg.account` nimmt auch das Konto an, das der Node selbst ausgibt; nennt es
-  keines, ist das ein Fehler, nicht „alle Konten“ (`accountSelector`).
+  keines, ist das ein Fehler, nicht „alle Konten“ (`accountSelector`). Mehrere Konten ruft er mit einem Aufruf der
+  Session ab, gibt erst aus, wenn der zurück ist, und wirft einen Fehler erst nach der Ausgabe der Konten davor. Nach
+  einem Abbruch (Deploy) gibt er nichts aus und merkt sich nichts als ausgegeben.
 - `lib/session.js` – die eigentliche Logik je Bankzugang: Erstanmeldung in zwei Schritten, Wahl des
   TAN-Verfahrens, Warten auf Freigabe, Anmeldesperre, dauerhafte Ablage der Bankdaten. Alle Aufrufe laufen
-  nacheinander, auch über eine Zeitüberschreitung oder ein Deploy hinweg. Jede Anfrage geht an die
+  nacheinander, auch über eine Zeitüberschreitung oder ein Deploy hinweg. Mehrere Konten gehen in einem Aufruf
+  hinaus (`statementsOf`, `balancesOf`, gemeinsamer Kern `_orders`): Zurück kommt `{ results, error }`, die Ergebnisse
+  bis zum ersten Fehler und der Fehler; nur ein Abbruch (`ABORTED`) kommt als Ausnahme. Die Frist beginnt mit jedem
+  fertigen Konto neu (`race`), und einem verlassenen Aufruf nimmt `_abandon` die Aufträge ab, die noch nicht
+  hinausgegangen sind. Hat die Bank einen Auftrag beantwortet, galt die Anmeldung: Der Zähler der Anmeldesperre
+  beginnt dann bei null, und eine Ablehnung danach zählt von dort. Jede Anfrage geht an die
   eingestellte FinTS-URL (`_requestAddress`), nicht an eine Adresse aus den Bankparametern oder aus
   abgelegten Bankdaten. Verlangt das
   TAN-Verfahren die Bezeichnung eines TAN-Mediums, legt der Node sie fest, bevor er sich mit dem Verfahren
@@ -278,6 +293,13 @@ Node-RED 3.1.15, 4.1.20 und 5.0.10). Gezählt wird mit `npm test`: `node --test`
   Debug-Ausgabe geschwärzt). Jede Anfrage geht mit
   `redirect: 'manual'` hinaus: Einer Umleitung folgt `fetch` dann nicht. Bis 0.2.3 wies `refusal` auch ab,
   woran der Dekoder von lib-fints 1.6.0 hängen blieb; mit 1.7.0 ist das entfallen.
+- `lib/orders.js` – mehrere Aufträge in einem Dialog (`OrderBatch`, seit 0.3.0-beta.1). lib-fints kann das selbst
+  nicht: Jede Methode des Clients eröffnet ihren eigenen Dialog. `OrderBatch` lässt die Bibliothek die Aufträge wie
+  sonst zusammenstellen, fängt sie vor dem Absenden ab und reiht sie in einen gemeinsamen Dialog ein. Es hält die
+  Antwort auf jeden Auftrag fest, sobald er erledigt ist (`answers`, Ereignis `finished`), setzt den Dialog nach einer
+  Freigabe fort (`resume`) und nimmt ausstehende Aufträge zurück (`stop`). Ein einzelnes Konto geht denselben Weg;
+  die Nachrichten sind dann dieselben wie bis 0.2.5. Die Annahmen über die Bibliothek stehen unter „Eigenheiten von
+  lib-fints“.
 - `lib/envelope.js` – Signatur- und Verschlüsselungskopf ausgehender Nachrichten. `standardEnvelope` füllt
   vier Stellen so, wie hbci4java und python-fints es tun; lib-fints weicht dort ab (siehe „Eigenheiten von
   lib-fints“). Berichtigt wird der Text der fertigen Nachricht, unmittelbar bevor sie hinausgeht: über
@@ -310,7 +332,10 @@ Node-RED 3.1.15, 4.1.20 und 5.0.10). Gezählt wird mit `npm test`: `node --test`
   und sie lehnt eine unbekannte Bezeichnung ab wie die Sparkasse. Wie bei der Sparkasse
   können die Benutzerparameter die Version 0 tragen (`updVersion`), kann die Bank zwei CAMT-Formate anbieten
   und im älteren liefern (`camtFormats`, `camtFormat`), kann ein Konto ohne IBAN in der Liste stehen und ein
-  TAN-Verfahren seinen eigenen Freigabetext haben (`challenge`). Sie nimmt nur Nachrichten an, deren Signatur-
+  TAN-Verfahren seinen eigenen Freigabetext haben (`challenge`). Für mehrere Konten in einem Dialog kann sie den
+  Auftrag eines Kontos ablehnen, ohne den Dialog zu beenden (`orderAnswers`), nur eine bestimmte Zahl von Aufträgen je
+  Dialog annehmen (`ordersPerDialog`; Codes und Text sind erfunden) und die Freigabe für den Auftrag nur bei bestimmten
+  Konten verlangen (`statementsNeedApproval` als Liste von IBANs). Sie nimmt nur Nachrichten an, deren Signatur-
   und Verschlüsselungskopf an den vier Stellen berichtigt sind (`strictEnvelope`, `readEnvelope`): eine
   Vorsichtsmaßnahme der Tests, kein beobachtetes Bankverhalten.
 
@@ -816,6 +841,14 @@ und seine Testfassung tragen 1.7.0):
   hat, und den Verschlüsselungskopf gar nicht; was der Node berichtigt hat, steht in einer eigenen Zeile
   („Vor dem Senden berichtigt: …“). In 1.7.0 ist es unverändert; der Test besteht. Dem Autor der Bibliothek
   ist das noch nicht gemeldet.
+- `lib/orders.js` stützt sich auf Einzelheiten, die nicht zur Schnittstelle der Bibliothek gehören (1.7.0, am
+  Quelltext nachgesehen am 27.12.2026): Der Client übergibt jeden Auftrag an `startCustomerOrderInteraction`; `Dialog`
+  ist exportiert und arbeitet `interactions` der Reihe nach ab; das Ergebnis eines Auftrags legt er in
+  `dialog.responses` ab, geordnet nach der Segmentkennung, sodass zwei gleiche Aufträge einander dort überschreiben
+  (`ObservedResponses` hält deshalb jedes Ergebnis beim Eintragen fest); er endet bei `success: false` oder
+  `requiresTan`. IBAN-Abfrage und TAN-Medien reiht die Bibliothek nach der Anmeldung selbst vor den Aufträgen ein.
+  Stimmt die Zahl der Aufträge nicht oder fehlt eine Antwort, ist das ein Fehler, kein leeres Ergebnis. Bei einem
+  Update von lib-fints deshalb auch `dialog.js` durchsehen; `test/orders.test.js` prüft die Annahmen.
 - `lib/answer.js` stützt sich auf weitere Einzelheiten (alle in 1.7.0 so, am Quelltext nachgesehen am
   12.12.2026): `FinTSClient` legt jeden Dialog in `currentDialog` ab, bevor er ihn startet; der Dialog schickt
   jede Nachricht über `httpClient.sendMessage`; `sendMessage` ruft `fetch` auf, bevor es zum ersten Mal
@@ -1022,9 +1055,17 @@ Eigenheiten von Node-RED:
 ## Offene Punkte
 
 - 0.2.5 ist seit dem 27.12.2026 veröffentlicht, und die Veröffentlichung ist abgeschlossen (siehe „Stand“ und
-  `docs/veroeffentlichungen.md`). Vorgeschlagen und nicht begonnen sind die beiden anderen Pakete der
-  Durchsicht vom Dezember 2026: weitere Angaben der Bank zu Buchungen und Saldo (Paket 2), und eine Freigabe je
-  Abruf statt je Konto (Paket 3; Weg dazu unten, „Jedes Konto wird in einem eigenen Dialog abgerufen“).
+  `docs/veroeffentlichungen.md`). Von den beiden anderen Paketen der Durchsicht vom Dezember 2026 ist das dritte, eine
+  Freigabe je Abruf statt je Konto, als Testfassung 0.3.0-beta.1 gebaut (siehe „Stand“). Vorgeschlagen und nicht
+  begonnen ist Paket 2: weitere Angaben der Bank zu Buchungen und Saldo.
+- Mehrere Aufträge in einem Dialog sind gegen keine echte Bank gelaufen. Offen ist, ob die drei Banken des Nutzers sie
+  annehmen, ob die VR-Bank dann wirklich nur eine Freigabe verlangt und mit welchen Rückmeldungen eine Bank ablehnt,
+  die nur einen Auftrag je Dialog zulässt. Aus Berichten: Banking4 meldet sich einmal an und schickt alle Aufträge,
+  Hibiscus meldet sich je Konto an (homebanking-hilfe.de, Thema 24839, Beitrag vom 12.10.2021). Lehnt eine Bank ab,
+  bleibt der Weg über einzelne Abrufe mit `msg.account`; einen Schalter im Editor gibt es dafür bewusst nicht, und
+  von selbst wiederholt der Node nichts (Regel 4).
+- Zwei FinTS-Nodes am selben Bankzugang melden sich weiter jeder für sich an, auch Umsätze und Kontostand desselben
+  Kontos. Bei einer Bank mit Freigabe je Anmeldung sind das zwei Freigaben.
 - Eine nicht gesetzte Umgebungsvariable beim TAN-Verfahren meldet der Node nicht; er wählt dann selbst
   (`positiveInt` in `nodes/fints-config.js`). Ein `Date` gilt in der Zeitzone des Servers: Läuft der in UTC, liegt
   Mitternacht deutscher Zeit am Vortag. Das steht so in der README.
@@ -1177,11 +1218,6 @@ Eigenheiten von Node-RED:
 - Die VR-Bank des Nutzers verlangt bei jeder Anmeldung eine Freigabe (siehe oben). Ein zeitgesteuerter Abruf
   ohne Zutun ist damit bei dieser Bank nicht möglich. Ob sie die Ausnahme für den FinTS-Zugang einrichten
   kann, muss der Nutzer bei der Bank erfragen.
-- Jedes Konto wird in einem eigenen Dialog abgerufen, bei einer solchen Bank also mit je einer Freigabe.
-  Mehrere Konten in einem Dialog würden das auf eine Freigabe je Abruf senken. Möglicher Weg: `FinTSClient`
-  ableiten und `startCustomerOrderInteraction` überschreiben, sodass die Aufträge in einem `Dialog` gesammelt
-  werden. `Dialog` ist exportiert, die Auftragsklassen sind es nicht, und `Dialog.responses` ist nach der
-  Segmentkennung geordnet, liefert also je Auftragsart nur die letzte Antwort.
 - Grenzen der Anmeldesperre, die bleiben: Lehnt die Bank in der Erstanmeldung erst die zweite Anmeldung ab
   (wie die Sparkasse wegen des TAN-Mediums), erreicht der Zähler nie zwei: Die erste Anmeldung gelingt jedes
   Mal und setzt ihn zurück. Gesperrt ist dann bis zum nächsten Deploy oder Neustart, nicht bis
@@ -1190,22 +1226,23 @@ Eigenheiten von Node-RED:
   in deren Antwort verloren. Dasselbe gilt für eine Ablehnung, die sich nicht speichern ließ, wenn Node-RED
   neu gestartet wird, bevor das Speichern wieder gelingt. Umgekehrt gilt nach einem Deploy wieder der alte
   Zähler aus der Datei, wenn sich sein Zurücksetzen nach einer gelungenen Anmeldung nicht speichern ließ; das
-  führt höchstens zu einer Sperre zu früh. Wer die Datei mit dem Stand löscht oder den Bankzugang löscht und
+  führt höchstens zu einer Sperre zu früh. Ebenso bleibt der alte Zähler stehen, wenn ein Abruf mehrerer Konten erst
+  bei einem späteren Konto in die Zeitüberschreitung läuft (`_lateResponse` setzt nie zurück). Wer die Datei mit dem Stand löscht oder den Bankzugang löscht und
   neu anlegt, beginnt mit dem Zähler bei null.
 - Unter Windows ist nichts ausprobiert. Die Tests prüfen Dateirechte (0600), die es dort so nicht gibt; die
   Dateien im Ordner `fints` sind dort nicht auf den Benutzer beschränkt.
 - Für TAN-Verfahren mit Lesegerät (Flickercode, Foto) gibt es nur die Rohdaten, keine Anzeige.
 - lib-fints kann auch Kreditkartenumsätze, Depots und elektronische Kontoauszüge; der Node bietet sie nicht an.
 - Aus der unabhängigen Durchsicht vom 01.12.2026, bewusst offen gelassen:
-  - Ein Fehler bei einem Konto beendet den Abruf aller folgenden Konten (`nodes/fints-request.js`). Seit
+  - Ein Fehler bei einem Konto beendet den Abruf aller folgenden Konten (seit 0.3.0-beta.1 in `lib/session.js`,
+    `_orders`, vorher im Node). Seit
     Lesefehler als Fehler gelten, blockiert ein Konto mit unlesbaren Umsätzen damit die Konten nach ihm, bis
     der Nutzer sie einzeln abruft. Besser wäre, bei solchen Fehlern mit dem nächsten Konto weiterzumachen und
     den Fehler je Konto zu melden.
   - Eine Anmeldung mit unbekanntem Ausgang (HTTP-Fehler, nicht dekodierbare Antwort) zählt für die
     Anmeldesperre nicht. Hat die Bank dabei abgelehnt, bleibt das unbemerkt, und jeder Auslöser versucht es
     erneut. Eine Obergrenze für solche Versuche in Folge gibt es nicht.
-  - Die Frist von 60 s gilt für einen ganzen Aufruf von lib-fints (Anmeldung, Auftrag, alle Fortsetzungen)
-    und ist im Editor nicht einstellbar (`requestTimeout` wird nicht durchgereicht).
+  - Die Frist von 60 s gilt für ein Konto mit allen Fortsetzungen, beim ersten samt Anmeldung, und ist im Editor nicht einstellbar (`requestTimeout` wird nicht durchgereicht).
   - Zwei Konten mit derselben IBAN (Unterkonten) haben denselben Schlüssel und lassen sich nicht einzeln
     ansprechen (`accountKey`, `_resolveAccount`). Ob eine Bank solche Konten liefert, ist nicht bekannt.
   - Die Dateien eines Nodes, der deaktiviert und danach gelöscht wird, bleiben liegen: Ein deaktivierter

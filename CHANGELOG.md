@@ -1,5 +1,32 @@
 # Änderungen
 
+## 0.3.0-beta.1 – 2026-12-27
+
+Testfassung, nicht veröffentlicht. Sie ruft mehrere Konten in einer einzigen Anmeldung bei der Bank ab. Gelaufen ist
+sie nur gegen die simulierte Bank; ob eine echte Bank mehrere Aufträge in einer Anmeldung annimmt und dann nur eine
+Freigabe verlangt, muss sich erst zeigen. Die Bibliothek lib-fints bleibt bei 1.7.0.
+
+**Wer von 0.2.5 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der gespeicherte
+Stand bleiben; eine neue Erstanmeldung ist nicht nötig.
+
+### Geändert
+
+- **Eine Freigabe je Abruf statt je Konto:** Bis 0.2.5 meldete sich der Node für jedes Konto neu an. Eine Bank, die
+  jede Anmeldung freigeben lässt, verlangte damit bei drei Konten drei Freigaben. Jetzt meldet er sich einmal an und
+  schickt die Aufträge für alle Konten nacheinander, beim Umsatzabruf wie beim Kontostand. Verlangt die Bank die
+  Freigabe für den Auftrag selbst, etwa bei Umsätzen von vor mehr als 90 Tagen, bleibt es bei einer je Konto
+- **Ausgabe am Ende:** Die Nachrichten kommen, wenn alle Konten abgerufen sind, nicht mehr nach jedem Konto. Endet der
+  Abruf mit einem Fehler, gibt der Node vorher aus, was die Bank bis dahin geliefert hat, auch beim Ausbleiben einer
+  Freigabe oder bei einer Zeitüberschreitung. Nach einem Deploy während des Abrufs gibt er nichts aus und merkt sich
+  nichts als ausgegeben; der nächste Abruf holt es nach
+- **Frist von 60 Sekunden:** Sie beginnt mit jedem fertigen Konto von vorn. Nach einer Zeitüberschreitung oder einem
+  Deploy schickt der Node keine weiteren Aufträge mehr, sondern meldet sich nur noch ab. Bisher ging der Auftrag, auf
+  den niemand mehr wartete, noch hinaus
+
+Wer nur ein Konto abruft, merkt davon nichts: Der Node schickt dieselben Nachrichten wie bisher. Nimmt eine Bank nur
+einen Auftrag je Anmeldung an, lassen sich die Konten einzeln abrufen, mit `msg.account` oder einem eigenen FinTS-Node
+je Konto.
+
 ## 0.2.5 – 2026-12-27
 
 Behebt, was bei einer Durchsicht des ganzen Pakets aufgefallen ist: Angaben, die der Node falsch las oder

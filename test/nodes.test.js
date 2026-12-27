@@ -153,18 +153,82 @@ test('Umsätze aller Konten: je Konto eine Nachricht, Freigabe und Abschluss am 
 	assert.deepEqual(t.errors, []);
 });
 
-test('Bank verlangt bei jeder Anmeldung eine Freigabe: bei zwei Konten zwei Freigaben je Abruf', async () => {
-	// So verhielt sich die VR-Bank im ersten echten Lauf. Jedes Konto wird in einem eigenen Dialog abgerufen.
+test('Bank verlangt bei jeder Anmeldung eine Freigabe: auch bei zwei Konten nur eine je Abruf', async () => {
+	// So verhielt sich die VR-Bank im ersten echten Lauf. Bis 0.2.5 hatte jedes Konto seinen eigenen Dialog und
+	// brauchte damit seine eigene Freigabe.
 	const t = await start({ loginNeedsApproval: 'always', pollsUntilApproved: 0, decoupled: { max: 60, first: 1, next: 1 } });
 	await t.run();
 	assert.equal(t.out.length, 2);
 	const approvals = t.status.filter((m) => m.payload.state === 'approval-required');
 	assert.deepEqual(
 		approvals.map((m) => m.payload.step),
-		['login', 'login', 'login'],
-		'eine Freigabe für die erste Anmeldung, dann eine je Konto',
+		['login', 'login'],
+		'eine Freigabe für die erste Anmeldung, dann eine für beide Konten',
 	);
 	assert.ok(t.nodeStatus.some((s) => s.fill === 'yellow' && /Freigabe.*Anmeldung/.test(s.text)));
+	assert.deepEqual(t.errors, []);
+
+	// Jeder weitere Abruf: eine. „approved“ kommt, sobald das erste Konto da ist, danach zählt die Statuszeile weiter.
+	for (const operation of ['transactions', 'balance']) {
+		t.node.operation = operation;
+		t.status.length = 0;
+		t.nodeStatus.length = 0;
+		await t.run();
+		assert.deepEqual(t.states(), ['approval-required', 'approved', 'done']);
+		const texts = t.nodeStatus.map((s) => s.text);
+		const what = operation === 'balance' ? 'rufe Kontostand ab' : 'rufe Umsätze ab';
+		assert.deepEqual(texts.slice(1, -1), [`${what} (1/2) …`, 'Freigabe in der Banking-App nötig für die Anmeldung', 'freigegeben, rufe ab …', `${what} (2/2) …`]);
+	}
+	assert.equal(t.out.length, 6);
+	assert.deepEqual(t.errors, []);
+});
+
+test('Fehler beim zweiten Konto: Das erste ist ausgegeben, danach kommt der Fehler, und beim nächsten Mal fehlt nichts', async () => {
+	for (const operation of ['transactions', 'balance']) {
+		const t = await start({ orderAnswers: { [SPAR]: [9010, 'Auftrag abgelehnt.'] } }, { operation, onlyNew: true });
+		await t.run();
+		assert.deepEqual(t.out.map((m) => m.topic), [GIRO]);
+		assert.equal(t.errors.length, 1);
+		assert.equal(t.errors[0].fintsError.code, 'BANK');
+		assert.ok(t.errors[0].fintsError.bankAnswers.some((a) => a.code === 9010));
+		assert.ok(!t.states().includes('done'));
+		assert.equal(t.nodeStatus.at(-1).fill, 'red');
+
+		t.bank.orderAnswers = {};
+		await t.run();
+		// Umsätze: Das erste Konto hat nichts Neues, das zweite kommt vollständig. Kontostände kommen immer beide.
+		assert.deepEqual(t.out.slice(1).map((m) => m.topic), operation === 'balance' ? [GIRO, SPAR] : [SPAR]);
+		assert.equal(t.errors.length, 1);
+		await helper.unload();
+		fs.rmSync(stateDir, { recursive: true, force: true });
+	}
+});
+
+test('Deploy, während das zweite Konto noch aussteht: Nichts wird ausgegeben und nichts gilt als ausgegeben', async () => {
+	let t = await start({}, { onlyNew: true });
+	const bank = t.bank;
+	let release = () => {};
+	bank.onAnswer = () => {
+		if (bank.requests.filter((r) => r.ids.includes('HKCAZ')).length === 2) {
+			bank.onAnswer = null;
+			release = bank.hold(); // das erste Konto ist da, die Antwort zum zweiten lässt auf sich warten
+		}
+	};
+	try {
+		t.trigger();
+		await until(() => bank.onAnswer === null);
+		await helper.unload();
+	} finally {
+		release();
+	}
+	await tick(100);
+	assert.deepEqual(t.out, []);
+	assert.deepEqual(t.errors, []);
+	assert.equal(bank.trace().at(-1), 'HKEND', 'der alte Dialog meldet sich noch ab');
+
+	t = await start(bank, { onlyNew: true });
+	await t.run();
+	assert.deepEqual(t.out.map((m) => m.payload.length), [4, 1]);
 	assert.deepEqual(t.errors, []);
 });
 

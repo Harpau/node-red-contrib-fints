@@ -1192,13 +1192,13 @@ test('Zeitüberschreitung: solange die alte Anfrage offen ist, beginnt keine neu
 	});
 	assert.equal(bank.requests.length, before + 1, 'keine neue Anfrage, solange die alte offen ist');
 
-	// Die Antwort trifft ein: Der alte Dialog läuft zu Ende, erst danach beginnt der neue
+	// Die Antwort trifft ein: Der alte Dialog meldet sich ab, ohne den Auftrag noch zu schicken, auf dessen
+	// Ergebnis niemand mehr wartet. Erst danach beginnt der neue.
 	const next = session.statements(GIRO, '2026-11-01', undefined, ctx);
 	release();
 	assert.equal((await next).transactions.length, 4);
 	assert.deepEqual(bank.trace().slice(before), [
 		'HKIDN+HKVVB+HKTAN',
-		'HKCAZ+HKTAN',
 		'HKEND',
 		'HKIDN+HKVVB+HKTAN',
 		'HKCAZ+HKTAN',
@@ -1502,6 +1502,292 @@ test('Kontostand', async () => {
 	const result = await session.balance(GIRO, ctx);
 	assert.deepEqual(result.balance, { amount: 1675.01, currency: 'EUR', date: '2026-11-18' });
 	assert.equal(result.account.iban, GIRO);
+});
+
+// ---------------------------------------------------------------- mehrere Konten in einem Dialog
+
+const DEPOT = 'DE11700934000000777777';
+
+/** Angemeldete Sitzung mit drei Konten; das dritte hat dieselben Buchungen wie das zweite. */
+async function threeAccounts(bankOptions = {}, settings = {}, store = new MemoryStore()) {
+	const bank = await createFakeBank({ loginNeedsApproval: false, pollsUntilApproved: 0, ...bankOptions });
+	bank.accounts.push({ ...bank.accounts[1], iban: DEPOT, number: '777777' });
+	bank.entries[DEPOT] = bank.entries[SPAR];
+	bank.balances[DEPOT] = 7;
+	const t = await setup(bank, settings, store);
+	t.progress = [];
+	t.ctx.progress = (finished) => t.progress.push(finished);
+	await t.session.accounts(t.ctx);
+	bank.requests.length = 0;
+	t.events.length = 0;
+	const all = (...selectors) => t.session.statementsOf(selectors.length > 0 ? selectors : [GIRO, SPAR, DEPOT], '2026-11-01', undefined, t.ctx);
+	return { ...t, all };
+}
+
+const keys = (outcome) => outcome.results.map((r) => r.account.iban);
+/** Führt fn aus, sobald die Bank den Umsatzabruf mit dieser Nummer verarbeitet hat und bevor ihre Antwort hinausgeht. */
+function atOrder(bank, number, fn) {
+	bank.onAnswer = () => {
+		if (bank.requests.at(-1).ids.includes('HKCAZ') && bank.requests.filter((r) => r.ids.includes('HKCAZ')).length === number) {
+			fn();
+		}
+	};
+}
+
+test('mehrere Konten: eine Anmeldung für alle, und jedes Ergebnis ist dasselbe wie einzeln abgerufen', async () => {
+	const { bank, session, ctx, all, progress } = await threeAccounts();
+	const together = await all();
+	assert.equal(together.error, null);
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKTAN', 'HKCAZ+HKTAN', 'HKCAZ+HKTAN', 'HKCAZ+HKTAN', 'HKEND']);
+	assert.deepEqual(progress, [1, 2], 'der Fortschritt zählt mit, solange noch Konten ausstehen');
+
+	bank.requests.length = 0;
+	const oneByOne = [];
+	for (const iban of [GIRO, SPAR, DEPOT]) {
+		oneByOne.push(await session.statements(iban, '2026-11-01', undefined, ctx));
+	}
+	assert.deepEqual(together.results, oneByOne);
+	assert.deepEqual(bank.trace().slice(0, 3), ['HKIDN+HKVVB+HKTAN', 'HKCAZ+HKTAN', 'HKEND']);
+
+	bank.requests.length = 0;
+	const balances = await session.balancesOf([DEPOT, GIRO], ctx);
+	assert.equal(balances.error, null);
+	assert.deepEqual(balances.results.map((r) => [r.account.iban, r.balance.amount]), [[DEPOT, 7], [GIRO, 1675.01]]);
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKTAN', 'HKSAL', 'HKSAL', 'HKEND']);
+});
+
+test('mehrere Konten, Freigabe je Anmeldung: eine für alle, und „approved“ kommt mit dem ersten Konto', async () => {
+	const { bank, events, all, ctx, progress } = await threeAccounts({ loginNeedsApproval: 'always' });
+	const order = [];
+	ctx.notify = (event) => {
+		events.push(event);
+		order.push(event.state);
+	};
+	ctx.progress = (finished) => {
+		progress.push(finished);
+		order.push(finished);
+	};
+	assert.deepEqual(keys(await all()), [GIRO, SPAR, DEPOT]);
+	assert.deepEqual(order, ['approval-required', 'approved', 1, 2]);
+	assert.equal(events[0].step, 'login');
+	assert.equal(bank.trace().filter((ids) => ids.includes('HKIDN')).length, 1);
+});
+
+test('mehrere Konten, nur eines verlangt eine Freigabe für den Auftrag: Sie wird einzeln gemeldet, und der Dialog geht weiter', async () => {
+	const { events, all } = await threeAccounts({ loginNeedsApproval: 'always', statementsNeedApproval: [SPAR], documentsPerMessage: 1 });
+	const outcome = await all();
+	assert.equal(outcome.error, null);
+	assert.deepEqual(outcome.results.map((r) => r.transactions.length), [4, 1, 1], 'auch in Teillieferungen vollständig');
+	assert.deepEqual(
+		events.map((e) => [e.state, e.step]),
+		[['approval-required', 'login'], ['approved', undefined], ['approval-required', 'order'], ['approved', undefined]],
+	);
+});
+
+test('mehrere Konten mit TAN-Eingabe: eine TAN für alle, und keine steht in der Debug-Ausgabe', async () => {
+	const lines = [];
+	const original = console.log;
+	console.log = (...args) => lines.push(args.map(String).join(' '));
+	try {
+		const { bank, ctx, all } = await threeAccounts({ tanMethods: [{ id: 904, name: 'appTAN' }], tanVersion: 6, tan: '918273' }, { debug: true });
+		bank.loginNeedsApproval = 'always';
+		let asked = 0;
+		ctx.waitForTan = async () => {
+			asked += 1;
+			return '918273';
+		};
+		const outcome = await all();
+		assert.equal(outcome.error, null);
+		assert.equal(outcome.results.length, 3);
+		assert.equal(asked, 1);
+	} finally {
+		console.log = original;
+	}
+	const text = lines.join('\n');
+	assert.match(text, /HKCAZ/);
+	for (const secret of ['918273', '12345\'', 'vrnetkey1', 'PRODUCT123', 'SYSTEM-4711']) {
+		assert.ok(!text.includes(secret), `${secret} steht in der Debug-Ausgabe`);
+	}
+});
+
+test('mehrere Konten wie bei der Sparkasse: IBANs und TAN-Medien fragt die Bibliothek nur einmal je Abruf ab', async () => {
+	const { bank, all } = await threeAccounts(
+		{ updVersion: 0, tanMedia: ['Alle Geräte'], tanMethods: [{ id: 923, name: 'pushTAN 2.0', decoupled: true, mediaRequired: 2 }] },
+		{ tanMediaName: 'Alle Geräte' },
+	);
+	assert.deepEqual(keys(await all()), [GIRO, SPAR, DEPOT]);
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKTAN', 'HKSPA', 'HKTAB', 'HKCAZ+HKTAN', 'HKCAZ+HKTAN', 'HKCAZ+HKTAN', 'HKEND']);
+	assert.ok(bank.requests.filter((r) => r.ids.includes('HKCAZ')).every((r) => r.hktan.tanMedia === 'Alle Geräte'));
+});
+
+test('lehnt die Bank den Auftrag für ein Konto ab: Die Konten davor bleiben, die danach werden nicht mehr abgerufen, keine Sperre', async () => {
+	const { bank, session, ctx, all } = await threeAccounts({ orderAnswers: { [SPAR]: [9010, 'Auftrag abgelehnt.'] } });
+	const outcome = await all();
+	assert.deepEqual(keys(outcome), [GIRO]);
+	assert.equal(outcome.error.code, 'BANK');
+	assert.ok(outcome.error.bankAnswers.some((a) => a.code === 9010));
+	assert.equal(bank.trace().filter((ids) => ids.includes('HKCAZ')).length, 2);
+
+	const balances = await session.balancesOf([GIRO, SPAR, DEPOT], ctx);
+	assert.deepEqual(keys(balances), [GIRO]);
+	assert.equal(balances.error.code, 'BANK');
+
+	// Ohne das betroffene Konto läuft der Abruf: Eine Ablehnung des Auftrags ist keine abgelehnte Anmeldung.
+	assert.deepEqual(keys(await all(GIRO, DEPOT)), [GIRO, DEPOT]);
+});
+
+test('eine Bank, die nur einen Auftrag je Dialog annimmt: Das erste Konto kommt an, und einzeln abgerufen laufen alle', async () => {
+	const { bank, session, ctx, all } = await threeAccounts({ ordersPerDialog: 1 });
+	const outcome = await all();
+	assert.deepEqual(keys(outcome), [GIRO]);
+	assert.equal(outcome.error.code, 'BANK');
+	assert.match(outcome.error.message, /9800.*Kein weiterer Auftrag/);
+	assert.equal(bank.trace().filter((ids) => ids.includes('HKIDN')).length, 1, 'keine Wiederholung von selbst');
+	for (const iban of [GIRO, SPAR, DEPOT]) {
+		assert.equal((await session.statements(iban, '2026-11-01', undefined, ctx)).account.iban, iban);
+	}
+});
+
+test('Umsätze eines späteren Kontos, die sich nicht lesen lassen: Der Fehler nennt dieses Konto', async () => {
+	const { bank, all } = await threeAccounts({ camtDefects: { [SPAR]: 'no-balance' } });
+	const outcome = await all();
+	assert.deepEqual(keys(outcome), [GIRO]);
+	assert.equal(outcome.error.code, 'REQUEST');
+	assert.match(outcome.error.message, new RegExp(`für das Konto ${SPAR} geliefert, sie ließen sich aber nicht lesen`));
+	assert.equal(bank.trace().at(-1), 'HKEND');
+});
+
+test('die Verbindung bricht beim zweiten Konto ab: Das erste bleibt, und niemand versucht es noch einmal', async () => {
+	const { bank, all } = await threeAccounts();
+	atOrder(bank, 1, () => {
+		bank.failNextRequests = 1;
+	});
+	const outcome = await all();
+	assert.deepEqual(keys(outcome), [GIRO]);
+	assert.equal(outcome.error.code, 'REQUEST');
+	assert.match(outcome.error.message, /ECONNREFUSED/);
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKTAN', 'HKCAZ+HKTAN']);
+	assert.equal(bank.failNextRequests, 0);
+});
+
+test('Freigabe für ein späteres Konto bleibt aus oder wird abgelehnt: Die Konten davor bleiben, keine Sperre', async () => {
+	const late = await threeAccounts({ statementsNeedApproval: [SPAR], pollsUntilApproved: 100000 }, { approvalTimeout: 10 });
+	const timedOut = await late.all();
+	assert.deepEqual(keys(timedOut), [GIRO]);
+	assert.equal(timedOut.error.code, 'APPROVAL_TIMEOUT');
+
+	const refused = await threeAccounts({ statementsNeedApproval: [SPAR], rejectApproval: true });
+	const outcome = await refused.all();
+	assert.deepEqual(keys(outcome), [GIRO]);
+	assert.equal(outcome.error.code, 'BANK');
+	assert.deepEqual(keys(await refused.all(GIRO)), [GIRO]);
+});
+
+test('mehrere Konten mit falscher PIN: ein einziger Fehlversuch, danach die Sperre', async () => {
+	const { bank, store, all } = await threeAccounts();
+	bank.pin = 'geändert';
+	const outcome = await all();
+	assert.deepEqual(outcome.results, []);
+	assert.equal(outcome.error.code, 'BANK');
+	assert.equal(outcome.error.authFailure, true);
+	assert.equal(bank.failedLogins, 1);
+	assert.equal(store.load().authFailures, 1);
+	await rejectsWithCode(all(), 'AUTH_BLOCKED');
+	assert.equal(bank.failedLogins, 1);
+});
+
+test('lehnt die Bank die Zugangsdaten erst beim zweiten Konto ab, zählt das für die Anmeldesperre – vom Stand nach der gelungenen Anmeldung aus', async () => {
+	const { bank, store, all } = await threeAccounts();
+	bank.pin = 'geändert';
+	assert.equal((await all()).error.code, 'BANK');
+	assert.equal(store.load().authFailures, 1);
+	bank.pin = '12345';
+
+	// Neue Sitzung wie nach einem Deploy: noch ein Versuch frei. Die Anmeldung gelingt, das erste Konto auch.
+	const next = await setup(bank, {}, store);
+	bank.orderAnswers = { [SPAR]: [9942, 'PIN gesperrt.'] };
+	const outcome = await next.session.statementsOf([GIRO, SPAR], '2026-11-01', undefined, next.ctx);
+	assert.deepEqual(keys(outcome), [GIRO]);
+	assert.equal(outcome.error.authFailure, true);
+	assert.equal(store.load().authFailures, 1, 'die gelungene Anmeldung hat den alten Zähler zurückgesetzt, die Ablehnung zählt neu');
+	await rejectsWithCode(next.session.statementsOf([GIRO], '2026-11-01', undefined, next.ctx), 'AUTH_BLOCKED');
+});
+
+test('das Zeitlimit gilt je Konto: Mehrere Konten dürfen zusammen länger brauchen', async () => {
+	const { bank, all } = await threeAccounts({}, { requestTimeout: 1 });
+	bank.onAnswer = () => {
+		if (bank.requests.at(-1).ids.includes('HKCAZ')) {
+			setTimeout(bank.hold(), 450);
+		}
+	};
+	const started = Date.now();
+	const outcome = await all();
+	assert.equal(outcome.error, null);
+	assert.equal(outcome.results.length, 3);
+	assert.ok(Date.now() - started > 1000, 'zusammen hat es länger gedauert als das Zeitlimit');
+});
+
+test('Zeitüberschreitung beim zweiten Konto: Das erste bleibt, das dritte wird nicht mehr abgerufen, und bis zur Antwort beginnt nichts Neues', async () => {
+	const { bank, all } = await threeAccounts({}, { requestTimeout: 1 });
+	let release;
+	atOrder(bank, 2, () => {
+		release = bank.hold();
+	});
+	const outcome = await all();
+	assert.deepEqual(keys(outcome), [GIRO]);
+	assert.equal(outcome.error.code, 'TIMEOUT');
+	assert.equal(bank.requests.length, 3);
+
+	bank.onAnswer = null;
+	const next = all();
+	await tick(50);
+	assert.equal(bank.requests.length, 3, 'keine neue Anfrage, solange die alte offen ist');
+	release();
+	assert.deepEqual(keys(await next), [GIRO, SPAR, DEPOT]);
+	assert.deepEqual(bank.trace().slice(0, 5), ['HKIDN+HKVVB+HKTAN', 'HKCAZ+HKTAN', 'HKCAZ+HKTAN', 'HKEND', 'HKIDN+HKVVB+HKTAN']);
+	assert.equal(outcome.results.length, 1, 'die verspätete Antwort ändert am gemeldeten Ergebnis nichts');
+});
+
+test('Zeitüberschreitung beim zweiten Konto, und die verspätete Antwort lehnt die Zugangsdaten ab: Das zählt für die Anmeldesperre', async () => {
+	const { bank, store, all } = await threeAccounts({ orderAnswers: { [SPAR]: [9942, 'PIN gesperrt.'] } }, { requestTimeout: 1 });
+	let release;
+	atOrder(bank, 2, () => {
+		release = bank.hold();
+	});
+	assert.equal((await all()).error.code, 'TIMEOUT');
+	release();
+	await rejectsWithCode(all(), 'AUTH_BLOCKED');
+	assert.equal(store.load().authFailures, 1);
+	assert.equal(bank.requests.length, 3, 'kein weiterer Auftrag und keine neue Anmeldung');
+});
+
+test('Abbruch, während mehrere Konten abgerufen werden: eine Ausnahme ohne Ergebnis, und kein weiterer Auftrag geht hinaus', async () => {
+	const { bank, session, all, progress } = await threeAccounts();
+	let release;
+	atOrder(bank, 2, () => {
+		release = bank.hold();
+		setImmediate(() => session.close());
+	});
+	await rejectsWithCode(all(), 'ABORTED');
+	release();
+	await until(() => bank.trace().at(-1) === 'HKEND');
+	assert.deepEqual(bank.trace(), ['HKIDN+HKVVB+HKTAN', 'HKCAZ+HKTAN', 'HKCAZ+HKTAN', 'HKEND']);
+	assert.deepEqual(progress, [1], 'nach dem Abbruch meldet der Abruf nichts mehr');
+});
+
+test('ein unbekanntes Konto oder eines ohne diesen Abruf unter mehreren: Fehler, bevor die Bank etwas davon sieht', async () => {
+	const { bank, all } = await threeAccounts();
+	await rejectsWithCode(all(GIRO, 'DE00000000000000000000'), 'ACCOUNT');
+	assert.equal(bank.requests.length, 0);
+
+	const limited = await createFakeBank({ loginNeedsApproval: false });
+	limited.accounts[1].transactions = ['HKSPA', 'HKSAL'];
+	const other = await setup(limited);
+	await other.session.accounts(other.ctx);
+	limited.requests.length = 0;
+	await assert.rejects(other.session.statementsOf([GIRO, SPAR], '2026-11-01', undefined, other.ctx), /DE29700934000000654321 bietet die Bank keinen Umsatzabruf an/);
+	assert.equal(limited.requests.length, 0);
+	assert.deepEqual((await other.session.balancesOf([GIRO, SPAR], other.ctx)).results.length, 2);
 });
 
 test('Produktversion: höchstens fünf Zeichen, wie FinTS es verlangt', async () => {

@@ -204,13 +204,14 @@
     <h3>Freigabe in der App</h3>
     <p>Bei der ersten Anmeldung verlangt die Bank eine Freigabe. Der Node meldet das am zweiten Ausgang und
         wartet, bis in der App freigegeben wurde. Wie oft sie danach nötig ist, entscheidet die Bank: Viele
-        verzichten für 90 oder 180 Tage darauf, manche verlangen sie bei jeder Anmeldung, also für jeden Abruf
-        und bei mehreren Konten je Konto einmal. Umsätze, die länger zurückliegen (meist mehr als 90 Tage), geben
-        Banken nur mit Freigabe heraus.</p>
+        verzichten für 90 oder 180 Tage darauf, manche verlangen sie bei jeder Anmeldung, also einmal für jeden
+        Abruf. Mehrere Konten ruft der Node in einer Anmeldung ab. Umsätze, die länger zurückliegen (meist mehr als
+        90 Tage), geben Banken nur mit Freigabe heraus, bei mehreren Konten je Konto einmal.</p>
 
     <h3>Fehler</h3>
     <p>Fehler lassen sich mit einem Catch-Node abfangen. <code>msg.fintsError.code</code> nennt die Art,
-        <code>msg.fintsError.bankAnswers</code> die Rückmeldungen der Bank.</p>
+        <code>msg.fintsError.bankAnswers</code> die Rückmeldungen der Bank. Bei mehreren Konten endet der Abruf beim
+        ersten Fehler: Die Konten davor gibt der Node noch aus, die danach fehlen.</p>
     <ul>
         <li><code>CONFIG</code>: Angaben im Bankzugang oder in der Nachricht fehlen, sind ungültig oder passen
             nicht zur Bank</li>
@@ -221,7 +222,8 @@
         <li><code>REQUEST</code>: Bank nicht erreichbar oder Antwort nicht verständlich; auch Umsätze, die sich
             nicht lesen lassen. Kam statt einer lesbaren FinTS-Nachricht etwas anderes an, etwa eine HTML-Seite,
             sagt die Meldung, was es war.</li>
-        <li><code>TIMEOUT</code>: die Bank hat nicht geantwortet. Solange eine Anfrage unbeantwortet ist,
+        <li><code>TIMEOUT</code>: die Bank hat nicht innerhalb von 60 Sekunden geantwortet; bei mehreren Konten
+            beginnt die Frist mit jedem fertigen Konto von vorn. Solange eine Anfrage unbeantwortet ist,
             beginnt keine neue.</li>
         <li><code>ACCOUNT</code>: Konto unbekannt oder für den Abruf nicht freigeschaltet</li>
         <li><code>STORAGE</code>: der Stand des Bankzugangs lässt sich nicht lesen oder speichern, oder die Liste
