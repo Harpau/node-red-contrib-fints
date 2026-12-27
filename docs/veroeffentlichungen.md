@@ -645,3 +645,24 @@ Das Testpaket 0.3.0-beta.1 wurde am 27.12.2026 so gebaut und geprüft; gepusht u
   fremde Adresse und ohne Fehlversuch.
 - Nicht geprüft: ein Abruf gegen eine echte Bank; die CI mit diesem Stand (nicht gepusht); der geänderte Hilfetext im
   Browser.
+
+## Testpaket 0.3.0-beta.2
+
+Das Testpaket 0.3.0-beta.2 wurde am 27.12.2026 so gebaut und geprüft; gepusht und veröffentlicht ist es nicht:
+
+- Anlass: Mit 0.3.0-beta.1 verlangte die HypoVereinsbank eine TAN, mit 0.2.5 keine, und die Nachrichten beider Fassungen
+  unterschieden sich nur in der Produktversion. Der Nutzer hat beta.2 mit der festen Produktversion 1.0.0 verlangt.
+- Während des Baus meldete er zu beta.1: Bei der HypoVereinsbank kamen alle Konten nach einer einzigen TAN
+  (`payload.step` war `login`), und der zweite Abruf verlangte keine mehr.
+- Gebaut aus `248d2e5` (`npm pack`, 77.482 Bytes, 19 Dateien), bytegleich mit einem Bau aus dem sauberen Export des
+  Commits (SHA-256 `6033cea9fcce8c907b1b56fb9706d915949666fb557b509fabc85846d2c836e0`). Der Commit danach ändert nur
+  diese Datei.
+- Alle 248 Tests lokal bestanden (macOS, Node.js 26.12.1, Node-RED 5.0.10), auch mit `TZ=Asia/Tokyo` und
+  `TZ=America/New_York`, dazu mit Node-RED 4.1.20 und 3.1.15, dieses auch mit Node.js 18.20.8.
+- In ein leeres Verzeichnis installiert: lib-fints 1.7.0 (weiter die neueste Fassung), Abhängigkeiten wie in der
+  Lock-Datei, die installierten Dateien gleich dem Paket.
+- Im laufenden Node-RED 5.0.10, eingebettet mit fünf Testbanken: Umstieg von 0.2.5, Umstieg von 0.3.0-beta.1 und eine
+  Neuinstallation. Keine neue Erstanmeldung nach dem Umstieg, nichts galt als neu. An einer Testbank, die den Verzicht an
+  die Produktversion knüpft, kostete der Umstieg eine TAN für beide Konten, danach keine; alle Anmeldungen nannten
+  1.0.0. Die Prüfungen von beta.1 liefen mit demselben Ergebnis.
+- Nicht geprüft: ein Abruf gegen eine echte Bank mit beta.2; die CI mit diesem Stand (nicht gepusht).
