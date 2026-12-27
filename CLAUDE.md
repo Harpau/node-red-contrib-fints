@@ -98,7 +98,8 @@ nur Schreibweisen mit einer einzigen Lesart), Konto (`accountSelector`), TAN (`r
 (`unusableValue` in `lib/session.js`). „Nur neue Buchungen“ behält, was der Abruf umfasst, und merkt sich den
 frühesten abgerufenen Tag (`from`). Die Kundensystem-ID ist in der Debug-Ausgabe geschwärzt, der Dialog markiert
 leere Pflichtfelder, Hilfe und README sind ergänzt. Welche Nachrichten an die Bank gehen, ändert sich nicht.
-Der Arbeitsstand ist die Testfassung 0.3.0-beta.2 vom 27.12.2026, nicht gepusht und nicht veröffentlicht.
+Der Arbeitsstand ist die Testfassung 0.3.0-beta.2 vom 27.12.2026, seit dem Push `bdc3e31..36cf592` vom selben Tag auf
+GitHub (`main`), ohne Tag und nicht auf npm.
 0.3.0-beta.1 vom selben Tag ist das
 dritte Paket der Durchsicht: Der Nutzer hat sich dazu einen Plan ausarbeiten lassen und ihn mit „Ja, umsetzen“
 freigegeben, ausdrücklich ohne Push und Veröffentlichung. Der Node ruft damit alle Konten eines Abrufs in einem Dialog
@@ -208,7 +209,9 @@ Seit 0.2.5-beta.1 sind es 220 Tests. Sie liefen am 24.12.2026 lokal unter macOS 
 Node-RED 3.1.15, 4.1.20 und 5.0.10). Seit 0.3.0-beta.1 sind es 248 Tests, in beta.2 ebenso
 viele. Sie liefen mit beiden Fassungen am 27.12.2026 lokal unter macOS
 mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.20
-und 3.1.15, dieses auch mit Node.js 18.20.8; in der CI noch nicht. Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
+und 3.1.15, dieses auch mit Node.js 18.20.8. Seit dem Push
+`bdc3e31..36cf592` vom selben Tag mit dem Stand von beta.2 auch in der CI: alle sieben Kombinationen grün mit je 248
+Tests, keiner übersprungen (Lauf 52163387643), im Log nachgesehen. Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
 
 ## Regeln ohne Ausnahme
 

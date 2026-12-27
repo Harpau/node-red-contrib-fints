@@ -648,7 +648,7 @@ Das Testpaket 0.3.0-beta.1 wurde am 27.12.2026 so gebaut und geprüft; gepusht u
 
 ## Testpaket 0.3.0-beta.2
 
-Das Testpaket 0.3.0-beta.2 wurde am 27.12.2026 so gebaut und geprüft; gepusht und veröffentlicht ist es nicht:
+Das Testpaket 0.3.0-beta.2 wurde am 27.12.2026 so gebaut und geprüft; veröffentlicht ist es nicht:
 
 - Anlass: Mit 0.3.0-beta.1 verlangte die HypoVereinsbank eine TAN, mit 0.2.5 keine, und die Nachrichten beider Fassungen
   unterschieden sich nur in der Produktversion. Der Nutzer hat beta.2 mit der festen Produktversion 1.0.0 verlangt.
@@ -665,4 +665,6 @@ Das Testpaket 0.3.0-beta.2 wurde am 27.12.2026 so gebaut und geprüft; gepusht u
   Neuinstallation. Keine neue Erstanmeldung nach dem Umstieg, nichts galt als neu. An einer Testbank, die den Verzicht an
   die Produktversion knüpft, kostete der Umstieg eine TAN für beide Konten, danach keine; alle Anmeldungen nannten
   1.0.0. Die Prüfungen von beta.1 liefen mit demselben Ergebnis.
-- Nicht geprüft: ein Abruf gegen eine echte Bank mit beta.2; die CI mit diesem Stand (nicht gepusht).
+- Push `bdc3e31..36cf592` auf Ja des Nutzers, ohne Tag. Die CI in allen sieben Kombinationen grün mit je 248 Tests, keiner
+  übersprungen (Lauf 52163387643), im Log nachgesehen. Damit lief der Stand auch unter Linux.
+- Nicht geprüft: ein Abruf gegen eine echte Bank mit beta.2.
