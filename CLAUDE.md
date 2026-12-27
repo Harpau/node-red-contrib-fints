@@ -102,9 +102,10 @@ Der Arbeitsstand ist die Testfassung 0.3.0-beta.1 vom 27.12.2026, nicht gepusht 
 dritte Paket der Durchsicht: Der Nutzer hat sich dazu einen Plan ausarbeiten lassen und ihn mit „Ja, umsetzen“
 freigegeben, ausdrücklich ohne Push und Veröffentlichung. Der Node ruft damit alle Konten eines Abrufs in einem Dialog
 ab, also mit einer Anmeldung statt einer je Konto (`lib/orders.js`); bei der VR-Bank des Nutzers wäre das eine Freigabe
-je Abruf statt je Konto. **Gegen eine echte Bank ist das nicht gelaufen.** Ausprobieren soll der Nutzer: bei der VR-Bank
-*Umsätze* und *Kontostand* für mindestens zwei Konten und dabei die Freigaben zählen, bei HypoVereinsbank und Sparkasse
-je einmal *Umsätze* für alle Konten. Das zweite Paket steht unter „Offene Punkte“.
+je Abruf statt je Konto. Der Nutzer hat das Testpaket am 27.12.2026 gegen zwei Banken laufen lassen: Bei der VR-Bank
+gingen Kontostände und Umsätze von 27 Konten ohne eine einzige Freigabe durch, mit 0.2.5 ebenso. Bei der
+HypoVereinsbank verlangte 0.3.0-beta.1 bei jedem Abruf eine TAN, auch für ein einzelnes Konto, 0.2.5 keine; die Ursache
+ist offen (siehe „Offene Punkte“). Zur Sparkasse hat er nichts gesagt. Das zweite Paket steht unter „Offene Punkte“.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
 fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0, dreimal
 mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Nicht mitgezählt ist die Meldung zu 0.2.5-beta.1 vom
@@ -1058,8 +1059,21 @@ Eigenheiten von Node-RED:
   `docs/veroeffentlichungen.md`). Von den beiden anderen Paketen der Durchsicht vom Dezember 2026 ist das dritte, eine
   Freigabe je Abruf statt je Konto, als Testfassung 0.3.0-beta.1 gebaut (siehe „Stand“). Vorgeschlagen und nicht
   begonnen ist Paket 2: weitere Angaben der Bank zu Buchungen und Saldo.
-- Mehrere Aufträge in einem Dialog sind gegen keine echte Bank gelaufen. Offen ist, ob die drei Banken des Nutzers sie
-  annehmen, ob die VR-Bank dann wirklich nur eine Freigabe verlangt und mit welchen Rückmeldungen eine Bank ablehnt,
+- **HypoVereinsbank verlangt mit 0.3.0-beta.1 eine TAN, mit 0.2.5 nicht** (Angabe des Nutzers, 27.12.2026, für ein Konto
+  und für mehrere). Nachgesehen am selben Tag gegen die Testbank, mit den Bankparametern der HypoVereinsbank und
+  demselben abgelegten Stand: Für ein einzelnes Konto schicken beide Fassungen dieselben Nachrichten in derselben
+  Reihenfolge, auch mit TAN-Eingabe; anders ist allein die Produktversion in HKVVB (`0.2.5` und `0.3.0`), abgesehen von
+  dem, was in jeder Nachricht wechselt. Der abgelegte Stand ist danach gleich. Zwei Erklärungen bleiben, keine ist
+  belegt: Die Bank knüpft den Verzicht auf die TAN an die Produktversion, oder der Verzicht ist zwischen den beiden
+  Versuchen ausgelaufen. Entscheiden lässt es sich mit einem weiteren Abruf unter 0.2.5: Kommt er wieder ohne TAN aus,
+  ist es die Version. Dann läge nahe, der Bank eine feste Produktversion zu nennen, die sich mit dem Paket nicht
+  ändert (`finTsProductVersion`). Nicht bekannt: ob die TAN für die Anmeldung oder den Auftrag verlangt wird
+  (`payload.step`), ob der Nutzer sie eingegeben hat, ob der Abruf dann gelang und ob bei mehreren Konten eine genügte.
+  Aus Berichten (homebanking-hilfe.de, Themen 24804 und 25380, 2021 und 2022): Die HypoVereinsbank verlange für jede
+  Anmeldung eine TAN und mache von der Ausnahme keinen Gebrauch; Banking4 komme dort mit einer TAN für alle Konten aus,
+  weil es sich nur einmal anmeldet.
+- Mehrere Aufträge in einem Dialog nimmt die VR-Bank des Nutzers an (27 Konten, 27.12.2026). Offen ist, ob eine Freigabe
+  für alle genügt, wenn eine Bank sie für die Anmeldung verlangt, und mit welchen Rückmeldungen eine Bank ablehnt,
   die nur einen Auftrag je Dialog zulässt. Aus Berichten: Banking4 meldet sich einmal an und schickt alle Aufträge,
   Hibiscus meldet sich je Konto an (homebanking-hilfe.de, Thema 24839, Beitrag vom 12.10.2021). Lehnt eine Bank ab,
   bleibt der Weg über einzelne Abrufe mit `msg.account`; einen Schalter im Editor gibt es dafür bewusst nicht, und
@@ -1215,9 +1229,12 @@ Eigenheiten von Node-RED:
   bekannt.
 - Eine neue Fassung von lib-fints meldet niemand: 1.5.4 und 1.6.0 fielen erst bei einer Durchsicht am
   07.12.2026 auf, 1.7.0 über die geschlossenen Issues. Dependabot ist im Repository auf GitHub ausgeschaltet.
-- Die VR-Bank des Nutzers verlangt bei jeder Anmeldung eine Freigabe (siehe oben). Ein zeitgesteuerter Abruf
-  ohne Zutun ist damit bei dieser Bank nicht möglich. Ob sie die Ausnahme für den FinTS-Zugang einrichten
-  kann, muss der Nutzer bei der Bank erfragen.
+- Die VR-Bank des Nutzers verlangte vom 29.11. bis mindestens 02.12.2026 bei jeder Anmeldung eine Freigabe (siehe oben).
+  Am 27.12.2026 verlangte sie keine mehr, weder mit 0.2.5 noch mit 0.3.0-beta.1; seit wann und warum, ist nicht bekannt. Eine
+  Freigabe zur Probe zu erzwingen ist nicht ratsam: Eine neue Erstanmeldung (`msg.resync = true`, nur beim Abruf
+  *Konten*) verwirft die Kundensystem-ID, an der die Bank die Installation erkennt, und könnte den Verzicht beenden;
+  die Freigabe gälte außerdem der Erstanmeldung, nicht dem Abruf. Die README nennt noch das alte Verhalten; mit der
+  nächsten Fassung nachziehen.
 - Grenzen der Anmeldesperre, die bleiben: Lehnt die Bank in der Erstanmeldung erst die zweite Anmeldung ab
   (wie die Sparkasse wegen des TAN-Mediums), erreicht der Zähler nie zwei: Die erste Anmeldung gelingt jedes
   Mal und setzt ihn zurück. Gesperrt ist dann bis zum nächsten Deploy oder Neustart, nicht bis
