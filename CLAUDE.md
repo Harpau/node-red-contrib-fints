@@ -9,13 +9,13 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Veröffentlicht ist 0.2.4: seit dem 12.12.2026 mit Tag `v0.2.4` und Release auf GitHub und als
+Veröffentlicht ist 0.2.5: seit dem 27.12.2026 mit Tag `v0.2.5` und Release auf GitHub und als
 `@compeso/node-red-contrib-fints` auf npmjs.com. In der Flow Library von Node-RED ist das Paket seit dem
-02.12.2026 angemeldet; ihr Katalog, in dem die Palette sucht, führt seit dem 12.12.2026 0.2.4, nachdem der
-Nutzer „request refresh“ ausgelöst hat. 0.2.0 vom
+02.12.2026 angemeldet; ihr Katalog, in dem die Palette sucht, führt noch 0.2.4 (Stand 27.12.2026), bis der Nutzer
+„request refresh“ auslöst. 0.2.0 vom
 02.12.2026 war die erste veröffentlichte Fassung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren
 Testfassungen unter dem Namen `node-red-contrib-fints`), 0.2.1 folgte am 07.12.2026, 0.2.2 am 10.12.2026,
-0.2.3 am selben Tag und 0.2.4 am 12.12.2026.
+0.2.3 am selben Tag, 0.2.4 am 12.12.2026 und 0.2.5 am 27.12.2026.
 0.2.1 hebt lib-fints von 1.5.3 auf 1.6.0 (Anlass und Folgen unter „Eigenheiten von lib-fints“). Vorausgegangen
 ist die Testfassung 0.2.1-beta.1 mit demselben Code: als Paket gebaut, geprüft und dem Nutzer übergeben (siehe
 „Veröffentlichung“), der damit am 07.12.2026 gegen seine Bank abgerufen und Erfolg gemeldet hat. 0.2.1
@@ -85,7 +85,8 @@ vorbereitet werden soll, hat er mit „Ja, pushen“ geantwortet; beides ist am 
 auf sein Ja Push, Tag und Release und `npm publish` durch ihn selbst (siehe „Veröffentlichung“, „So lief
 0.2.4“). Mit dem fertigen Paket 0.2.4 ist gegen keine echte Bank abgerufen worden; gelaufen ist dort die
 Testfassung, von der es sich nur in Versionsnummer und README unterscheidet.
-Der Arbeitsstand ist 0.2.5 vom 27.12.2026: lokal vorbereitet, nicht gepusht, nicht getaggt, nicht veröffentlicht.
+0.2.5 ist am 27.12.2026 vorbereitet, getaggt und veröffentlicht worden, jeder Schritt nach außen auf Ja des Nutzers
+(siehe `docs/veroeffentlichungen.md`); der Arbeitsstand ist der veröffentlichte.
 Vorausgegangen ist die Testfassung 0.2.5-beta.1 vom 24.12.2026 (seit dem Push `7bbad4d..a834ab7` auf GitHub, `main`);
 0.2.5 unterscheidet sich davon nur in Versionsnummer und Dokumentation, `lib/` und `nodes/` sind gleich. Vorgeschlagen
 war dem Nutzer, das Testpaket zu installieren, je Bank einmal *Umsätze* oder *Kontostand* abzurufen und auf „nur neue
@@ -191,7 +192,9 @@ Log nachgesehen.
 Seit 0.2.5-beta.1 sind es 220 Tests. Sie liefen am 24.12.2026 lokal unter macOS mit Node.js 26.12.1 und Node-RED
 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.20 und 3.1.15. Seit dem Push
 `7bbad4d..a834ab7` vom selben Tag auch in der CI: alle sieben Kombinationen grün mit je 220 Tests, keiner
-übersprungen (Lauf 51587625528), im Log nachgesehen. Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
+übersprungen (Lauf 51587625528), im Log nachgesehen. Ebenso mit dem getaggten Commit `97f7299` von 0.2.5 (Push
+`a834ab7..97f7299` vom 27.12.2026, Lauf 52138159686; Node.js 18.20.8, 20.20.2, 22.24.0, 24.24.0 und 26.15.0 mit
+Node-RED 3.1.15, 4.1.20 und 5.0.10). Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
 
 ## Regeln ohne Ausnahme
 
@@ -1018,8 +1021,8 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- 0.2.5 ist seit dem 27.12.2026 lokal vorbereitet (siehe „Stand“ und `docs/veroeffentlichungen.md`). Offen sind Push mit
-  grüner CI, Tag und Release, `npm publish` durch den Nutzer und „request refresh“, jeweils auf sein Ja. Vorgeschlagen und nicht begonnen sind die beiden anderen Pakete der
+- 0.2.5 ist seit dem 27.12.2026 veröffentlicht (siehe „Stand“ und `docs/veroeffentlichungen.md`). Offen ist „request
+  refresh“ durch den Nutzer in der Flow Library; bis dahin bietet die Palette 0.2.4 an. Vorgeschlagen und nicht begonnen sind die beiden anderen Pakete der
   Durchsicht vom Dezember 2026: weitere Angaben der Bank zu Buchungen und Saldo (Paket 2), und eine Freigabe je
   Abruf statt je Konto (Paket 3; Weg dazu unten, „Jedes Konto wird in einem eigenen Dialog abgerufen“).
 - Eine nicht gesetzte Umgebungsvariable beim TAN-Verfahren meldet der Node nicht; er wählt dann selbst

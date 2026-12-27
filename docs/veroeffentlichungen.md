@@ -594,3 +594,27 @@ Das Paket 0.2.5 wurde am 27.12.2026 so vorbereitet, gebaut und geprüft:
   Prüfungen wie beim Testpaket mit demselben Ergebnis, keine Anfrage an eine fremde Adresse, kein Fehlversuch.
 - Nicht geprüft: ein Abruf gegen eine echte Bank mit dem fertigen Paket; die CI mit diesem Stand (nicht gepusht);
   der Dialog in anderen Browsern, im dunklen Erscheinungsbild und mit Node-RED 3.1 und 4.1.
+
+## Veröffentlichung 0.2.5
+
+So lief 0.2.5 am 27.12.2026, und was daraus folgt:
+
+- Push `a834ab7..97f7299` auf Ja des Nutzers, die CI in allen sieben Kombinationen grün mit je 220 Tests, keiner
+  übersprungen (Lauf 52138159686; Node.js 18.20.8, 20.20.2, 22.24.0, 24.24.0 und 26.15.0 mit Node-RED 3.1.15, 4.1.20 und
+  5.0.10), im Log nachgesehen.
+- Tag `v0.2.5` auf `97f7299` (einfacher Tag) und Release mit `compeso-node-red-contrib-fints-0.2.5.tgz` (73.524 Bytes,
+  SHA-256 `055d0e31671ac9f697324905fb46f9d6ed7b01e2055576578d318a5a8e94ff9d`), bytegleich mit einem Bau aus dem sauberen
+  Export des getaggten Commits. Anhang und Text sind zurückgelesen und verglichen. Gefragt war nach Push, Tag und
+  Release; der Nutzer antwortete „Ja, pushen und taggen“. Das ist wie bei 0.2.4 als Ja zur ganzen Frage gelesen und ihm
+  so gesagt worden. Alles ging über SSH, ohne Umweg. Zwischen Tag und Veröffentlichung wurde nichts committet.
+- `npm publish --access public` durch den Nutzer aus dem Verzeichnis, nach `npm login` (die Anmeldung war wieder
+  abgelaufen). In der Registry seit 16:39:56 UTC: `latest` zeigt auf 0.2.5, `gitHead` ist `97f7299`, kein lokaler Pfad, die
+  Datei von npm ist bytegleich mit der aus dem Release (npm 11.20.0, Node.js 26.12.1).
+- Der Nutzer meldete „durch“, bevor die Registry die Fassung kannte. Danach lieferte die Übersicht des Pakets noch eine
+  Weile den alten Stand aus dem Zwischenspeicher (`cf-cache-status: HIT`); die Abfrage der einzelnen Fassung
+  (`…/node-red-contrib-fints/0.2.5`) antwortete schon.
+- Mit Namen und Fassung aus der Registry in ein leeres Node-RED 5.0.10 (Node.js 26.12.1) installiert und gegen drei
+  Testbanken abgerufen, mit denselben Prüfungen wie beim Paket: ohne Abweichung, beide Beispiele vorhanden, lib-fints
+  1.7.0. Die installierten Dateien gleichen dem Export des Tags, die Abhängigkeiten der Lock-Datei.
+- Flow Library: Der Katalog von 10:02 UTC, abgerufen um 16:39 UTC, führte 0.2.4. Er war da mehr als sechs Stunden alt,
+  wird also nicht immer stündlich neu erzeugt, wie es am 12.12.2026 aussah. „request refresh“ steht noch aus.
