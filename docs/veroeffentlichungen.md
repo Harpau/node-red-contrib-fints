@@ -620,3 +620,28 @@ So lief 0.2.5 am 27.12.2026, und was daraus folgt:
   wird also nicht immer stündlich neu erzeugt, wie es am 12.12.2026 aussah. Der Nutzer hat danach „request refresh“
   ausgelöst; um 16:44 UTC nannte die Seite des Nodes 0.2.5, der Katalog von 16:54 UTC führt 0.2.5, nachgesehen um
   16:59 UTC. Damit findet die Palette die Fassung.
+
+## Testpaket 0.3.0-beta.1
+
+Das Testpaket 0.3.0-beta.1 wurde am 27.12.2026 so gebaut und geprüft; gepusht und veröffentlicht ist es nicht:
+
+- Anlass: Der Nutzer hat den Plan „eine Freigabe je Abruf statt je Konto“ mit „Ja, umsetzen“ freigegeben, dazu ein
+  lokales Testpaket ohne Push und Veröffentlichung.
+- Gebaut aus `1d992bb` (`npm pack`, 77.370 Bytes, 19 Dateien, neu ist `lib/orders.js`), bytegleich mit einem Bau aus
+  dem sauberen Export des Commits (SHA-256 `a5f21a3f6db75e1d74f15c96ee6bec45313b2527e260e06440ac4bb49b418f85`). Der
+  Commit danach ändert nur diese Datei.
+- Alle 248 Tests lokal bestanden (macOS, Node.js 26.12.1, Node-RED 5.0.10), auch mit `TZ=Asia/Tokyo` und
+  `TZ=America/New_York`, dazu mit Node-RED 4.1.20 und 3.1.15, dieses auch mit Node.js 18.20.8. Gegenprobe zu den neuen
+  Tests: sechs Stellen des neuen Codes einzeln ausgebaut (Frist je Konto, Zurücknehmen ausstehender Aufträge, Zähler
+  der Anmeldesperre, Anmelden des Dialogs beim Client, Meldung `approved`, Abbruch als Ausnahme); jedes Mal schlugen
+  Tests fehl.
+- In ein leeres Verzeichnis installiert: lib-fints 1.7.0 (weiter die neueste Fassung), Abhängigkeiten wie in der
+  Lock-Datei, die installierten Dateien gleich dem Paket.
+- Im laufenden Node-RED 5.0.10, eingebettet mit vier Testbanken: Umstieg von 0.2.5 und eine Neuinstallation. Beim
+  Umstieg keine neue Erstanmeldung, dieselbe Kundensystem-ID, nichts galt als neu. An einer Testbank mit drei Konten
+  und Freigabe je Anmeldung verlangte *Kontostand* mit 0.2.5 drei Freigaben und mit dem Testpaket eine, *Umsätze*
+  ebenso. Lehnt die Bank das zweite Konto ab, kommt das erste heraus, danach `BANK`; die Anmeldesperre greift nicht,
+  und der nächste Abruf gelingt. Die Prüfungen vom Paket 0.2.5 liefen mit demselben Ergebnis, ohne Anfrage an eine
+  fremde Adresse und ohne Fehlversuch.
+- Nicht geprüft: ein Abruf gegen eine echte Bank; die CI mit diesem Stand (nicht gepusht); der geänderte Hilfetext im
+  Browser.
