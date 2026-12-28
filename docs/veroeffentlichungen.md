@@ -691,3 +691,29 @@ Das Paket 0.3.0 wurde am 28.12.2026 so vorbereitet, gebaut und geprüft:
 - Die Prüfskripte liegen nur im temporären Verzeichnis der Sitzung. Ein Neustart des Rechners hatte sie gelöscht; sie
   sind aus dem Protokoll der Sitzung wiederhergestellt.
 - Nicht geprüft: ein Abruf gegen eine echte Bank mit dem fertigen Paket; die CI mit diesem Stand (nicht gepusht).
+
+## Veröffentlichung 0.3.0
+
+So lief 0.3.0 am 28.12.2026, und was daraus folgt:
+
+- Push `36cf592..77dad7c` auf Ja des Nutzers, die CI in allen sieben Kombinationen grün mit je 248 Tests, keiner
+  übersprungen (Lauf 52254591874; Node.js 18.20.8, 20.20.2, 22.24.0, 24.24.0 und 26.15.0 mit Node-RED 3.1.15, 4.1.20 und
+  5.0.10), im Log nachgesehen.
+- Tag `v0.3.0` auf `77dad7c` (einfacher Tag) und Release mit `compeso-node-red-contrib-fints-0.3.0.tgz` (77.560 Bytes,
+  SHA-256 `cdd802bce0c360f28c061a079411b0bc66bfa268fb59adb82568d13dbd796539`), bytegleich mit einem Bau aus dem sauberen
+  Export des getaggten Commits. Anhang und Text sind zurückgelesen und verglichen. Gefragt war nach Push, Tag und
+  Release; der Nutzer antwortete wie bei 0.2.5 „Ja, pushen und taggen“. Zwischen Tag und Veröffentlichung wurde nichts
+  committet.
+- `npm publish --access public` durch den Nutzer aus dem Verzeichnis; angemeldet war er schon. In der Registry seit
+  08:18:07 UTC: `latest` zeigt auf 0.3.0, `gitHead` ist `77dad7c`, kein lokaler Pfad, die Prüfsummen gleichen der Datei
+  aus dem Release (npm 11.20.0, Node.js 26.12.1).
+- Die Paketdatei selbst lieferte npm zunächst nicht aus: Bis mindestens 08:20:48 UTC kam 404, und die Installation mit
+  leerem Zwischenspeicher scheiterte mit `E404`; die Statusseite von npm meldete keine Störung. Um 08:23:08 UTC war die
+  Datei da, bytegleich mit der aus dem Release. Die erste Prüfung der Installation war in dieser Zeit trotzdem gelungen,
+  weil npm die Datei aus dem Zwischenspeicher des Rechners nahm. Bei 0.2.5 ist darauf nicht geachtet worden.
+- Mit Namen und Fassung aus der Registry installiert, beide Male mit leerem Zwischenspeicher, sodass die Datei von npm
+  kam: in ein leeres Verzeichnis und in ein leeres Node-RED 5.0.10 (Node.js 26.12.1), dort mit fünf Testbanken und
+  denselben Prüfungen wie beim Paket. Ohne Abweichung, beide Beispiele vorhanden, lib-fints 1.7.0, die Signaturen der
+  Registry gültig. Die installierten Dateien gleichen dem Export des Tags, die Abhängigkeiten der Lock-Datei.
+- Flow Library: Der Katalog von 01:35 UTC, abgerufen um 08:23 UTC, führt 0.2.5. „request refresh“ durch den Nutzer steht
+  aus.

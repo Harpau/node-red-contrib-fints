@@ -9,13 +9,13 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 ## Stand
 
-Veröffentlicht ist 0.2.5: seit dem 27.12.2026 mit Tag `v0.2.5` und Release auf GitHub und als
+Veröffentlicht ist 0.3.0: seit dem 28.12.2026 mit Tag `v0.3.0` und Release auf GitHub und als
 `@compeso/node-red-contrib-fints` auf npmjs.com. In der Flow Library von Node-RED ist das Paket seit dem
-02.12.2026 angemeldet; ihr Katalog, in dem die Palette sucht, führt seit dem 27.12.2026 0.2.5, nachdem der Nutzer
-„request refresh“ ausgelöst hat. 0.2.0 vom
+02.12.2026 angemeldet; ihr Katalog, in dem die Palette sucht, führte am 28.12.2026 um 08:23 UTC noch 0.2.5; für
+0.3.0 fehlte da „request refresh“ durch den Nutzer. 0.2.0 vom
 02.12.2026 war die erste veröffentlichte Fassung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren
 Testfassungen unter dem Namen `node-red-contrib-fints`), 0.2.1 folgte am 07.12.2026, 0.2.2 am 10.12.2026,
-0.2.3 am selben Tag, 0.2.4 am 12.12.2026 und 0.2.5 am 27.12.2026.
+0.2.3 am selben Tag, 0.2.4 am 12.12.2026, 0.2.5 am 27.12.2026 und 0.3.0 am 28.12.2026.
 0.2.1 hebt lib-fints von 1.5.3 auf 1.6.0 (Anlass und Folgen unter „Eigenheiten von lib-fints“). Vorausgegangen
 ist die Testfassung 0.2.1-beta.1 mit demselben Code: als Paket gebaut, geprüft und dem Nutzer übergeben (siehe
 „Veröffentlichung“), der damit am 07.12.2026 gegen seine Bank abgerufen und Erfolg gemeldet hat. 0.2.1
@@ -98,7 +98,8 @@ nur Schreibweisen mit einer einzigen Lesart), Konto (`accountSelector`), TAN (`r
 (`unusableValue` in `lib/session.js`). „Nur neue Buchungen“ behält, was der Abruf umfasst, und merkt sich den
 frühesten abgerufenen Tag (`from`). Die Kundensystem-ID ist in der Debug-Ausgabe geschwärzt, der Dialog markiert
 leere Pflichtfelder, Hilfe und README sind ergänzt. Welche Nachrichten an die Bank gehen, ändert sich nicht.
-Der Arbeitsstand ist 0.3.0, am 28.12.2026 lokal vorbereitet; nicht gepusht, ohne Tag und nicht auf npm. Vorausgegangen
+0.3.0 ist am 28.12.2026 vorbereitet, getaggt und veröffentlicht worden, jeder Schritt nach außen auf Ja des Nutzers
+(siehe `docs/veroeffentlichungen.md`); der Arbeitsstand ist der veröffentlichte. Vorausgegangen
 sind die Testfassungen 0.3.0-beta.1 und 0.3.0-beta.2 vom 27.12.2026 (seit dem Push `bdc3e31..36cf592` vom selben Tag auf
 GitHub, `main`); 0.3.0 unterscheidet sich von beta.2 nur in Versionsnummer und Dokumentation, `lib/` und `nodes/` sind
 gleich. 0.3.0-beta.1 ist das dritte Paket der Durchsicht: Der Nutzer hat sich dazu einen Plan ausarbeiten lassen und ihn mit „Ja, umsetzen“
@@ -216,7 +217,9 @@ Node-RED 3.1.15, 4.1.20 und 5.0.10). Seit 0.3.0-beta.1 sind es 248 Tests, in bet
 mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.20
 und 3.1.15, dieses auch mit Node.js 18.20.8. Seit dem Push
 `bdc3e31..36cf592` vom selben Tag mit dem Stand von beta.2 auch in der CI: alle sieben Kombinationen grün mit je 248
-Tests, keiner übersprungen (Lauf 52163387643), im Log nachgesehen. Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
+Tests, keiner übersprungen (Lauf 52163387643), im Log nachgesehen. Ebenso mit dem getaggten Commit `77dad7c` von 0.3.0
+(Push `36cf592..77dad7c` vom 28.12.2026, Lauf 52254591874; Node.js 18.20.8, 20.20.2, 22.24.0, 24.24.0 und 26.15.0 mit
+Node-RED 3.1.15, 4.1.20 und 5.0.10). Gezählt wird mit `npm test`: `node --test` ohne Dateiliste zählt `test/fake-bank.js` als weiteren Test mit.
 
 ## Regeln ohne Ausnahme
 
@@ -462,8 +465,13 @@ Veröffentlichung daraus folgt:
   Registry öffentlich deren lokalen Pfad samt Benutzername. Zwischen Tag und Veröffentlichung nichts committen,
   sonst trägt npm einen Commit ein, der nicht auf GitHub liegt.
 - Vor `npm publish` mit `npm whoami` nachsehen; die Anmeldung war mehrmals abgelaufen.
-- Nach der Veröffentlichung kennt die Registry die Fassung erst nach bis zu einer Minute. Vor der Installation zur
-  Prüfung `npm view <Paket>@<Fassung> --prefer-online` aufrufen, sonst droht `ETARGET` aus dem Zwischenspeicher.
+- Nach der Veröffentlichung kennt die Registry die Fassung erst nach einer Weile, und die Paketdatei kann noch später
+  kommen als der Eintrag (bei 0.3.0 rund fünf Minuten; solange scheitert jede Installation mit `E404`). Abwarten, nicht
+  noch einmal veröffentlichen, und „request refresh“ erst danach. Vor der Installation zur Prüfung
+  `npm view <Paket>@<Fassung> --prefer-online` aufrufen, sonst droht `ETARGET` aus dem Zwischenspeicher.
+- Die Installation aus der Registry nur mit leerem Zwischenspeicher prüfen (`npm_config_cache=<leeres Verzeichnis>`): npm
+  nimmt eine Datei mit passender Prüfsumme sonst vom eigenen Rechner, wo sie von der Prüfung des Pakets her liegt. Bei
+  0.3.0 gelang die Installation so, während npm die Datei noch gar nicht auslieferte.
 - Release anlegen mit `gh release create v<Version> <Datei> --verify-tag --title v<Version> --notes-file <Text>`.
 - Nach „request refresh“ führt der Katalog der Palette die Fassung meist innerhalb gut einer Stunde.
 - Die README im Paket nennt den Stand beim Bau; was danach gegen echte Banken lief, mit der nächsten Fassung nachziehen.
@@ -1070,8 +1078,9 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- 0.3.0 ist lokal vorbereitet (siehe „Stand“ und `docs/veroeffentlichungen.md`). Es fehlen, jeweils auf Ja des Nutzers:
-  Push mit grüner CI, Tag und Release, `npm publish` durch ihn selbst, „request refresh“ in der Flow Library.
+- 0.3.0 ist seit dem 28.12.2026 auf GitHub und npm veröffentlicht (siehe `docs/veroeffentlichungen.md`). Es fehlt „request
+  refresh“ in der Flow Library durch den Nutzer; danach nachsehen, ob der Katalog 0.3.0 führt. Mit dem fertigen Paket ist
+  noch kein Abruf gegen eine echte Bank gemeldet.
 - Von den Paketen der Durchsicht vom Dezember 2026 ist das erste als 0.2.5 veröffentlicht und das dritte, eine Freigabe
   je Abruf statt je Konto, in 0.3.0 gebaut. Vorgeschlagen und nicht begonnen ist Paket 2: weitere Angaben der Bank zu
   Buchungen und Saldo.
