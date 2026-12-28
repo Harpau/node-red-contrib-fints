@@ -715,5 +715,6 @@ So lief 0.3.0 am 28.12.2026, und was daraus folgt:
   kam: in ein leeres Verzeichnis und in ein leeres Node-RED 5.0.10 (Node.js 26.12.1), dort mit fünf Testbanken und
   denselben Prüfungen wie beim Paket. Ohne Abweichung, beide Beispiele vorhanden, lib-fints 1.7.0, die Signaturen der
   Registry gültig. Die installierten Dateien gleichen dem Export des Tags, die Abhängigkeiten der Lock-Datei.
-- Flow Library: Der Katalog von 01:35 UTC, abgerufen um 08:23 UTC, führt 0.2.5. „request refresh“ durch den Nutzer steht
-  aus.
+- Flow Library: „request refresh“ hat der Nutzer ausgelöst, nachdem die Datei auf npm da war. Um 08:33 UTC nannte die Seite
+  des Nodes 0.3.0, der Katalog war noch der von 01:35 UTC mit 0.2.5. Der Katalog von 08:49 UTC führt 0.3.0, nachgesehen
+  um 08:51 UTC. Damit findet die Palette die Fassung.

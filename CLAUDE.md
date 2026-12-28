@@ -11,8 +11,8 @@ Oberfläche, Fehlermeldungen, Kommentare, Tests und Dokumentation sind deutsch. 
 
 Veröffentlicht ist 0.3.0: seit dem 28.12.2026 mit Tag `v0.3.0` und Release auf GitHub und als
 `@compeso/node-red-contrib-fints` auf npmjs.com. In der Flow Library von Node-RED ist das Paket seit dem
-02.12.2026 angemeldet; ihr Katalog, in dem die Palette sucht, führte am 28.12.2026 um 08:23 UTC noch 0.2.5; für
-0.3.0 fehlte da „request refresh“ durch den Nutzer. 0.2.0 vom
+02.12.2026 angemeldet; ihr Katalog, in dem die Palette sucht, führt seit dem 28.12.2026 0.3.0, nachdem der Nutzer
+„request refresh“ ausgelöst hat. 0.2.0 vom
 02.12.2026 war die erste veröffentlichte Fassung (0.1.0 war der erste Stand, 0.2.0-beta.1 bis beta.3 waren
 Testfassungen unter dem Namen `node-red-contrib-fints`), 0.2.1 folgte am 07.12.2026, 0.2.2 am 10.12.2026,
 0.2.3 am selben Tag, 0.2.4 am 12.12.2026, 0.2.5 am 27.12.2026 und 0.3.0 am 28.12.2026.
@@ -1078,9 +1078,8 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- 0.3.0 ist seit dem 28.12.2026 auf GitHub und npm veröffentlicht (siehe `docs/veroeffentlichungen.md`). Es fehlt „request
-  refresh“ in der Flow Library durch den Nutzer; danach nachsehen, ob der Katalog 0.3.0 führt. Mit dem fertigen Paket ist
-  noch kein Abruf gegen eine echte Bank gemeldet.
+- 0.3.0 ist seit dem 28.12.2026 veröffentlicht, und die Veröffentlichung ist abgeschlossen (siehe „Stand“ und
+  `docs/veroeffentlichungen.md`). Mit dem fertigen Paket ist noch kein Abruf gegen eine echte Bank gemeldet.
 - Von den Paketen der Durchsicht vom Dezember 2026 ist das erste als 0.2.5 veröffentlicht und das dritte, eine Freigabe
   je Abruf statt je Konto, in 0.3.0 gebaut. Vorgeschlagen und nicht begonnen ist Paket 2: weitere Angaben der Bank zu
   Buchungen und Saldo.
