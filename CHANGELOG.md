@@ -1,33 +1,19 @@
 # Änderungen
 
-## 0.3.0-beta.2 – 2026-12-27
+## 0.3.0 – 2026-12-28
 
-Testfassung, nicht veröffentlicht. Sie unterscheidet sich von 0.3.0-beta.1 in der Produktversion, die der Node der Bank
-nennt.
+Ruft mehrere Konten in einer einzigen Anmeldung bei der Bank ab: Verlangt die Bank für jede Anmeldung eine Freigabe
+oder TAN, genügt damit eine je Abruf statt einer je Konto. Die Bibliothek lib-fints bleibt bei 1.7.0.
 
-**Wer von 0.2.5 oder 0.3.0-beta.1 kommt,** aktualisiert das Paket und startet Node-RED neu. Eine neue Erstanmeldung ist
-nicht nötig. Die HypoVereinsbank verlangt beim ersten Abruf voraussichtlich einmal eine TAN; ihn deshalb von Hand
-auslösen.
-
-### Geändert
-
-- **Feste Produktversion:** Der Node nennt der Bank immer die Produktversion `1.0.0` statt der Version des Pakets. Die
-  HypoVereinsbank verzichtet auf die TAN offenbar nur bei einer Produktversion, die sie schon kennt: Mit 0.3.0-beta.1
-  verlangte sie bei jedem Abruf eine, bis einmal eine eingegeben war; mit 0.2.5 verlangte sie keine. Künftige Fassungen sollten dort keine TAN
-  mehr kosten. Welche Fassung des Pakets läuft, erfährt die Bank damit nicht mehr
-
-Mit 0.3.0-beta.1 lief der gemeinsame Abruf mehrerer Konten am 27.12.2026 gegen zwei echte Banken: Bei der HypoVereinsbank
-genügte eine TAN für alle Konten, der zweite Abruf verlangte keine mehr. Eine VR-Bank lieferte Kontostände und Umsätze von
-27 Konten in je einer Anmeldung, ohne Freigabe.
-
-## 0.3.0-beta.1 – 2026-12-27
-
-Testfassung, nicht veröffentlicht. Sie ruft mehrere Konten in einer einzigen Anmeldung bei der Bank ab. Gelaufen ist
-sie nur gegen die simulierte Bank; ob eine echte Bank mehrere Aufträge in einer Anmeldung annimmt und dann nur eine
-Freigabe verlangt, muss sich erst zeigen. Die Bibliothek lib-fints bleibt bei 1.7.0.
+Vorausgegangen sind zwei Testfassungen vom 27.12.2026. Mit 0.3.0-beta.1 genügte bei der HypoVereinsbank eine TAN für alle
+Konten, und der zweite Abruf verlangte keine mehr; eine VR-Bank lieferte Kontostände und Umsätze von 27 Konten in je einer
+Anmeldung, ohne Freigabe. 0.3.0-beta.2 brachte die feste Produktversion und lief am 28.12.2026 gegen VR-Bank,
+HypoVereinsbank und Sparkasse ohne Beanstandung („Alles passt“); welche Abrufe es waren, ist nicht festgehalten. 0.3.0
+unterscheidet sich von 0.3.0-beta.2 nur in Versionsnummer und Dokumentation.
 
 **Wer von 0.2.5 kommt,** aktualisiert das Paket und startet Node-RED neu. Flows, Zugangsdaten und der gespeicherte
-Stand bleiben; eine neue Erstanmeldung ist nicht nötig.
+Stand bleiben; eine neue Erstanmeldung ist nicht nötig. Die HypoVereinsbank verlangt beim ersten Abruf voraussichtlich
+einmal eine TAN; ihn deshalb von Hand auslösen.
 
 ### Geändert
 
@@ -42,10 +28,14 @@ Stand bleiben; eine neue Erstanmeldung ist nicht nötig.
 - **Frist von 60 Sekunden:** Sie beginnt mit jedem fertigen Konto von vorn. Nach einer Zeitüberschreitung oder einem
   Deploy schickt der Node keine weiteren Aufträge mehr, sondern meldet sich nur noch ab. Bisher ging der Auftrag, auf
   den niemand mehr wartete, noch hinaus
+- **Feste Produktversion:** Der Node nennt der Bank immer die Produktversion `1.0.0` statt der Version des Pakets. Die
+  HypoVereinsbank verzichtet auf die TAN offenbar nur bei einer Produktversion, die sie schon kennt: Mit 0.3.0-beta.1
+  verlangte sie bei jedem Abruf eine, bis einmal eine eingegeben war; mit 0.2.5 verlangte sie keine. Künftige Fassungen
+  sollten dort keine TAN mehr kosten. Welche Fassung des Pakets läuft, erfährt die Bank damit nicht mehr
 
-Wer nur ein Konto abruft, merkt davon nichts: Der Node schickt dieselben Nachrichten wie bisher. Nimmt eine Bank nur
-einen Auftrag je Anmeldung an, lassen sich die Konten einzeln abrufen, mit `msg.account` oder einem eigenen FinTS-Node
-je Konto.
+Wer nur ein Konto abruft, merkt davon außer der neuen Produktversion nichts: Der Node schickt dieselben Nachrichten wie
+bisher. Nimmt eine Bank nur einen Auftrag je Anmeldung an, lassen sich die Konten einzeln abrufen, mit `msg.account` oder
+einem eigenen FinTS-Node je Konto.
 
 ## 0.2.5 – 2026-12-27
 

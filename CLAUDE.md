@@ -98,10 +98,10 @@ nur Schreibweisen mit einer einzigen Lesart), Konto (`accountSelector`), TAN (`r
 (`unusableValue` in `lib/session.js`). „Nur neue Buchungen“ behält, was der Abruf umfasst, und merkt sich den
 frühesten abgerufenen Tag (`from`). Die Kundensystem-ID ist in der Debug-Ausgabe geschwärzt, der Dialog markiert
 leere Pflichtfelder, Hilfe und README sind ergänzt. Welche Nachrichten an die Bank gehen, ändert sich nicht.
-Der Arbeitsstand ist die Testfassung 0.3.0-beta.2 vom 27.12.2026, seit dem Push `bdc3e31..36cf592` vom selben Tag auf
-GitHub (`main`), ohne Tag und nicht auf npm.
-0.3.0-beta.1 vom selben Tag ist das
-dritte Paket der Durchsicht: Der Nutzer hat sich dazu einen Plan ausarbeiten lassen und ihn mit „Ja, umsetzen“
+Der Arbeitsstand ist 0.3.0, am 28.12.2026 lokal vorbereitet; nicht gepusht, ohne Tag und nicht auf npm. Vorausgegangen
+sind die Testfassungen 0.3.0-beta.1 und 0.3.0-beta.2 vom 27.12.2026 (seit dem Push `bdc3e31..36cf592` vom selben Tag auf
+GitHub, `main`); 0.3.0 unterscheidet sich von beta.2 nur in Versionsnummer und Dokumentation, `lib/` und `nodes/` sind
+gleich. 0.3.0-beta.1 ist das dritte Paket der Durchsicht: Der Nutzer hat sich dazu einen Plan ausarbeiten lassen und ihn mit „Ja, umsetzen“
 freigegeben, ausdrücklich ohne Push und Veröffentlichung. Der Node ruft damit alle Konten eines Abrufs in einem Dialog
 ab, also mit einer Anmeldung statt einer je Konto (`lib/orders.js`); bei der VR-Bank des Nutzers wäre das eine Freigabe
 je Abruf statt je Konto. Der Nutzer hat das Testpaket am 27.12.2026 gegen zwei Banken laufen lassen: Bei der VR-Bank
@@ -110,10 +110,15 @@ HypoVereinsbank verlangte 0.3.0-beta.1 bei jedem Abruf eine TAN, auch für ein e
 was sich zeigt, liegt es an der Produktversion (siehe „Offene Punkte“). 0.3.0-beta.2 nennt der Bank deshalb immer die
 Produktversion 1.0.0; den Wert hat der Nutzer festgelegt. Danach hat er mit beta.1 bei der HypoVereinsbank die TAN
 eingegeben: Alle Konten kamen nach dieser einen, und der zweite Abruf verlangte keine mehr. Der Zweck der Fassung ist
-damit an einer echten Bank bestätigt. Gegen eine echte Bank ist beta.2 nicht gelaufen. Zur Sparkasse hat er nichts gesagt. Das zweite Paket steht unter „Offene Punkte“.
+damit an einer echten Bank bestätigt. Mit beta.2 hat er am 28.12.2026 abgerufen: Auf die Frage, wie die Abrufe bei den
+drei Banken liefen, antwortete er „Alles passt“. Vorgeschlagen war bei der HypoVereinsbank ein Abruf mit TAN und ein
+zweiter ohne, bei der Sparkasse *Umsätze* für alle Konten, bei der VR-Bank ein gewöhnlicher Abruf; Einzelheiten hat er
+nicht genannt. Das zweite Paket steht unter „Offene Punkte“.
 Alle Tests laufen gegen eine simulierte Bank (`test/fake-bank.js`). **Gegen eine echte Bank ist der Code
-fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0, dreimal
-mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Nicht mitgezählt ist die Meldung zu 0.2.5-beta.1 vom
+bis zum 12.12.2026 fünfzehnmal mit Erfolg gelaufen,** jedes Mal ausgelöst vom Nutzer: zwölfmal mit lib-fints bis 1.6.0,
+dreimal mit 1.7.0 (die Abrufe mit 0.2.4-beta.1 am 12.12.2026). Danach nicht mehr einzeln gezählt, alle mit 1.7.0: am
+27.12.2026 mit 0.2.5 und 0.3.0-beta.1 gegen VR-Bank und HypoVereinsbank, am 28.12.2026 mit 0.3.0-beta.2 gegen alle drei
+Banken (siehe oben). Nicht mitgezählt ist die Meldung zu 0.2.5-beta.1 vom
 27.12.2026 („Es passt alles“), weil sie weder Banken noch Abrufe nennt. Achtmal gegen dieselbe VR-Bank: am 29.11.2026
 mit 0.2.0-beta.1 (Konten, Umsatzabruf, App-Freigabe), am 01.12.2026 mit 0.2.0-beta.3 (Konten und TAN-Verfahren, Umsätze,
 Kontostand, „nur neue Buchungen“), am 02.12.2026 mit 0.2.0 (Umstieg vom alten Paket ohne neue
@@ -206,8 +211,8 @@ Seit 0.2.5-beta.1 sind es 220 Tests. Sie liefen am 24.12.2026 lokal unter macOS 
 `7bbad4d..a834ab7` vom selben Tag auch in der CI: alle sieben Kombinationen grün mit je 220 Tests, keiner
 übersprungen (Lauf 51587625528), im Log nachgesehen. Ebenso mit dem getaggten Commit `97f7299` von 0.2.5 (Push
 `a834ab7..97f7299` vom 27.12.2026, Lauf 52138159686; Node.js 18.20.8, 20.20.2, 22.24.0, 24.24.0 und 26.15.0 mit
-Node-RED 3.1.15, 4.1.20 und 5.0.10). Seit 0.3.0-beta.1 sind es 248 Tests, in beta.2 ebenso
-viele. Sie liefen mit beiden Fassungen am 27.12.2026 lokal unter macOS
+Node-RED 3.1.15, 4.1.20 und 5.0.10). Seit 0.3.0-beta.1 sind es 248 Tests, in beta.2 und
+0.3.0 ebenso viele. Sie liefen mit beiden Testfassungen am 27.12.2026 lokal unter macOS
 mit Node.js 26.12.1 und Node-RED 5.0.10, auch mit `TZ=Asia/Tokyo` und `TZ=America/New_York`, dazu mit Node-RED 4.1.20
 und 3.1.15, dieses auch mit Node.js 18.20.8. Seit dem Push
 `bdc3e31..36cf592` vom selben Tag mit dem Stand von beta.2 auch in der CI: alle sieben Kombinationen grün mit je 248
@@ -1065,10 +1070,11 @@ Eigenheiten von Node-RED:
 
 ## Offene Punkte
 
-- 0.2.5 ist seit dem 27.12.2026 veröffentlicht, und die Veröffentlichung ist abgeschlossen (siehe „Stand“ und
-  `docs/veroeffentlichungen.md`). Von den beiden anderen Paketen der Durchsicht vom Dezember 2026 ist das dritte, eine
-  Freigabe je Abruf statt je Konto, als Testfassung 0.3.0-beta.1 gebaut (siehe „Stand“). Vorgeschlagen und nicht
-  begonnen ist Paket 2: weitere Angaben der Bank zu Buchungen und Saldo.
+- 0.3.0 ist lokal vorbereitet (siehe „Stand“ und `docs/veroeffentlichungen.md`). Es fehlen, jeweils auf Ja des Nutzers:
+  Push mit grüner CI, Tag und Release, `npm publish` durch ihn selbst, „request refresh“ in der Flow Library.
+- Von den Paketen der Durchsicht vom Dezember 2026 ist das erste als 0.2.5 veröffentlicht und das dritte, eine Freigabe
+  je Abruf statt je Konto, in 0.3.0 gebaut. Vorgeschlagen und nicht begonnen ist Paket 2: weitere Angaben der Bank zu
+  Buchungen und Saldo.
 - **HypoVereinsbank verlangte mit 0.3.0-beta.1 eine TAN, mit 0.2.5 nicht** (Angabe des Nutzers, 27.12.2026, für ein Konto
   und für mehrere). Nachgesehen am selben Tag gegen die Testbank, mit den Bankparametern der HypoVereinsbank und
   demselben abgelegten Stand: Für ein einzelnes Konto schicken beide Fassungen dieselben Nachrichten in derselben
@@ -1081,12 +1087,15 @@ Eigenheiten von Node-RED:
   ob die Wechsel von 0.2.2 bis 0.2.5 je eine TAN gekostet haben. *Konten und TAN-Verfahren* fragte keine an, weil der
   Abruf nur den gespeicherten Stand zeigt.
   Seit 0.3.0-beta.2 nennt der Node immer `1.0.0`. Auch das ist für die Bank neu: Der erste Abruf kostet dort
-  voraussichtlich noch einmal eine TAN, danach sollten Updates keine mehr kosten.
+  voraussichtlich noch einmal eine TAN, danach sollten Updates keine mehr kosten. Zu beta.2 hat der Nutzer am 28.12.2026
+  „Alles passt“ gemeldet; ob genau diese eine TAN verlangt wurde, hat er nicht gesagt. Der Umstieg von beta.2 auf 0.3.0
+  ist die erste Gelegenheit zu sehen, ob ein Update dort ohne TAN durchgeht.
   Aus Berichten (homebanking-hilfe.de, Themen 24804 und 25380, 2021 und 2022): Die HypoVereinsbank verlange für jede
   Anmeldung eine TAN und mache von der Ausnahme keinen Gebrauch; Banking4 komme dort mit einer TAN für alle Konten aus,
   weil es sich nur einmal anmeldet.
 - Mehrere Aufträge in einem Dialog nehmen die VR-Bank (27 Konten, ohne Freigabe) und die HypoVereinsbank (eine TAN für
-  alle Konten) des Nutzers an, beides am 27.12.2026. Offen ist die Sparkasse, und mit welchen Rückmeldungen eine Bank
+  alle Konten) des Nutzers an, beides am 27.12.2026. Bei der Sparkasse war es am 28.12.2026 mit beta.2 vorgeschlagen;
+  der Nutzer meldete „Alles passt“, ohne den Abruf zu nennen. Offen ist, mit welchen Rückmeldungen eine Bank
   ablehnt, die nur einen Auftrag je Dialog zulässt. Aus Berichten: Banking4 meldet sich einmal an und schickt alle Aufträge,
   Hibiscus meldet sich je Konto an (homebanking-hilfe.de, Thema 24839, Beitrag vom 12.10.2021). Lehnt eine Bank ab,
   bleibt der Weg über einzelne Abrufe mit `msg.account`; einen Schalter im Editor gibt es dafür bewusst nicht, und
@@ -1246,8 +1255,7 @@ Eigenheiten von Node-RED:
   Am 27.12.2026 verlangte sie keine mehr, weder mit 0.2.5 noch mit 0.3.0-beta.1; seit wann und warum, ist nicht bekannt. Eine
   Freigabe zur Probe zu erzwingen ist nicht ratsam: Eine neue Erstanmeldung (`msg.resync = true`, nur beim Abruf
   *Konten*) verwirft die Kundensystem-ID, an der die Bank die Installation erkennt, und könnte den Verzicht beenden;
-  die Freigabe gälte außerdem der Erstanmeldung, nicht dem Abruf. Die README nennt noch das alte Verhalten; mit der
-  nächsten Fassung nachziehen.
+  die Freigabe gälte außerdem der Erstanmeldung, nicht dem Abruf.
 - Grenzen der Anmeldesperre, die bleiben: Lehnt die Bank in der Erstanmeldung erst die zweite Anmeldung ab
   (wie die Sparkasse wegen des TAN-Mediums), erreicht der Zähler nie zwei: Die erste Anmeldung gelingt jedes
   Mal und setzt ihn zurück. Gesperrt ist dann bis zum nächsten Deploy oder Neustart, nicht bis

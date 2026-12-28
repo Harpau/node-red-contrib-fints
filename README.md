@@ -15,11 +15,10 @@ Erprobt mit einer VR-Bank (Atruvia), der HypoVereinsbank und einer Sparkasse; wa
 [CHANGELOG](https://github.com/Harpau/node-red-contrib-fints/blob/main/CHANGELOG.md). Die FinTS-Kommunikation
 übernimmt die Bibliothek [lib-fints](https://www.npmjs.com/package/lib-fints).
 
-> **Stand 0.3.0-beta.2:** Testfassung, nicht veröffentlicht. Sie ruft mehrere Konten in einer einzigen Anmeldung ab:
-> Verlangt die Bank für jede Anmeldung eine Freigabe, genügt damit eine je Abruf statt einer je Konto. Mit der
-> Testfassung 0.3.0-beta.1 lief das gegen die HypoVereinsbank (eine TAN für alle Konten) und eine VR-Bank (27 Konten,
-> ohne Freigabe). Neu ist, dass gegenüber der Bank immer die Produktversion 1.0.0 gilt; bei der HypoVereinsbank kostet
-> der Umstieg voraussichtlich einmal eine TAN.
+> **Stand 0.3.0:** Ruft mehrere Konten in einer einzigen Anmeldung ab. Verlangt die Bank für jede Anmeldung eine
+> Freigabe oder TAN, genügt damit eine je Abruf statt einer je Konto. Die Testfassung 0.3.0-beta.2 mit demselben Code
+> lief vorher gegen alle drei Banken ohne Beanstandung. Bei der HypoVereinsbank kostet der Umstieg voraussichtlich
+> einmal eine TAN, siehe [Freigaben und Abrufhäufigkeit](#freigaben-und-abrufhäufigkeit).
 
 ## Voraussetzungen
 
@@ -358,8 +357,10 @@ Die Konten davor gibt der Node noch aus, die danach fehlen. `msg.fintsError.code
   unter *Freigabe* eingestellt ist (Vorgabe 300 s).
 - Wie oft die Bank danach eine Freigabe verlangt, entscheidet sie selbst. Viele verzichten für 90 oder 180
   Tage darauf, manche verlangen sie bei jeder Anmeldung. Von den drei erprobten Banken verlangte die VR-Bank sie
-  Anfang Dezember 2026 jedes Mal, Ende Dezember nicht mehr, HypoVereinsbank und Sparkasse nur bei der Erstanmeldung. Der Node meldet sich für jeden Abruf neu an;
-  bei einer solchen Bank ist also jeder Abruf einmal freizugeben, gleich für wie viele Konten.
+  Anfang Dezember 2026 jedes Mal, Ende Dezember nicht mehr. HypoVereinsbank und Sparkasse verlangten sie nur bei der
+  Erstanmeldung, die HypoVereinsbank außerdem bei einer neuen Produktversion (siehe unten). Der Node meldet sich für
+  jeden Abruf neu an; bei einer Bank, die jede Anmeldung freigeben lässt, ist also jeder Abruf einmal freizugeben,
+  gleich für wie viele Konten.
   Ein zeitgesteuerter Abruf ohne Zutun ist dann nicht möglich. Ob die Bank die Ausnahme für den FinTS-Zugang
   einrichten kann, weiß nur sie.
 - Die HypoVereinsbank verzichtet auf die TAN nur bei einer Programmversion, die sie schon kennt. Der Node nennt der
@@ -513,7 +514,8 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   fertigen Paketen 0.2.2 und 0.2.3 lief am 10.12.2026 je ein Abruf: 0.2.2 gegen VR-Bank und HypoVereinsbank,
   0.2.3 gegen alle drei. Mit lib-fints 1.7.0 lief am 12.12.2026 je ein Abruf gegen alle drei, mit der
   Testfassung 0.2.4-beta.1; die Erstanmeldungen liefen alle mit lib-fints 1.6.0. Die Testfassung 0.2.5-beta.1 lief
-  bis zum 27.12.2026 ohne Beanstandung; welche Abrufe es waren, ist nicht festgehalten. Eine TAN für einen einzelnen
+  bis zum 27.12.2026 ohne Beanstandung, die Testfassung 0.3.0-beta.2 am 28.12.2026 gegen alle drei Banken; welche
+  Abrufe es waren, ist beide Male nicht festgehalten. Eine TAN für einen einzelnen
   Auftrag ist gegen keine echte Bank gelaufen, das Format
   MT940 auch nicht. lib-fints nennt als getestete Banken comdirect, DKB, ING und Renault Bank; Atruvia-Banken, die
   HypoVereinsbank und Sparkassen stehen dort nicht.
@@ -521,7 +523,8 @@ Die Rückmeldungen der Bank stehen vollständig in `msg.fintsError.bankAnswers`.
   unlesbarer Umsätze oder einer beschädigten Liste der ausgegebenen Buchungen, `msg.resetAuthBlock`, eine
   Erstanmeldung mit lib-fints 1.7.0 und die Angaben, die 0.2.5 neu abweist oder anders liest. Mehrere Konten in einer
   Anmeldung liefen am 27.12.2026 mit der Testfassung 0.3.0-beta.1 gegen die HypoVereinsbank (eine TAN für alle Konten)
-  und die VR-Bank (27 Konten, ohne Freigabe), gegen die Sparkasse nicht. „Nur neue Buchungen“
+  und die VR-Bank (27 Konten, ohne Freigabe); ob bei der Sparkasse mehrere Konten in einem Abruf dabei waren, ist nicht
+  festgehalten. „Nur neue Buchungen“
   lief nachweislich zuletzt mit 0.2.0 am 02.12.2026 gegen die VR-Bank; ob es bei späteren Abrufen eingeschaltet war,
   ist nicht festgehalten.
 - Bei der HypoVereinsbank und bei Sparkassen scheitern Fassungen bis 0.2.1 an der Erstanmeldung: bei der
