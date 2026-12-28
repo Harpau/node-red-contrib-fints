@@ -668,3 +668,26 @@ Das Testpaket 0.3.0-beta.2 wurde am 27.12.2026 so gebaut und geprüft; veröffen
 - Push `bdc3e31..36cf592` auf Ja des Nutzers, ohne Tag. Die CI in allen sieben Kombinationen grün mit je 248 Tests, keiner
   übersprungen (Lauf 52163387643), im Log nachgesehen. Damit lief der Stand auch unter Linux.
 - Nicht geprüft: ein Abruf gegen eine echte Bank mit beta.2.
+
+## Paket 0.3.0
+
+Das Paket 0.3.0 wurde am 28.12.2026 so vorbereitet, gebaut und geprüft:
+
+- Anlass: Gefragt, wie die Abrufe mit 0.3.0-beta.2 bei den drei Banken liefen, hat der Nutzer „Alles passt“ geantwortet.
+  Vorgeschlagen waren bei der HypoVereinsbank zwei Abrufe (der erste voraussichtlich mit TAN), bei der Sparkasse
+  *Umsätze* für alle Konten und bei der VR-Bank ein gewöhnlicher Abruf; Einzelheiten hat er nicht genannt.
+- Gebaut aus `b9d8d1f` (`npm pack`, 77.560 Bytes, 19 Dateien), bytegleich mit einem Bau aus dem sauberen Export des
+  Commits (SHA-256 `cdd802bce0c360f28c061a079411b0bc66bfa268fb59adb82568d13dbd796539`). Der Commit danach ändert nur
+  diese Datei. Gegenüber dem Testpaket 0.3.0-beta.2 sind nur `package.json` (Versionsnummer) und `README.md` anders.
+- Alle 248 Tests lokal bestanden (macOS, Node.js 26.12.1, Node-RED 5.0.10), auch mit `TZ=Asia/Tokyo` und
+  `TZ=America/New_York`, dazu mit Node-RED 4.1.20 und 3.1.15, dieses auch mit Node.js 18.20.8.
+- In ein leeres Verzeichnis installiert: lib-fints 1.7.0 (weiter die neueste Fassung), Abhängigkeiten wie in der
+  Lock-Datei, die installierten Dateien gleich dem Paket, `npm audit` ohne Befund. In der Registry zeigt `latest` auf
+  0.2.5.
+- Im laufenden Node-RED 5.0.10, eingebettet mit fünf Testbanken: Umstieg von 0.2.5, Umstieg von 0.3.0-beta.2 (dem Weg
+  des Nutzers) und eine Neuinstallation. Keine neue Erstanmeldung nach dem Umstieg, nichts galt als neu. An der
+  Testbank, die den Verzicht an die Produktversion knüpft, kostete der Umstieg von 0.2.5 eine TAN für beide Konten, der
+  von beta.2 keine. Die übrigen Prüfungen liefen wie beim Testpaket.
+- Die Prüfskripte liegen nur im temporären Verzeichnis der Sitzung. Ein Neustart des Rechners hatte sie gelöscht; sie
+  sind aus dem Protokoll der Sitzung wiederhergestellt.
+- Nicht geprüft: ein Abruf gegen eine echte Bank mit dem fertigen Paket; die CI mit diesem Stand (nicht gepusht).
